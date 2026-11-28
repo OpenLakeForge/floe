@@ -203,7 +203,9 @@ an entity aborted by policy, `1` an error (`error_code` in the message and in
 ## Maintain a contract
 
 Use a new sample, a failing or high-reject run, or a changed workbook as the
-trigger. Reproduce it with a scratch run, then classify the change:
+trigger. Reproduce it with a scratch run. Also run an older sample against the
+unedited contract, from a fresh scratch directory, and keep its report as the
+baseline. Then classify the change:
 
 | Observed | Change | Who decides |
 |---|---|---|
@@ -213,7 +215,7 @@ trigger. Reproduce it with a scratch run, then classify the change:
 | Rows fail a check because the data is wrong | none: the contract works, report the rejects | owner of the source |
 | Rows fail a check because the rule is wrong | loosen the rule | owner |
 | Owner wants a stricter rule | tighten it; existing accepted rows are not re-checked (rebuilding needs `--full-refresh`, ask first) | owner |
-| A corrected file was re-sent (`already_ingested_changed` warning) | `floe state forget -c config.yml --entity E --file <uri> --yes`. The old rows stay: with `append` they are duplicated or the new ones rejected by the key unless removed first; with merges, forget newer files too to replay in order (`docs/concepts/incremental.md`) | ask first, with that plan |
+| A corrected file was re-sent (`already_ingested_changed` warning) | `floe state forget -c config.yml --entity E --file <uri> --yes`. The old rows stay: with `append` they are duplicated or the new ones rejected by the key unless removed first; with merges, forget newer files too to replay in order; with `merge_scd2` the replay adds versions stamped at replay time and cannot restore the original history (`docs/concepts/incremental.md`) | ask first, with that plan |
 
 Then:
 
@@ -222,12 +224,12 @@ Then:
 3. Scratch run on the new and on an older sample, each from a fresh scratch
    directory (or with `state.path` emptied): with `incremental_mode: file` a
    second run skips a file it has already recorded. Check that both runs read
-   rows (`rows_total > 0`). The old sample must not start failing unless the
-   change is meant to be breaking.
+   rows (`rows_total > 0`). Compare the old sample with its baseline: it must not
+   start failing unless the change is meant to be breaking.
 4. If the project ships manifests, regenerate them:
    `floe manifest generate -c config.yml --deterministic -o <manifest path>`.
 5. Summarize for review: what changed, which class, the before/after counts of
-   the scratch runs.
+   the scratch runs (baseline vs. edited contract).
 
 ## Workbook-managed entities
 
