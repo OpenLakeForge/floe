@@ -50,8 +50,12 @@ floe add-entity -c config.yml --input ./in/orders.csv --name orders --dry-run
 It detects the CSV separator, infers types, and writes
 `schema.mismatch.missing_columns: reject_file`. Review it before keeping it:
 
-- It marks **every** column `nullable: false` and reads dates as `string`
-  when the sample is ambiguous. Loosen or retype from evidence, not habit.
+- Nullability comes from the sample: a column with a null in it is
+  `nullable: true`, one without is `nullable: false`, and every Parquet column
+  is `nullable: true`. A small sample gets both wrong; check each column
+  against what the owner requires.
+- Types are inferred too: dates often come out as `string`. Retype from
+  evidence, not habit.
 - Pick precise types: `decimal(p,s)` for money (a bare `decimal` is refused),
   `date`/`datetime` for time, `int64`, `boolean`, `string` only for text.
 - Without `--dry-run` it edits `config.yml` (or `<domain folder>/<name>.yml`
@@ -157,10 +161,20 @@ inherited. See `docs/guides/projects.md`.
 the data fits the contract. To find out, run on a scratch copy:
 
 1. Copy the config (and its included files) and a sample input into a
-   temporary directory.
-2. Point `source.path`, `sink.*.path`, `state.path` and `report.path` at local
-   paths inside it; turn Iceberg/Delta sinks into `format: parquet`.
-3. `floe validate -c config.yml && floe run -c config.yml` there.
+   temporary directory. Do not pass the project's profile (`-p`).
+2. Make every input and output local. A path alone is not enough: a
+   `storage:` binding (on the source, a sink, `report`, or inherited from
+   `storages.default` or domain defaults) turns the path into a key in that
+   bucket. Remove those bindings, then point `source.path`, `sink.*.path`,
+   `state.path` and `report.path` at paths inside the temporary directory.
+3. Turn Iceberg/Delta sinks into `format: parquet`, and drop what Parquet
+   refuses: use `write_mode: overwrite` instead of `merge_scd1`/`merge_scd2`,
+   and remove `schema.schema_evolution`, `sink.accepted.iceberg|delta|merge`
+   and `partition_by`. This tests the row checks, not merge or
+   schema-evolution behaviour.
+4. Check with `floe run -c config.yml --dry-run` first: if it shows an
+   `s3://`, `gs://` or `abfss://` URI, a binding is left; stop and fix it.
+   Then `floe validate -c config.yml && floe run -c config.yml` there.
 
 Then read the entity report
 `<report.path>/<domain>/run_<run_id>/<domain>/<entity>/run.json`, or
@@ -193,7 +207,7 @@ trigger. Reproduce it with a scratch run, then classify the change:
 | Rows fail a check because the data is wrong | none: the contract works, report the rejects | owner of the source |
 | Rows fail a check because the rule is wrong | loosen the rule | owner |
 | Owner wants a stricter rule | tighten it; existing accepted rows are not re-checked (rebuilding needs `--full-refresh`, ask first) | owner |
-| A corrected file was re-sent (`already_ingested_changed` warning) | `floe state forget --entity E --file <uri> --yes` | ask first |
+| A corrected file was re-sent (`already_ingested_changed` warning) | `floe state forget --entity E --file <uri> --yes`. The old rows stay: with `append` they are duplicated or the new ones rejected by the key unless removed first; with merges, forget newer files too to replay in order (`docs/concepts/incremental.md`) | ask first, with that plan |
 
 Then:
 
