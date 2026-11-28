@@ -161,7 +161,8 @@ inherited. See `docs/guides/projects.md`.
 the data fits the contract. To find out, run on a scratch copy:
 
 1. Copy the config (and its included files) and a sample input into a
-   temporary directory. Do not pass the project's profile (`-p`).
+   temporary directory. Do not pass the project's profile (`-p`). Set
+   `report.formatter: json` so `__floe_errors` can be parsed.
 2. Make every input and output local. A path alone is not enough: a
    `storage:` binding (on the source, a sink, `report`, or inherited from
    `storages.default` or domain defaults) turns the path into a key in that
@@ -177,9 +178,13 @@ the data fits the contract. To find out, run on a scratch copy:
    Then `floe validate -c config.yml && floe run -c config.yml` there.
 
 Then read the entity report
-`<report.path>/<domain>/run_<run_id>/<domain>/<entity>/run.json`, or
-`<report.path>/run_<run_id>/<entity>/run.json` without domains
-(`run.summary.json` sits in the `run_<run_id>` folder):
+`<entity>/run.json` inside the run folder; `run.summary.json` sits in the
+run folder itself:
+
+- every selected entity in one domain:
+  `<report.path>/<domain>/run_<run_id>/<domain>/<entity>/run.json`
+- several domains: `<report.path>/run_<run_id>/<domain>/<entity>/run.json`
+- no domains: `<report.path>/run_<run_id>/<entity>/run.json`
 
 - `results`: `rows_total`, `accepted_total`, `rejected_total`.
 - `files[].status` and `files[].mismatch`: `missing_columns`,
@@ -187,7 +192,8 @@ Then read the entity report
   means a wrong separator or header row, not a contract change.
 - `files[].validation.rules[]`: `rule`, `severity`, `violations`, and per
   column `column` and `source`.
-- Rejected rows: `__floe_errors` (JSON list of `{rule, column, message}`),
+- Rejected rows: `__floe_errors` (with `report.formatter: json`, a JSON list
+  of `{rule, column, message}`; `text` and `csv` give a string),
   `__floe_row_index`, `__floe_source_uri`. Summarize them; do not paste values.
 
 Exit codes: `0` success (rows may still be rejected; check the report), `2`
@@ -207,14 +213,17 @@ trigger. Reproduce it with a scratch run, then classify the change:
 | Rows fail a check because the data is wrong | none: the contract works, report the rejects | owner of the source |
 | Rows fail a check because the rule is wrong | loosen the rule | owner |
 | Owner wants a stricter rule | tighten it; existing accepted rows are not re-checked (rebuilding needs `--full-refresh`, ask first) | owner |
-| A corrected file was re-sent (`already_ingested_changed` warning) | `floe state forget --entity E --file <uri> --yes`. The old rows stay: with `append` they are duplicated or the new ones rejected by the key unless removed first; with merges, forget newer files too to replay in order (`docs/concepts/incremental.md`) | ask first, with that plan |
+| A corrected file was re-sent (`already_ingested_changed` warning) | `floe state forget -c config.yml --entity E --file <uri> --yes`. The old rows stay: with `append` they are duplicated or the new ones rejected by the key unless removed first; with merges, forget newer files too to replay in order (`docs/concepts/incremental.md`) | ask first, with that plan |
 
 Then:
 
 1. Edit the smallest set of keys; keep comments and unrelated keys as they are.
 2. `floe validate -c config.yml` (add `-p <profile>` if the project uses one).
-3. Scratch run on the new and on an older sample: the old one must not start
-   failing unless the change is meant to be breaking.
+3. Scratch run on the new and on an older sample, each from a fresh scratch
+   directory (or with `state.path` emptied): with `incremental_mode: file` a
+   second run skips a file it has already recorded. Check that both runs read
+   rows (`rows_total > 0`). The old sample must not start failing unless the
+   change is meant to be breaking.
 4. If the project ships manifests, regenerate them:
    `floe manifest generate -c config.yml --deterministic -o <manifest path>`.
 5. Summarize for review: what changed, which class, the before/after counts of
