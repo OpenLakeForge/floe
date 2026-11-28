@@ -170,8 +170,8 @@ the data fits the contract. To find out, run on a scratch copy:
    `state.path` and `report.path` at paths inside the temporary directory.
 3. Turn Iceberg/Delta sinks into `format: parquet`, and drop what Parquet
    refuses: use `write_mode: overwrite` instead of `merge_scd1`/`merge_scd2`,
-   and remove `schema.schema_evolution`, `sink.accepted.iceberg|delta|merge`
-   and `partition_by`. This tests the row checks, not merge or
+   and remove `schema.schema_evolution`, `sink.accepted.iceberg|delta|merge`,
+   `partition_by` and `partition_spec`. This tests the row checks, not merge or
    schema-evolution behaviour.
 4. Check with `floe run -c config.yml --dry-run` first: if it shows an
    `s3://`, `gs://` or `abfss://` URI, a binding is left; stop and fix it.
