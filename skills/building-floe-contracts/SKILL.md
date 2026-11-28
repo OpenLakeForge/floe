@@ -168,11 +168,13 @@ the data fits the contract. To find out, run on a scratch copy:
    `storages.default` or domain defaults) turns the path into a key in that
    bucket. Remove those bindings, then point `source.path`, `sink.*.path`,
    `state.path` and `report.path` at paths inside the temporary directory.
-3. Turn Iceberg/Delta sinks into `format: parquet`, and drop what Parquet
-   refuses: use `write_mode: overwrite` instead of `merge_scd1`/`merge_scd2`,
-   and remove `schema.schema_evolution`, `sink.accepted.iceberg|delta|merge`,
-   `partition_by` and `partition_spec`. This tests the row checks, not merge or
-   schema-evolution behaviour.
+3. Make the accepted sink `format: parquet` and the rejected sink
+   `format: csv`, and drop what they refuse: use `write_mode: overwrite`
+   instead of `merge_scd1`/`merge_scd2`, and remove `schema.schema_evolution`,
+   `sink.accepted.iceberg|delta|merge|partition_by|partition_spec` and
+   `sink.rejected.iceberg`. If `floe validate` still names a backend-only key,
+   remove it too. This tests the row checks, not merge or schema-evolution
+   behaviour.
 4. Check with `floe run -c config.yml --dry-run` first: if it shows an
    `s3://`, `gs://` or `abfss://` URI, a binding is left; stop and fix it.
    Then `floe validate -c config.yml && floe run -c config.yml` there.
