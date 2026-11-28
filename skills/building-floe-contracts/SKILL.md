@@ -174,7 +174,10 @@ the data fits the contract. To find out, run on a scratch copy:
    `sink.accepted.iceberg|delta|merge|partition_by|partition_spec` and
    `sink.rejected.iceberg`. If `floe validate` still names a backend-only key,
    remove it too. This tests the row checks, not merge or schema-evolution
-   behaviour.
+   behaviour. The scratch target also starts empty, so key checks against rows
+   already accepted (`append` with keys) and the merge modes' handling of
+   duplicate keys are not reproduced: judge those against the production write
+   mode and target, and say so in the summary.
 4. Check with `floe run -c config.yml --dry-run` first: if it shows an
    `s3://`, `gs://` or `abfss://` URI, a binding is left; stop and fix it.
    Then `floe validate -c config.yml && floe run -c config.yml` there.
