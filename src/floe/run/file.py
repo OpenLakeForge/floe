@@ -401,7 +401,7 @@ def run_file(plan: Plan, file: InputFile, path: Path, spill: Path) -> tuple[dict
                     ),
                 )
             good, bad, warned = split_rows(
-                typed, checks, plan.formatter, plan.sources, pre_cast
+                typed, checks, plan.formatter, plan.sources, pre_cast, plan.out_map
             )
             bad = bad.with_columns(pl.col(ROW_INDEX) + offset)
             aborted = aborted or any(c.severity == "abort" and c.mask.any() for c in checks)  # fmt: skip

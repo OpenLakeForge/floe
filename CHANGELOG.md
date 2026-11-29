@@ -4,6 +4,8 @@ All notable changes to Floe are documented in this file.
 
 ## Unreleased
 
+- **Breaking (value change in a frozen field):** a check's `column` in the run report (`validation.rules[].columns[].column`) and in `__floe_errors` is now the entity's output column name, as `docs/reference/report.md` and `docs/reference/rejected.md` always stated, instead of the file's header (#1509). For a column with `source: qty` named `quantity`, an error used to read `"column": "qty", "source": "qty"` and now reads `"column": "quantity", "source": "qty"`; JSON selector sources (`totals.amount`) now report the output name too. A composite unique key reads `[a,b]` with output names, and a rule's columns are sorted by output name. Columns without `source` or `normalize_columns` are unchanged. A reader that matched `column` against file headers should match `source` instead.
+
 ## v1.1.0
 
 Floe 1.1 adds the business-contract import. It accepts configs with `version:` up to `"1.1"` and generates manifests

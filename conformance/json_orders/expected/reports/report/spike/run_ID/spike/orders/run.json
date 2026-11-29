@@ -141,7 +141,7 @@
                 "source": "order.id"
               },
               {
-                "column": "totals_amount",
+                "column": "order_total",
                 "violations": 1,
                 "source": "totals.amount"
               }
@@ -153,25 +153,25 @@
             "violations": 4,
             "columns": [
               {
-                "column": "shipping_expedited",
-                "violations": 1,
-                "target_type": "boolean",
-                "source": "shipping.expedited"
-              },
-              {
-                "column": "timestamps_created_at",
+                "column": "created_at",
                 "violations": 1,
                 "target_type": "datetime",
                 "source": "timestamps.created_at"
               },
               {
-                "column": "timestamps_order_date",
+                "column": "is_expedited",
+                "violations": 1,
+                "target_type": "boolean",
+                "source": "shipping.expedited"
+              },
+              {
+                "column": "order_date",
                 "violations": 1,
                 "target_type": "date",
                 "source": "timestamps.order_date"
               },
               {
-                "column": "totals_amount",
+                "column": "order_total",
                 "violations": 1,
                 "target_type": "number",
                 "source": "totals.amount"

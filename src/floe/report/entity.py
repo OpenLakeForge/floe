@@ -6,8 +6,12 @@ from itertools import product
 from typing import Any
 
 from floe.checks.mismatch import MismatchOutcome
-from floe.checks.normalize import resolve_strategy, source_names
-from floe.checks.rows import RowCheck
+from floe.checks.normalize import (
+    output_column_mapping,
+    resolve_strategy,
+    source_names,
+)
+from floe.checks.rows import RowCheck, output_column
 from floe.checks.unique import UniqueResult
 from floe.config.types import EntityConfig, SchemaEvolutionConfig, WriteMode, rule_level
 from floe.storage.inputs import ResolvedInputs
@@ -36,7 +40,9 @@ def summarize_rules(
 ) -> list[dict[str, Any]]:
     """Per rule (fixed order) and resolved severity (abort, reject, warn), per column (sorted) violation counts."""
     columns = entity.schema_.columns
-    names = source_names(columns, resolve_strategy(entity.schema_))
+    strategy = resolve_strategy(entity.schema_)
+    names = source_names(columns, strategy)
+    outputs = output_column_mapping(columns, strategy)
     types = {n: c.column_type for n, c in zip(names, columns, strict=True)}
     sources = {n: c.source for n, c in zip(names, columns, strict=True) if c.source}
     predicates = [p.name for p in entity.schema_.checks or []]
@@ -48,9 +54,12 @@ def summarize_rules(
             if c.severity == level and (c.rule == rule or (rule == "schema_error" and c.rule not in known)):  # fmt: skip
                 counts[c.column] = counts.get(c.column, 0) + int(c.mask.sum())
         cols: list[dict[str, Any]] = []
-        for name, n in sorted(counts.items()):
+        for name, n in sorted(counts.items(), key=lambda kv: output_column(kv[0], outputs)):  # fmt: skip
             if n and rule != "min_rows_per_file":  # a file-level rule: no column
-                col: dict[str, Any] = {"column": name, "violations": n}
+                col: dict[str, Any] = {
+                    "column": output_column(name, outputs),
+                    "violations": n,
+                }
                 if rule == "cast_error" and name in types:
                     col["target_type"] = types[name]
                 if name in sources:

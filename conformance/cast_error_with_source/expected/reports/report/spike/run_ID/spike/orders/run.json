@@ -100,7 +100,7 @@
             "violations": 1,
             "columns": [
               {
-                "column": "qty",
+                "column": "quantity",
                 "violations": 1,
                 "target_type": "int64",
                 "source": "qty"

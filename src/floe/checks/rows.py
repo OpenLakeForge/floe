@@ -58,17 +58,35 @@ def error_entry(rule: str, column: str, message: str, source: str | None = None)
     )
 
 
+def output_column(column: str, names: Mapping[str, str] | None) -> str:
+    """A check's column under its output name: `names` maps a runtime name to it (#1509).
+
+    A composite unique key, `[a,b]`, is mapped part by part.
+    """
+    if not names:
+        return column
+    if column.startswith("[") and column.endswith("]"):
+        # ponytail: splits on ",", so a key column whose name holds a comma keeps its runtime
+        # name; carry the key's columns on RowCheck if such names ever appear
+        return f"[{','.join(names.get(c, c) for c in column[1:-1].split(','))}]"
+    return names.get(column, column)
+
+
 def _csv_escape(value: str) -> str:
     escaped = value.replace('"', '""')
     return f'"{escaped}"' if any(c in escaped for c in ",\n\r") else escaped
 
 
 def _entry(
-    formatter: Formatter, check: RowCheck, sources: Mapping[str, str] | None
+    formatter: Formatter,
+    check: RowCheck,
+    sources: Mapping[str, str] | None,
+    names: Mapping[str, str] | None = None,
 ) -> str:
     """What one violated check adds to a row's errors."""
     source = sources.get(check.column) if sources else None
-    rule, column, message = check.rule, check.column, check.message
+    rule, message = check.rule, check.message
+    column = output_column(check.column, names)
     if formatter == "json":
         return error_entry(rule, column, message, source)
     if formatter == "csv":
@@ -87,17 +105,18 @@ def error_column(
     checks: Sequence[RowCheck],
     formatter: Formatter = "json",
     sources: Mapping[str, str] | None = None,
+    names: Mapping[str, str] | None = None,
 ) -> pl.Series:
     """`__floe_errors`: the formatted errors of each row, null for rows that pass every check.
 
-    `sources` maps a runtime column name to its source name.
+    `sources` maps a runtime column name to its source name, `names` to its output name.
     """
     if not checks:
         return pl.Series(ERRORS, [None] * height, dtype=pl.String)
     head, sep, tail = _WRAP[formatter]
     escape = str if formatter == "json" else json_escape
     entries = [
-        pl.when(c.mask).then(pl.lit(escape(_entry(formatter, c, sources))))
+        pl.when(c.mask).then(pl.lit(escape(_entry(formatter, c, sources, names))))
         for c in checks
     ]
     joined = pl.concat_str(entries, separator=escape(sep), ignore_nulls=True)
@@ -121,6 +140,7 @@ def split_rows(
     formatter: Formatter = "json",
     sources: Mapping[str, str] | None = None,
     raw: pl.DataFrame | None = None,
+    names: Mapping[str, str] | None = None,
 ) -> tuple[pl.DataFrame, pl.DataFrame, pl.DataFrame]:
     """`(accepted, rejected, warned)`; rejected adds `__floe_row_index` (UInt64, row position in `df`) and `__floe_errors`.
 
@@ -134,7 +154,7 @@ def split_rows(
         none = [pl.Series(ROW_INDEX, [], pl.UInt64), pl.Series(ERRORS, [], pl.String)]
         # with_columns replaces a clashing column, as below
         return df, src.clear().with_columns(none), pl.DataFrame(none)
-    errors = error_column(df.height, checks, formatter, sources)
+    errors = error_column(df.height, checks, formatter, sources, names)
     rejects = reject_mask(checks, df.height)
     indexed = src.with_columns(
         pl.int_range(pl.len(), dtype=pl.UInt64).alias(ROW_INDEX), errors

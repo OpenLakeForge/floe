@@ -305,3 +305,13 @@ def test_1407_every_reported_rule_is_a_builtin_rule() -> None:
     from floe.report.entity import _RULES  # pyright: ignore[reportPrivateUsage]  # the report's own rule list is the subject
 
     assert set(_RULES) <= set(BUILTIN_RULES)
+
+
+def test_1509_a_rule_names_the_output_column_and_its_source() -> None:
+    from floe.report.entity import summarize_rules
+
+    entity = parse_config(CONFORMANCE / "cast_error_with_source/config.yml").entities[0]
+    check = RowCheck("cast_error", "qty", "m", pl.Series([True, False]), "reject")
+    assert summarize_rules([check], entity)[0]["columns"] == [
+        {"column": "quantity", "violations": 1, "target_type": "int64", "source": "qty"}
+    ]
