@@ -183,7 +183,8 @@ class UniqueTracker:
         single = len(c.columns) == 1
         name = c.columns[0] if single else f"[{','.join(c.columns)}]"
         message = "duplicate value" if single else "duplicate key"
-        return RowCheck("unique", name, message, dup, self._severity)
+        key = () if single else tuple(c.columns)
+        return RowCheck("unique", name, message, dup, self._severity, key)
 
     def results(self) -> list[UniqueResult]:
         """Per constraint, the top `SAMPLE_LIMIT` keys by count, ties by the key values (numbers numerically, strings by code point)."""

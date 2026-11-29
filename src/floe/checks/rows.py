@@ -40,6 +40,9 @@ class RowCheck:
     message: str
     mask: pl.Series
     severity: PolicySeverity
+    key: tuple[
+        str, ...
+    ] = ()  # a composite unique key's columns; `column` is then `[a,b]`
 
 
 def not_null_check(df: pl.DataFrame, column: str, severity: PolicySeverity) -> RowCheck:
@@ -58,18 +61,16 @@ def error_entry(rule: str, column: str, message: str, source: str | None = None)
     )
 
 
-def output_column(column: str, names: Mapping[str, str] | None) -> str:
+def output_column(check: RowCheck, names: Mapping[str, str] | None) -> str:
     """A check's column under its output name: `names` maps a runtime name to it (#1509).
 
-    A composite unique key, `[a,b]`, is mapped part by part.
+    A composite unique key, `[a,b]`, is mapped column by column from `check.key`.
     """
     if not names:
-        return column
-    if column.startswith("[") and column.endswith("]"):
-        # ponytail: splits on ",", so a key column whose name holds a comma keeps its runtime
-        # name; carry the key's columns on RowCheck if such names ever appear
-        return f"[{','.join(names.get(c, c) for c in column[1:-1].split(','))}]"
-    return names.get(column, column)
+        return check.column
+    if check.key:
+        return f"[{','.join(names.get(c, c) for c in check.key)}]"
+    return names.get(check.column, check.column)
 
 
 def _csv_escape(value: str) -> str:
@@ -86,7 +87,7 @@ def _entry(
     """What one violated check adds to a row's errors."""
     source = sources.get(check.column) if sources else None
     rule, message = check.rule, check.message
-    column = output_column(check.column, names)
+    column = output_column(check, names)
     if formatter == "json":
         return error_entry(rule, column, message, source)
     if formatter == "csv":

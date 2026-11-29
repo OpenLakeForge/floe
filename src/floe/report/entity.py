@@ -50,16 +50,15 @@ def summarize_rules(
     rules: list[dict[str, Any]] = []
     for rule, level in product((*_RULES[:-1], *predicates, "schema_error"), ("abort", "reject", "warn")):  # fmt: skip
         counts: dict[str, int] = {}
+        labels: dict[str, str] = {}  # runtime column -> output name
         for c in checks:
             if c.severity == level and (c.rule == rule or (rule == "schema_error" and c.rule not in known)):  # fmt: skip
                 counts[c.column] = counts.get(c.column, 0) + int(c.mask.sum())
+                labels[c.column] = output_column(c, outputs)
         cols: list[dict[str, Any]] = []
-        for name, n in sorted(counts.items(), key=lambda kv: output_column(kv[0], outputs)):  # fmt: skip
+        for name, n in sorted(counts.items(), key=lambda kv: labels[kv[0]]):
             if n and rule != "min_rows_per_file":  # a file-level rule: no column
-                col: dict[str, Any] = {
-                    "column": output_column(name, outputs),
-                    "violations": n,
-                }
+                col: dict[str, Any] = {"column": labels[name], "violations": n}
                 if rule == "cast_error" and name in types:
                     col["target_type"] = types[name]
                 if name in sources:

@@ -268,13 +268,25 @@ def test_csv_and_text_formatters_escape_the_json_string() -> None:
 def test_1509_errors_name_the_output_column_not_its_source() -> None:
     checks = [
         RowCheck("cast_error", "qty", CAST_ERROR_MESSAGE, pl.Series([True]), "reject"),
-        RowCheck("unique", "[qty,id]", "duplicate key", pl.Series([True]), "reject"),
+        RowCheck(
+            "unique",
+            "[qty,id]",
+            "duplicate key",
+            pl.Series([True]),
+            "reject",
+            ("qty", "id"),
+        ),
+        # a column literally named `[qty]` is not a composite key: no rename inside it
+        RowCheck(
+            "cast_error", "[qty]", CAST_ERROR_MESSAGE, pl.Series([True]), "reject"
+        ),
     ]
     names = {"qty": "quantity"}
     entries = json.loads(error_column(1, checks, "json", {"qty": "qty"}, names)[0])
     assert [(e["column"], e.get("source")) for e in entries] == [
         ("quantity", "qty"),
         ("[quantity,id]", None),
+        ("[qty]", None),
     ]
     assert error_column(1, checks[:1], "text", {"qty": "qty"}, names).to_list() == [
         f'"cast_error:quantity source=qty {CAST_ERROR_MESSAGE}"'
