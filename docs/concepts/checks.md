@@ -134,7 +134,8 @@ Examples of accepted values are listed below.
 
 ## Severity behavior
 
-The configured `policy.severity` applies uniformly across all checks:
+`policy.severity` sets the level of every check, unless a `rule_severity` overrides it (see
+[Severity per check](#severity-per-check)):
 
 - `warn`
   - Rows are kept.
@@ -143,7 +144,10 @@ The configured `policy.severity` applies uniformly across all checks:
   - Rows with any check failure are rejected.
   - For `unique`, the first occurrence is kept, duplicates are rejected.
 - `abort`
-  - Any check failure aborts the entire file (file-level rejection).
+  - The file with the failure is copied whole to `sink.rejected`, and none of its rows is accepted.
+  - No row of the later files is accepted either; the files written before it stay committed.
+  - The entity ends `aborted` (exit `2`) and the run continues with the next entity.
+  - See [When a policy decides](../reference/support-matrix.md#when-a-policy-decides-and-what-it-leaves-behind).
 
 All modes avoid logging raw row values; only rule, column, row index, and
 message are emitted in reports.

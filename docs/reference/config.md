@@ -505,7 +505,7 @@ state file shape, and CAS behavior.
     - Runtime support is Iceberg-only and additive-only (D13).
     - `mode: add_columns` adds new source columns to the Iceberg table as nullable columns.
     - Unsupported changes such as drops, renames, type changes, and non-nullable-to-nullable drift still fail the write.
-    - The columns are added, but 0.8 does not report it yet: the entity report's `schema_evolution` block stays `applied: false` and no `schema_evolution_applied` event is emitted (#994).
+    - The entity report's `schema_evolution` block records `applied: true` and the `added_columns`, and Floe emits a `schema_evolution_applied` event (see [Run report](report.md)).
 - `rejected` (required when `policy.severity` is `reject` or `abort`; D39)
   - `format`: `csv` (default), `parquet` or `iceberg`.
   - The `__floe_*` columns of each format and the `__floe_errors` format are a versioned contract: see
