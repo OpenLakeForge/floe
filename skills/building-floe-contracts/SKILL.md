@@ -133,7 +133,7 @@ Severity is `policy.severity`, overridden per rule by `policy.rule_severity`
   `aborted` (exit `2`). Refused with `pii` and with a Delta `append`.
 
 For a new, unknown source start in `warn`, read the report, then tighten to
-`reject`. Full syntax: `docs/concepts/checks.md`.
+`reject`. Full syntax: [`docs/concepts/checks.md`](https://github.com/OpenLakeForge/floe/blob/main/docs/concepts/checks.md).
 
 ### 4. Sinks and write modes
 
@@ -143,7 +143,7 @@ For a new, unknown source start in `warn`, read the report, then tighten to
 - `merge_scd1` / `merge_scd2` need `sink.accepted.format: iceberg` and
   `schema.primary_key`; `--full-refresh` is refused for SCD2.
 - Delta supports `overwrite` and `append` only.
-- What is tested on which backend: `docs/reference/support-matrix.md`.
+- What is tested on which backend: [`docs/reference/support-matrix.md`](https://github.com/OpenLakeForge/floe/blob/main/docs/reference/support-matrix.md).
 
 ### 5. Projects with many entities
 
@@ -152,7 +152,7 @@ Root `config.yml` with `include.domains: ["domains/*/_domain.yml"]`; each
 entity files sit beside it (or under `entities: "contracts/*.yml"`). Shared
 `sources:` paths use `{{resource}}`, filled by each entity's
 `source.resource`. `schema.columns` and `schema.primary_key` are never
-inherited. See `docs/guides/projects.md`.
+inherited. See [`docs/guides/projects.md`](https://github.com/OpenLakeForge/floe/blob/main/docs/guides/projects.md).
 
 ## Test against data
 
@@ -203,7 +203,7 @@ run folder itself:
 
 Exit codes: `0` success (rows may still be rejected; check the report), `2`
 an entity aborted by policy, `1` an error (`error_code` in the message and in
-`run.failure.json`; codes in `docs/reference/errors.md`).
+`run.failure.json`; codes in [`docs/reference/errors.md`](https://github.com/OpenLakeForge/floe/blob/main/docs/reference/errors.md)).
 
 ## Maintain a contract
 
@@ -220,7 +220,7 @@ baseline. Then classify the change:
 | Rows fail a check because the data is wrong | none: the contract works, report the rejects | owner of the source |
 | Rows fail a check because the rule is wrong | loosen the rule | owner |
 | Owner wants a stricter rule | tighten it; existing accepted rows are not re-checked (rebuilding needs `--full-refresh`, ask first) | owner |
-| A corrected file was re-sent (`already_ingested_changed` warning) | `floe state forget -c config.yml --entity E --file <uri> --yes`. The old rows stay: with `append` they are duplicated or the new ones rejected by the key unless removed first; with merges, forget newer files too to replay in order; with `merge_scd2` the replay adds versions stamped at replay time and cannot restore the original history (`docs/concepts/incremental.md`) | ask first, with that plan |
+| A corrected file was re-sent (`already_ingested_changed` warning) | `floe state forget -c config.yml --entity E --file <uri> --yes`. The old rows stay: with `append` they are duplicated or the new ones rejected by the key unless removed first; with merges, forget newer files too to replay in order; with `merge_scd2` the replay adds versions stamped at replay time and cannot restore the original history ([`docs/concepts/incremental.md`](https://github.com/OpenLakeForge/floe/blob/main/docs/concepts/incremental.md)) | ask first, with that plan |
 
 Then:
 
@@ -259,16 +259,16 @@ owns everything else (sinks, mismatch, schema evolution, incremental mode,
 - First import: complete the `TODO_` values in `_domain.yml` and add the
   domain to `include.domains`; `floe validate` fails until then.
 
-Full mapping: `docs/guides/business-contract.md`,
-`example/business-contract/README.md`.
+Full mapping: [`docs/guides/business-contract.md`](https://github.com/OpenLakeForge/floe/blob/main/docs/guides/business-contract.md),
+[`example/business-contract/README.md`](https://github.com/OpenLakeForge/floe/blob/main/example/business-contract/README.md).
 
 ## Reference
 
-- Every config key: `docs/reference/config.md`
-- Checks and severities: `docs/concepts/checks.md`
-- Write modes and schema evolution: `docs/concepts/write-modes.md`
-- Incremental state: `docs/concepts/incremental.md`
-- Report fields: `docs/reference/report.md`; rejected envelope:
-  `docs/reference/rejected.md`
-- Commands and flags: `docs/reference/cli.md` (`floe <cmd> --help` lists
+- Every config key: [`docs/reference/config.md`](https://github.com/OpenLakeForge/floe/blob/main/docs/reference/config.md)
+- Checks and severities: [`docs/concepts/checks.md`](https://github.com/OpenLakeForge/floe/blob/main/docs/concepts/checks.md)
+- Write modes and schema evolution: [`docs/concepts/write-modes.md`](https://github.com/OpenLakeForge/floe/blob/main/docs/concepts/write-modes.md)
+- Incremental state: [`docs/concepts/incremental.md`](https://github.com/OpenLakeForge/floe/blob/main/docs/concepts/incremental.md)
+- Report fields: [`docs/reference/report.md`](https://github.com/OpenLakeForge/floe/blob/main/docs/reference/report.md); rejected envelope:
+  [`docs/reference/rejected.md`](https://github.com/OpenLakeForge/floe/blob/main/docs/reference/rejected.md)
+- Commands and flags: [`docs/reference/cli.md`](https://github.com/OpenLakeForge/floe/blob/main/docs/reference/cli.md) (`floe <cmd> --help` lists
   flags without descriptions)
