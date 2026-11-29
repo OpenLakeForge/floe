@@ -73,6 +73,7 @@ are back. The Rust implementation that supported the dropped ones
 | Profiles and variables | [docs/guides/profiles.md](docs/guides/profiles.md), [docs/guides/variables.md](docs/guides/variables.md) |
 | PII masking | [docs/guides/pii.md](docs/guides/pii.md) |
 | Multi-file projects, named sources, and domain defaults | [docs/guides/projects.md](docs/guides/projects.md) |
+| Entity files generated from a business-owned Excel workbook | [docs/guides/business-contract.md](docs/guides/business-contract.md) |
 | Reports, logs, and OpenLineage | [docs/reference/report.md](docs/reference/report.md), [docs/reference/logging.md](docs/reference/logging.md), [docs/guides/lineage.md](docs/guides/lineage.md) |
 | Airflow and Dagster manifests | [docs/guides/manifest.md](docs/guides/manifest.md), [orchestrators/airflow-floe/README.md](orchestrators/airflow-floe/README.md), [orchestrators/dagster-floe/README.md](orchestrators/dagster-floe/README.md) |
 | Python API and notebooks | [docs/guides/python-api.md](docs/guides/python-api.md) |

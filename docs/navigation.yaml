@@ -27,6 +27,7 @@ sections:
       - docs/guides/profiles.md
       - docs/guides/variables.md
       - docs/guides/pii.md
+      - docs/guides/business-contract.md
       - docs/guides/manifest.md
       - docs/guides/python-api.md
       - docs/guides/lineage.md
