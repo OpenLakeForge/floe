@@ -134,7 +134,7 @@
             "violations": 1,
             "columns": [
               {
-                "column": "BIRTH_DT",
+                "column": "birth_date",
                 "violations": 1,
                 "source": "BIRTH_DT"
               }
@@ -146,7 +146,7 @@
             "violations": 1,
             "columns": [
               {
-                "column": "EMAIL",
+                "column": "email",
                 "violations": 1,
                 "source": "EMAIL"
               }

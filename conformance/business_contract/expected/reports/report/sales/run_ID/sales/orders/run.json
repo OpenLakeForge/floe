@@ -119,7 +119,7 @@
             "violations": 1,
             "columns": [
               {
-                "column": "TOTAL",
+                "column": "total_amount",
                 "violations": 1,
                 "source": "TOTAL"
               }
@@ -131,7 +131,7 @@
             "violations": 1,
             "columns": [
               {
-                "column": "STATUS",
+                "column": "status",
                 "violations": 1,
                 "source": "STATUS"
               }

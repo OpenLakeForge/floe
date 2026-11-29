@@ -119,7 +119,7 @@
             "violations": 1,
             "columns": [
               {
-                "column": "QTY",
+                "column": "quantity",
                 "violations": 1,
                 "source": "QTY"
               }

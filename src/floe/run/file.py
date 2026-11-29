@@ -378,7 +378,7 @@ def run_file(plan: Plan, file: InputFile, path: Path, spill: Path) -> tuple[dict
         return file_report(entity, uri, 0, 0, [], mismatch, raw), []
 
     rows, bad_total, forced_total = 0, 0, 0
-    masks: dict[tuple[str, str, str, PolicySeverity], list[pl.Series]] = {}
+    masks: dict[tuple[str, str, str, PolicySeverity, tuple[str, ...]], list[pl.Series]] = {}  # fmt: skip
     accepted: list[pl.DataFrame | Path] = []
     rejected: list[pl.DataFrame] = []
     spilled_rejected: list[Path] = []  # a Parquet rejected sink spills every chunk
@@ -401,16 +401,14 @@ def run_file(plan: Plan, file: InputFile, path: Path, spill: Path) -> tuple[dict
                     ),
                 )
             good, bad, warned = split_rows(
-                typed, checks, plan.formatter, plan.sources, pre_cast
+                typed, checks, plan.formatter, plan.sources, pre_cast, plan.out_map
             )
             bad = bad.with_columns(pl.col(ROW_INDEX) + offset)
             aborted = aborted or any(c.severity == "abort" and c.mask.any() for c in checks)  # fmt: skip
             rows += typed.height
             bad_total += bad.height
             for c in checks:
-                masks.setdefault((c.rule, c.column, c.message, c.severity), []).append(
-                    c.mask
-                )
+                masks.setdefault((c.rule, c.column, c.message, c.severity, c.key), []).append(c.mask)  # fmt: skip
             failed_rows += zip(bad[ROW_INDEX].to_list(), bad[ERRORS].to_list(), strict=True)  # fmt: skip
             warned_rows += zip((i + offset for i in warned[ROW_INDEX].to_list()), warned[ERRORS].to_list(), strict=True)  # fmt: skip
             forced = next((c.mask for c in checks if c.rule == "unique" and c.column == plan.merge_key and c.severity == "warn"), None)  # fmt: skip
@@ -433,7 +431,7 @@ def run_file(plan: Plan, file: InputFile, path: Path, spill: Path) -> tuple[dict
     except FloeIoError as err:
         return failed(err, mismatch)
 
-    merged = [RowCheck(r, c, m, pl.concat(s), v) for (r, c, m, v), s in masks.items()]
+    merged = [RowCheck(r, c, m, pl.concat(s), v, k) for (r, c, m, v, k), s in masks.items()]  # fmt: skip
     least = entity.policy.min_rows_per_file
     if least is not None and rows < least:
         level = rule_level(entity, "min_rows_per_file")
