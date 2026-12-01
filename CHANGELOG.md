@@ -4,6 +4,11 @@ All notable changes to Floe are documented in this file.
 
 ## Unreleased
 
+- **dagster-floe:** a local profile handed to a `kubernetes_job` (config mode, `profile_path=`) now reaches the Job
+  through a Secret `<job name>-profile` that the Job owns, referenced by `FLOE_PROFILE_CONTENT` (#1534). The whole
+  profile text, literal values included, used to sit in the Job spec as a plain env value, readable by anyone with
+  `get jobs` in the namespace. The Dagster service account now needs `create` on `secrets` in the Job's namespace for
+  these runs; without it the step fails and the Job is deleted. Kubernetes deletes the Secret with the Job.
 - **dagster-floe:** a transient error while polling a `kubernetes_job` (an API answer 429 or 5xx, a dropped or reset
   connection) is retried at the next poll until the poll deadline, with a warning in the log (#1528). One such error
   used to fail the step and delete a Job that was still running. Any other error, or a transient one at the deadline,
