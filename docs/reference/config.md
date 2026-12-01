@@ -130,7 +130,7 @@ entities:
   - `endpoint` (optional, default `api/v1/lineage`): path joined to `url` for POST requests
   - `namespace` (required): OpenLineage namespace for job identity
   - `dataset_namespace` (optional, defaults to `namespace`): namespace for accepted Iceberg output datasets
-  - `api_key` (optional): Bearer token; supports `{{VAR}}` placeholder expansion
+  - `api_key` (optional): Bearer token. An exact `${ENV_VAR}` reference is read from the OS environment at run time (the only form `floe manifest generate` writes); `{{VAR}}` placeholders are expanded at config load
   - `timeout_secs` (optional, default `5`): HTTP request timeout in seconds
   - `producer` (optional): URI identifying this producer
   - See [OpenLineage integration](../guides/lineage.md) for full event reference and lifecycle details.

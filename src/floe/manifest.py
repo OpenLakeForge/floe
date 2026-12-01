@@ -14,7 +14,7 @@ from itertools import takewhile
 from pathlib import Path, PurePosixPath
 from typing import Any, NamedTuple, cast
 
-from pydantic import BaseModel
+from pydantic import BaseModel, SecretStr
 
 from floe import __version__
 from floe.config.profile import ENV_PREFIX, ProfileConfig, read_env_profile
@@ -29,6 +29,7 @@ from floe.storage.paths import normalize_local_path
 from floe.storage.resolve import read_object, resolve_path
 
 Json = dict[str, Any]
+_ENV_REF = r"\$\{[^{}]+\}"
 _REMOTE = ("s3://", "gs://", "gcs://", "abfs://", "abfss://", "az://")
 
 
@@ -151,6 +152,21 @@ def _pii_key(entity: EntityConfig, column: PiiColumn) -> str | None:
         f"entity.name={entity.name} pii.columns[name={column.name}].key: a manifest never "
         "carries secrets, so a literal hash key cannot be written to it; "
         "set key to a ${ENV_VAR} reference",
+        code="config_invalid_value",
+    )
+
+
+def _secret(
+    field: str, secret: SecretStr | None, pattern: str = _ENV_REF, target: str = "it"
+) -> str | None:
+    """D20, as `_pii_key`: a secret reaches a manifest only as `${VAR}` references, which the run
+    expands. After `{{VAR}}` templating a field may hold a profile variable's literal value."""
+    value = None if secret is None else secret.get_secret_value()
+    if value is None or re.fullmatch(pattern, value):
+        return value
+    raise FloeConfigError(
+        f"{field}: a manifest never carries secrets, so a literal {field.rsplit('.', 1)[-1]} "
+        f"cannot be written to it; set {target} to a ${{ENV_VAR}} reference",
         code="config_invalid_value",
     )
 
@@ -372,7 +388,7 @@ def _config_files(files: list[Path]) -> list[Json] | None:
 
 
 def _blocks(root: RootConfig) -> Json:
-    """The effective `storages`, `catalogs` and `lineage`, serialized (secrets in clear)."""
+    """The effective `storages`, `catalogs` and `lineage`, serialized; secrets only as `${VAR}`."""
     blocks: Json = {}
     if root.storages:
         blocks["storages"] = _sorted(
@@ -403,16 +419,22 @@ def _blocks(root: RootConfig) -> Json:
                             "host": c.host,
                             "catalog": c.catalog,
                             "schema": c.schema_,
-                            "token": c.token
-                            and c.token.get_secret_value(),  # the `${VAR}` text, like `credential`
+                            "token": _secret(
+                                f"catalogs.definitions[name={c.name}].token", c.token
+                            ),
                             "create_schema_if_missing": c.create_schema_if_missing,
                         }
                         if c.type == "unity"
                         else {
                             "type": "rest",
                             "uri": c.uri,
-                            "credential": c.credential
-                            and c.credential.get_secret_value(),
+                            # `client_credentials:<id>:<secret>`: the client id may be literal
+                            "credential": _secret(
+                                f"catalogs.definitions[name={c.name}].credential",
+                                c.credential,
+                                f"(?:.*:)?{_ENV_REF}",
+                                "its secret",
+                            ),
                             "warehouse": c.warehouse,
                             "oauth2_server_uri": c.oauth2_server_uri,
                             "scope": c.scope,
@@ -425,10 +447,10 @@ def _blocks(root: RootConfig) -> Json:
             }
         )
     if root.lineage:
-        key = root.lineage.api_key
+        # a profile's `lineage` block is never templated: its `{{VAR}}` is no secret, and the run ignores it
+        key = _secret("lineage.api_key", root.lineage.api_key, rf"{_ENV_REF}|\s*\{{\{{.*\}}\}}\s*")  # fmt: skip
         blocks["lineage"] = _sorted(
-            root.lineage.model_dump(exclude={"api_key"})
-            | {"api_key": key and key.get_secret_value()}
+            root.lineage.model_dump(exclude={"api_key"}) | {"api_key": key}
         )
     return blocks
 

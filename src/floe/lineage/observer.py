@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import socket
 import sys
 import threading
@@ -118,6 +119,11 @@ class OpenLineageObserver:
         path = (config.endpoint or "").strip() or "api/v1/lineage"
         self.url = f"{config.url.rstrip('/')}/{path.lstrip('/')}"
         secret = config.api_key.get_secret_value() if config.api_key else None
+        if secret and (ref := re.fullmatch(r"\$\{([^{}]+)\}", secret.strip())):
+            # the form a manifest carries; unset, it counts as absent like `{{VAR}}`
+            secret = os.environ.get(ref[1])
+            if not secret:
+                _warn(f"api_key references env var {ref[1]} which is not set")
         self.api_key = resolve_api_key(secret, os.environ.get("OPENLINEAGE_API_KEY"))
         self.disabled = bool(self.api_key and ("\r" in self.api_key or "\n" in self.api_key))  # fmt: skip
         if self.disabled:
