@@ -334,6 +334,54 @@ def test_iceberg_append_converges_after_a_handled_failure_once_the_write_started
     assert ({Path(u).name for u in state["files"]}, state["claims"]) == ({"old.csv", "new.csv"}, {})  # fmt: skip
 
 
+def test_a_full_refresh_that_fails_before_its_commit_keeps_the_dead_runs_evidence(tmp_path: Path, lake: LocalCatalog, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+    """A full refresh claims without the retry guard, so the dead run it replaced is unresolved: its claim goes back."""
+    p = Pipeline(tmp_path, "iceberg", "append")
+    config_file = tmp_path / "config.yml"
+    config_file.write_text(config_file.read_text().replace("      primary_key: [id]\n", ""))  # no unique check to hide a duplicate  # fmt: skip
+    (tmp_path / "in/a.csv").write_text("id,name\n1,a\n2,b\n")
+    with monkeypatch.context() as dying:
+        arm(dying, "iceberg", "before_promote")
+        p.crash("dead")
+    p.expire_claims()
+    (tmp_path / "in/b.csv").write_text("id,name\n3,c\n")
+
+    def fails_before_its_commit(*_: object, **__: object) -> None:
+        raise FloeRunError("the overwrite failed before its commit")
+
+    path = tmp_path / "config.yml"
+    with monkeypatch.context() as failing:
+        failing.setattr(sink_module, "write_iceberg", fails_before_its_commit)
+        with pytest.raises(FloeRunError):
+            run_project(path, parse_config(path), run_id="refresh", full_refresh=True)
+    assert p.accepted(lake) == [1, 2]
+    report = p.run("retry")
+    assert reasons(report) == {"a.csv": "already_committed", "b.csv": None}
+    assert p.accepted(lake) == [1, 2, 3]
+
+
+def test_a_full_refresh_whose_overwrite_may_have_landed_keeps_its_claims(tmp_path: Path, lake: LocalCatalog, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+    """With no dead run's claim to put back, the refresh's own claims stay for the guard, as after any unknown commit."""
+    p = Pipeline(tmp_path, "iceberg", "append")
+    config_file = tmp_path / "config.yml"
+    config_file.write_text(config_file.read_text().replace("      primary_key: [id]\n", ""))  # no unique check to hide a duplicate  # fmt: skip
+    (tmp_path / "in/a.csv").write_text("id,name\n1,a\n2,b\n")
+    p.run("seed")
+    (tmp_path / "in/b.csv").write_text("id,name\n3,c\n")
+    path = tmp_path / "config.yml"
+    with monkeypatch.context() as failing:
+        fail_after_the_write(failing)
+        with pytest.raises(FloeRunError):
+            run_project(path, parse_config(path), run_id="refresh", full_refresh=True)
+    assert p.accepted(lake) == [1, 2, 3]
+    report = p.run("retry")
+    assert reasons(report) == {
+        "a.csv": "already_ingested",
+        "b.csv": "already_committed",
+    }
+    assert p.accepted(lake) == [1, 2, 3]
+
+
 SUPERSET = "id,name\n7,q\ny,bad2\n"  # arrives after the crash: the retry's input set is no longer the dead run's
 
 

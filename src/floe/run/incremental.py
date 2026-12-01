@@ -294,11 +294,12 @@ class Incremental:
 
         A failure after the sink write started and before the sink step was done may follow a commit (one whose
         outcome is unknown, or a failure after it): this run's claims stay, expired as a dead run's, so the next run's
-        guard looks for its commit instead of reading the files again. They keep the taken-over claims' `acquired_at`,
-        so those are not put back.
+        guard looks for its commit instead of reading the files again. The dead runs' claims it took over are not put
+        back: the guard found their batch uncommitted, and this run's claims keep their `acquired_at`. A full refresh
+        took them over unchecked and with a new `acquired_at`, so it puts them back and leaves no claims of its own.
         """
         if claimed := self._end():
-            unknown = self.writing and self.committed is None
+            unknown = self.writing and self.committed is None and not (self.full_refresh and self.expired)  # fmt: skip
             restore = {} if unknown or (self.full_refresh and self.committed is not None) else self.expired  # fmt: skip
             # D30: an older day's released file stays listed for a retry
             release(self.client, self.uri, self.run_id, claimed, restore, unknown or (self.advance is not None and not self.full_refresh))  # fmt: skip
