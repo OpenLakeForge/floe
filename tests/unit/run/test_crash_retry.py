@@ -17,6 +17,8 @@ from typing import Any
 
 import polars as pl
 import pytest
+from pyiceberg.exceptions import CommitStateUnknownException
+from pyiceberg.table import Transaction
 
 sys.path.insert(0, str(Path(__file__).parent))  # the Iceberg catalog stub's module  # fmt: skip
 from test_run_iceberg import (  # pyright: ignore[reportMissingImports] -- a sibling test module, put on the path above
@@ -29,6 +31,7 @@ from test_run_iceberg import (  # pyright: ignore[reportMissingImports] -- a sib
 import floe.iceberg.sink as sink_module
 import floe.write.outputs as outputs_module
 from floe.config.parse import parse_config
+from floe.errors import FloeRunError
 from floe.iceberg import write as write_module
 from floe.run import entity as entity_module
 from floe.run import incremental as incremental_module
@@ -286,6 +289,49 @@ def test_a_retry_inside_the_claim_ttl_runs_nothing(tmp_path: Path, lake: LocalCa
     assert [f.get("skip_reason") for f in report["files"] if f["input_file"].endswith("new.csv")] == ["active_claim"]  # fmt: skip
     assert p.accepted(lake) == sorted([*held, 1, 2])
     assert p.state()["claims"] == before["claims"]  # the dead run's claims still stand
+
+
+def fail_after_the_write(monkeypatch: pytest.MonkeyPatch) -> None:
+    write = sink_module.write_iceberg
+
+    def wrapped(*args: Any, **kwargs: Any) -> None:
+        write(*args, **kwargs)
+        raise FloeRunError("a step after the commit failed")
+
+    monkeypatch.setattr(sink_module, "write_iceberg", wrapped)
+
+
+def lose_the_commit_response(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The commit lands, but the catalog's answer is lost: PyIceberg cannot tell whether it committed."""
+    commit = Transaction.commit_transaction
+
+    def lost(self: Transaction) -> None:
+        commit(self)
+        raise CommitStateUnknownException("the commit response was lost")
+
+    monkeypatch.setattr(Transaction, "commit_transaction", lost)
+
+
+@pytest.mark.parametrize("failure", [fail_after_the_write, lose_the_commit_response])
+def test_iceberg_append_converges_after_a_handled_failure_once_the_write_started(tmp_path: Path, lake: LocalCatalog, monkeypatch: pytest.MonkeyPatch, failure: Callable[[pytest.MonkeyPatch], None]) -> None:  # fmt: skip
+    """Unlike a kill, the failed run cleans up: its claims must stay behind, expired, for the retry guard to check."""
+    p = Pipeline(tmp_path, "iceberg", "append")
+    config_file = tmp_path / "config.yml"
+    config_file.write_text(config_file.read_text().replace("      primary_key: [id]\n", ""))  # no unique check to hide a duplicate  # fmt: skip
+    (tmp_path / "in/old.csv").write_text(OLD)
+    p.run("seed")
+    (tmp_path / "in/new.csv").write_text(NEW)
+    with monkeypatch.context() as failing:
+        failure(failing)
+        with pytest.raises(FloeRunError):
+            p.run("failed")
+    assert p.accepted(lake) == [1, 2, 100]
+    report = p.run("retry")  # no TTL to wait for
+    assert reasons(report)["new.csv"] == "already_committed"
+    assert p.accepted(lake) == [1, 2, 100]
+    assert p.rejected() == ["x"]
+    state = p.state()
+    assert ({Path(u).name for u in state["files"]}, state["claims"]) == ({"old.csv", "new.csv"}, {})  # fmt: skip
 
 
 SUPERSET = "id,name\n7,q\ny,bad2\n"  # arrives after the crash: the retry's input set is no longer the dead run's
