@@ -4,7 +4,7 @@ All notable changes to Floe are documented in this file.
 
 ## Unreleased
 
-- **dagster-floe:** each per-entity asset runs Floe with its own run id, `<Dagster run id>_<8 hex digits of the op
+- **dagster-floe:** each per-entity asset runs Floe with its own run id, `<Dagster run id>_<16 hex digits of the op
   name>`, on the local and Databricks runners (#1525). Entities of one domain materialized in one Dagster run used to
   share the Dagster run id, so they wrote the same `run.summary.json`, and an asset could read another entity's
   summary and report its own entity as not run. The report directory of such a run is now

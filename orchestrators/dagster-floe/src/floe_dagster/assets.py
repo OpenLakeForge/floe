@@ -315,7 +315,7 @@ def _make_entity_multi_asset(
         # Floe run id unless the manifest renders `{run_id}`.
         floe_run_id = run_id
         if run_id and runner_definition.runner_type != "kubernetes_job":
-            floe_run_id = f"{run_id}_{hashlib.sha1(context.op_def.name.encode()).hexdigest()[:8]}"
+            floe_run_id = f"{run_id}_{hashlib.sha1(context.op_def.name.encode()).hexdigest()[:16]}"
         result = runner.run_floe_entity(
             config_uri=config_uri,
             manifest_uri=manifest_uri or manifest_path,
@@ -328,7 +328,7 @@ def _make_entity_multi_asset(
             log=context.log.info,
         )
 
-        finished = _parse_finished(context, result, execution, run_id)
+        finished = _parse_finished(context, result, execution, floe_run_id)
         summary = _load_run_summary(context, finished, config_uri)
         failed = (
             result.exit_code != 0

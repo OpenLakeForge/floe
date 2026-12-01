@@ -86,8 +86,20 @@ def _recorded_run_ids(manifest_path: str) -> tuple[str, dict[str, str | None]]:
 def test_each_entity_asset_runs_floe_with_its_own_run_id() -> None:
     run_id, calls = _recorded_run_ids(str(FIXTURE))
     # one run directory (and summary) per entity; the Kubernetes Job of `orders` keeps the Dagster run id
-    digest = hashlib.sha1(b"hr__employees").hexdigest()[:8]
+    digest = hashlib.sha1(b"hr__employees").hexdigest()[:16]
     assert calls == {"employees": f"{run_id}_{digest}", "orders": run_id}
+
+
+def test_a_run_without_events_reports_the_floe_run_id_it_used() -> None:
+    assets, sources, _ = build_floe_asset_defs(manifest_path=str(FIXTURE), runner=_NoopRunner(), entities=["employees"])
+    result = materialize([*assets, *sources], raise_on_error=False)
+    [accepted] = [
+        m
+        for m in result.asset_materializations_for_node("hr__employees")
+        if m.asset_key == AssetKey(["hr", "employees"])
+    ]
+    digest = hashlib.sha1(b"hr__employees").hexdigest()[:16]
+    assert accepted.metadata["run_id"].value == f"{result.run_id}_{digest}"
 
 
 def test_a_long_entity_name_keeps_the_floe_run_id_short(tmp_path) -> None:
@@ -96,7 +108,7 @@ def test_a_long_entity_name_keeps_the_floe_run_id_short(tmp_path) -> None:
     path = tmp_path / "manifest.json"
     path.write_text(json.dumps(manifest))
     run_id, calls = _recorded_run_ids(str(path))
-    assert calls["a" * 220] == f"{run_id}_{hashlib.sha1(('hr__' + 'a' * 220).encode()).hexdigest()[:8]}"
+    assert calls["a" * 220] == f"{run_id}_{hashlib.sha1(('hr__' + 'a' * 220).encode()).hexdigest()[:16]}"
 
 
 # ── execution-time: LocalRunner routing ───────────────────────────────────────
