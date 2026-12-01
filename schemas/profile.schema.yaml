@@ -165,7 +165,7 @@ $defs:
 
   profile_runner:
     type: object
-    unevaluatedProperties: false  # a kubernetes_job's `then` admits its pass-through keys (#1065)
+    unevaluatedProperties: false
     required:
       - type
     description: Runner configuration. Determines where Floe executes.
@@ -374,9 +374,7 @@ $defs:
               const: kubernetes_job
         then:
           description: >
-            Rust trims these values, so a blank string counts as missing. Keys not listed
-            here are pod options passed to the orchestrator as written, which validates them.
-          additionalProperties: true
+            Rust trims these values, so a blank string counts as missing.
           required: [image, namespace]
           properties:
             image:
