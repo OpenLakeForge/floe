@@ -309,18 +309,23 @@ def _make_entity_multi_asset(
         if run_id is None:
             run_id = getattr(context, "run_id", None)
         dagster_job_name = getattr(run, "job_name", None) if run is not None else None
+        # Entities of one Dagster run must not share a Floe run id: it names the run directory and its summary.
+        # A digest, not the op name, keeps that path component short. A kubernetes_job keeps the Dagster run id:
+        # the runner also makes it the Job's DAGSTER_RUN_ID (lineage parent) and label, and the Job picks its own
+        # Floe run id unless the manifest renders `{run_id}`.
+        floe_run_id = run_id
+        if run_id and runner_definition.runner_type != "kubernetes_job":
+            floe_run_id = f"{run_id}_{hashlib.sha1(context.op_def.name.encode()).hexdigest()[:8]}"
         result = runner.run_floe_entity(
             config_uri=config_uri,
             manifest_uri=manifest_uri or manifest_path,
-            # entities of one Dagster run must not share a Floe run id (it names the summary file)
-            run_id=f"{run_id}_{context.op_def.name}" if run_id else None,
+            run_id=floe_run_id,
             entity=entity_name,
             log_format=execution.log_format,
             execution=_for_run(execution, run),
             runner_definition=runner_definition,
             dagster_job_name=dagster_job_name,
             log=context.log.info,
-            dagster_run_id=run_id,
         )
 
         finished = _parse_finished(context, result, execution, run_id)

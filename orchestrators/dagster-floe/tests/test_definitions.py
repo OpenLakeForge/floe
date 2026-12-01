@@ -25,10 +25,8 @@ class _NoopRunner(Runner):
         manifest_uri: str | None = None,
         dagster_job_name: str | None = None,
         log=None,
-        dagster_run_id: str | None = None,
     ) -> RunResult:
         del config_uri, run_id, entity, log_format, execution, runner_definition, manifest_uri, dagster_job_name, log
-        del dagster_run_id
         return RunResult(stdout="", stderr="", exit_code=0)
 
 

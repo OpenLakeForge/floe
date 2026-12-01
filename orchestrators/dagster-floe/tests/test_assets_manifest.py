@@ -1,3 +1,4 @@
+import hashlib
 import json
 import subprocess
 from pathlib import Path
@@ -9,7 +10,6 @@ from dagster import AssetKey, AssetOut, Definitions, materialize, multi_asset
 from floe_dagster.assets import (
     _count_files_with_rejections,
     _dominant_rejection_reason,
-    _op_name,
     build_floe_asset_defs,
     load_floe_assets,
 )
@@ -30,10 +30,8 @@ class _NoopRunner(Runner):
         manifest_uri: str | None = None,
         dagster_job_name: str | None = None,
         log=None,
-        dagster_run_id: str | None = None,
     ) -> RunResult:
         del config_uri, run_id, entity, log_format, execution, runner_definition, manifest_uri, dagster_job_name, log
-        del dagster_run_id
         return RunResult(stdout="", stderr="", exit_code=0)
 
 
@@ -73,18 +71,32 @@ def test_kubernetes_runner_manifest_loads_successfully() -> None:
     assert defs is not None
 
 
-def test_each_entity_asset_runs_floe_with_its_own_run_id() -> None:
-    calls: dict[str, tuple[str | None, str | None]] = {}
+def _recorded_run_ids(manifest_path: str) -> tuple[str, dict[str, str | None]]:
+    calls: dict[str, str | None] = {}
 
     class _Recording(_NoopRunner):
-        def run_floe_entity(self, config_uri, run_id, entity, *args, dagster_run_id=None, **kwargs) -> RunResult:
-            calls[entity] = (run_id, dagster_run_id)
+        def run_floe_entity(self, config_uri, run_id, entity, *args, **kwargs) -> RunResult:
+            calls[entity] = run_id
             return super().run_floe_entity(config_uri, run_id, entity, *args, **kwargs)
 
-    assets, sources, entities = build_floe_asset_defs(manifest_path=str(FIXTURE), runner=_Recording())
-    result = materialize([*assets, *sources], raise_on_error=False)
-    # one run summary per entity: Floe names it after the run id; the Dagster run stays the lineage parent
-    assert calls == {e.name: (f"{result.run_id}_{_op_name(e)}", result.run_id) for e in entities}
+    assets, sources, _ = build_floe_asset_defs(manifest_path=manifest_path, runner=_Recording())
+    return materialize([*assets, *sources], raise_on_error=False).run_id, calls
+
+
+def test_each_entity_asset_runs_floe_with_its_own_run_id() -> None:
+    run_id, calls = _recorded_run_ids(str(FIXTURE))
+    # one run directory (and summary) per entity; the Kubernetes Job of `orders` keeps the Dagster run id
+    digest = hashlib.sha1(b"hr__employees").hexdigest()[:8]
+    assert calls == {"employees": f"{run_id}_{digest}", "orders": run_id}
+
+
+def test_a_long_entity_name_keeps_the_floe_run_id_short(tmp_path) -> None:
+    manifest = json.loads(FIXTURE.read_text())
+    manifest["entities"] = [{**manifest["entities"][0], "name": "a" * 220, "asset_key": ["hr", "a" * 220]}]
+    path = tmp_path / "manifest.json"
+    path.write_text(json.dumps(manifest))
+    run_id, calls = _recorded_run_ids(str(path))
+    assert calls["a" * 220] == f"{run_id}_{hashlib.sha1(('hr__' + 'a' * 220).encode()).hexdigest()[:8]}"
 
 
 # ── execution-time: LocalRunner routing ───────────────────────────────────────

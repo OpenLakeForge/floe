@@ -366,12 +366,11 @@ def test_run_floe_entity_job_carries_the_dagster_run_for_lineage() -> None:
     ):
         LocalRunner().run_floe_entity(
             config_uri="cfg.yml",
-            run_id="run-1_sales__orders",
+            run_id="run-1",
             entity="orders",
             execution=execution,
             runner_definition=_runner(),
             dagster_job_name="daily",
-            dagster_run_id="run-1",
         )
 
     body = jobs_api.create_namespaced_job.call_args.kwargs["body"]
