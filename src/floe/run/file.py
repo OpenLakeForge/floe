@@ -221,6 +221,7 @@ class Plan:
     merge_key: str | None = (
         None  # the merge key's unique check; its duplicates are rejected even under warn
     )
+    merge_columns: list[str] = field(default_factory=list[str])  # its columns; a NULL there is rejected even under warn  # fmt: skip
     derived: dict[str, list[pl.Expr]] = field(default_factory=dict[str, list[pl.Expr]])  # D28: by input URI  # fmt: skip
     root: str | None = None  # D29: the source root, when `source.partitioning` is set
     rejected_table: "IcebergTarget | None" = None  # an Iceberg `sink.rejected`
@@ -411,7 +412,9 @@ def run_file(plan: Plan, file: InputFile, path: Path, spill: Path) -> tuple[dict
                 masks.setdefault((c.rule, c.column, c.message, c.severity, c.key), []).append(c.mask)  # fmt: skip
             failed_rows += zip(bad[ROW_INDEX].to_list(), bad[ERRORS].to_list(), strict=True)  # fmt: skip
             warned_rows += zip((i + offset for i in warned[ROW_INDEX].to_list()), warned[ERRORS].to_list(), strict=True)  # fmt: skip
-            forced = next((c.mask for c in checks if c.rule == "unique" and c.column == plan.merge_key and c.severity == "warn"), None)  # fmt: skip
+            # NULL never matches in the MERGE's ON, so a null key would be inserted again on every run
+            ambiguous = [c.mask for c in checks if (c.rule == "unique" and c.column == plan.merge_key and c.severity == "warn") or (c.rule == "not_null" and c.column in plan.merge_columns)]  # fmt: skip
+            forced = pl.select(pl.any_horizontal(ambiguous)).to_series() if ambiguous else None  # fmt: skip
             if forced is not None:
                 # aligned with `good`: the rows no reject-level check removed
                 forced = forced.fill_null(False).filter(~reject_mask(checks, typed.height))  # fmt: skip

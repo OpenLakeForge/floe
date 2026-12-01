@@ -447,6 +447,34 @@ def test_merge_scd1_upserts_and_reports_the_counts(tmp_path: Path, catalog: Loca
     assert out["merge_elapsed_ms"] >= 0 and out["snapshot_id"] is not None
 
 
+def test_a_merge_forces_out_a_null_key_under_warn(tmp_path: Path, catalog: LocalCatalog, merges: Merges, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+    """NULL never matches in the MERGE's ON, so a merged null key would be inserted again on every run."""
+    batches: list[list[Any]] = []
+    upsert = merge_module.merge_scd1
+
+    def merge_scd1(con: duckdb.DuckDBPyConnection, table: Table, reader: pa.RecordBatchReader, key: Sequence[str], ignore: Collection[str] = ()) -> MergeResult:  # fmt: skip
+        batch = reader.read_all()
+        batches.append(batch["id"].to_pylist())
+        batch = batch.filter(
+            batch["id"].is_valid()
+        )  # PyIceberg's upsert refuses a null key; DuckDB's MERGE inserts it
+        return upsert(con, table, pa.RecordBatchReader.from_batches(batch.schema, batch.to_batches()), key, ignore)  # fmt: skip
+
+    monkeypatch.setattr(merge_module, "merge_scd1", merge_scd1)
+    (tmp_path / "in").mkdir()
+    (tmp_path / "in" / "orders.csv").write_text("id,name\n,a\n1,b\n")
+    config(tmp_path, mode="merge_scd1", severity="warn")
+    path = tmp_path / "config.yml"
+    path.write_text(path.read_text().replace("{name: id, type: int64, nullable: false}", "{name: id, type: int64}"))  # fmt: skip
+    root = parse_config(path)
+    reports = [run_entity(root.entities[0], tmp_path, "0.3", storages=root.storages, catalogs=root.catalogs).report for _ in range(2)]  # fmt: skip
+    assert batches == [[1], [1]]
+    assert rows(catalog) == [(1, "b")]
+    f = reports[-1]["files"][0]
+    assert (f["status"], f["accepted_count"], f["rejected_count"]) == ("success", 1, 1)
+    assert [(r["rule"], r["severity"], r["violations"]) for r in f["validation"]["rules"]] == [("not_null", "warn", 1)]  # fmt: skip
+
+
 def test_merge_keeps_the_key_of_the_latest_pending_file(tmp_path: Path, catalog: LocalCatalog, merges: Merges) -> None:  # fmt: skip
     """#1090: a key repeated across pending files resolves to the latest file; within a file the first row wins."""
     (tmp_path / "in").mkdir()

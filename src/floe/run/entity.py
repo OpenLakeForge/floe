@@ -339,6 +339,7 @@ def _run_entity(
         plan.merge_key = (
             pk[0] if len(pk) == 1 else f"[{','.join(pk)}]"
         )  # the tracker's check name
+        plan.merge_columns = pk
     accepted_client = storage_client(accepted)
     if sink.write_mode == "append" and target is not None:
         from floe.iceberg.sink import existing_table

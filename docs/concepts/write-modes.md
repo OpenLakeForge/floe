@@ -32,6 +32,8 @@ Each entity's accepted rows land in one Iceberg catalog commit.
 - `schema.primary_key` is required and is used as merge key.
 - Source rows are validated for merge-key uniqueness during row checks.
   In `policy.severity=warn`, duplicate merge-key rows are rejected before merge so only unambiguous rows are merged.
+  A row with a null in a merge key column is rejected the same way, even when `not_null` resolves to `warn`: a null
+  key never matches the table, so the merge would insert it again on every run.
   A key repeated across the run's input files keeps the row from the latest file (in file order);
   the older rows are rejected as duplicates. Within one file the first row wins. The same holds
   for `merge_scd2`. Under `policy.severity: abort` a repeated key aborts the later file instead.
