@@ -279,6 +279,10 @@ def _run_entity(
         )
 
         check_supported(entity)
+    # as on Delta: an abort commits only the files before it, while the retry guard rebuilds a dead run's batch from all its claims
+    if iceberg and sink.write_mode == "append" and max_level(entity) == "abort":
+        cause = "policy.severity=abort" if entity.policy.severity == "abort" else "a rule_severity of abort"  # fmt: skip
+        raise FloeRunError(f"{who} {cause} on an iceberg append is not supported yet: the retry guard cannot cover it", code="run_not_supported")  # fmt: skip
     source_uri, client = resolve_source(entity, config_dir, storages)
     rejected_iceberg = bool(sink.rejected and sink.rejected.format == "iceberg")
     target = rejected_table = None

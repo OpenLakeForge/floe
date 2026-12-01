@@ -4,6 +4,7 @@ All notable changes to Floe are documented in this file.
 
 ## Unreleased
 
+- **Breaking:** an Iceberg `append` whose checks can resolve to `abort` (`policy.severity: abort` or any `rule_severity` of `abort`) is refused at run time with `run_not_supported`, as a Delta `append` already is (#1530). An abort commits only the files before the aborted one, while the `file`-mode retry guard looks for the hash of every file the dead run claimed, so a retry after a crash past the commit appended those files again. Use `reject` for row checks, or `overwrite` or a merge mode.
 - **Breaking (value change in a frozen field):** a check's `column` in the run report (`validation.rules[].columns[].column`) and in `__floe_errors` is now the entity's output column name, as `docs/reference/report.md` and `docs/reference/rejected.md` always stated, instead of the file's header (#1509). For a column with `source: qty` named `quantity`, an error used to read `"column": "qty", "source": "qty"` and now reads `"column": "quantity", "source": "qty"`; JSON selector sources (`totals.amount`) now report the output name too. A composite unique key reads `[a,b]` with output names, and a rule's columns are sorted by output name. Columns without `source` or `normalize_columns` are unchanged. A reader that matched `column` against file headers should match `source` instead where it is present; an entry without `source` (a column with no `source:`, or a composite key `[a,b]`) maps to its file columns through the entity's `schema.columns`.
 
 ## v1.1.0
