@@ -133,6 +133,9 @@ def cast_column(
             fractional = raw.str.contains(
                 rf"[eE]|\.[0-9]{{{exact.scale}}}[0-9]*[1-9]"
             ).fill_null(False)
+        elif dtype.is_float() or dtype.is_decimal():
+            # a native value has no text to check: the cast changed it, so it rounded digits beyond the scale
+            fractional = (typed.cast(dtype) != raw).fill_null(False)
     elif kind in _DTYPES:
         typed = raw.cast(_DTYPES[kind], strict=False)
         if native and dtype.is_float() and _DTYPES[kind].is_integer():

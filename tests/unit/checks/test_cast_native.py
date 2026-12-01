@@ -142,3 +142,15 @@ def test_float_to_string_exponent(dtype: type[pl.DataType]) -> None:
         "NaN",
         "inf",
     ]
+
+
+@pytest.mark.parametrize(
+    "values",
+    [pl.Series([1.23999, 1.1, 2.5, None]), pl.Series(["1.23999", "1.1", "2.5", None]).cast(pl.Decimal(12, 5))],
+)  # fmt: skip
+def test_a_native_value_rounded_to_the_decimal_scale_is_a_cast_error_in_strict_only(values: pl.Series) -> None:  # fmt: skip
+    """As a CSV value with more digits than the scale is: strict never rounds silently."""
+    assert run(values, "decimal(10,2)")[1] == [True, False, False, False]
+    typed, errors = run(values, "decimal(10,2)", "coerce")
+    assert errors == [False] * 4
+    assert [str(v) for v in typed] == ["1.24", "1.10", "2.50", "None"]
