@@ -97,12 +97,14 @@ def _pii(m: Json) -> PiiConfig | None:
     try:
         return None if m.get("pii") is None else PiiConfig.model_validate(m["pii"])
     except ValidationError as e:
-        # without the input values: a column carries its hash key, which may be a literal secret
-        why = "; ".join(f"{'.'.join(map(str, err['loc']))}: {err['msg']}" for err in e.errors(include_input=False, include_url=False))  # fmt: skip
-        raise FloeConfigError(
-            f"manifest entity.name={m['name']} pii block is malformed: {why}",
-            code="config_invalid_value",
-        ) from e
+        errors = e.errors(include_input=False, include_url=False)
+    # without the input values, and raised outside `except` so no traceback chains the pydantic error:
+    # a column carries its hash key, which a hand-edited manifest may hold as a literal secret
+    why = "; ".join(f"{'.'.join(map(str, err['loc']))}: {err['msg']}" for err in errors)  # fmt: skip
+    raise FloeConfigError(
+        f"manifest entity.name={m['name']} pii block is malformed: {why}",
+        code="config_invalid_value",
+    )
 
 
 def _storage(name: str, named_local: bool) -> str | None:

@@ -5,13 +5,16 @@ import json
 import re
 import shutil
 import sys
+import traceback
 from pathlib import Path
 from typing import Any, cast
 
 import polars as pl
 import pytest
 
+import floe as floe_api
 from floe._cli import main
+from floe.errors import FloeConfigError
 from floe.manifest_run import load_manifest
 
 CONFORMANCE = Path(__file__).parents[2] / "conformance"
@@ -915,6 +918,22 @@ def test_a_manifest_field_outside_its_allowed_values_fails_closed(
     assert floe(monkeypatch, "run", "--manifest", "m.json", "--run-id", "r") == 1
     assert capsys.readouterr().err == error
     assert not list(work.glob("out/**/*.*"))
+
+
+def test_a_malformed_pii_error_carries_no_input_value(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A logged traceback shows the chained cause, and pydantic's text echoes the column's `key`."""
+    work = copy_case("severity_warn", tmp_path / "w")
+    monkeypatch.chdir(work)
+    assert floe(monkeypatch, "manifest", "generate", "-c", "config.yml", "-o", "m.json") == 0  # fmt: skip
+    doc = json.loads(Path("m.json").read_text())
+    doc["entities"][0]["pii"] = {"columns": [{"strategy": "hash", "key": "literal-secret"}]}  # fmt: skip
+    Path("m.json").write_text(json.dumps(doc))
+    with pytest.raises(FloeConfigError) as e:
+        floe_api.run_manifest("m.json")
+    assert e.value.__cause__ is None and e.value.__context__ is None
+    assert "literal-secret" not in "".join(traceback.format_exception(e.value))
 
 
 def test_an_omitted_manifest_enum_keeps_its_default(
