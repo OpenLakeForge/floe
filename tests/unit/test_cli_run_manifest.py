@@ -846,3 +846,52 @@ def test_1406_a_bad_manifest_predicate_fails_before_any_row_is_routed(
     assert floe(monkeypatch, "run", "--manifest", "m.json", "--run-id", "r") == 1
     assert message in capsys.readouterr().err
     assert not list(work.glob("out/**/*.*"))
+
+
+@pytest.mark.parametrize(
+    ("edit", "error"),
+    [
+        (
+            {"pii": {"columns": [{"name": "name", "strategy": "hashed"}]}},
+            "Error: manifest entity.name=spike.orders pii block is malformed: ",
+        ),
+        (
+            {"write_mode": "Append"},
+            "Error: manifest entity.name=spike.orders: unsupported value at write_mode: Append (allowed: overwrite, append, merge_scd1, merge_scd2)\n",
+        ),
+        (
+            {"sinks.accepted.write_mode": "upsert"},
+            "Error: manifest entity.name=spike.orders: unsupported value at sinks.accepted.write_mode: upsert (allowed: overwrite, append, merge_scd1, merge_scd2)\n",
+        ),
+        (
+            {"policy_severity": "Abort"},
+            "Error: manifest entity.name=spike.orders: unsupported value at policy_severity: Abort (allowed: warn, reject, abort)\n",
+        ),
+        (
+            {"incremental_mode": "File"},
+            "Error: manifest entity.name=spike.orders: unsupported value at incremental_mode: File (allowed: none, archive, file)\n",
+        ),
+    ],
+)
+def test_a_manifest_field_outside_its_allowed_values_fails_closed(
+    edit: dict[str, Any],
+    error: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Falling back to a default would drop masking, overwrite the table or accept rows."""
+    work = copy_case("severity_warn", tmp_path / "w")
+    monkeypatch.chdir(work)
+    assert floe(monkeypatch, "manifest", "generate", "-c", "config.yml", "-o", "m.json") == 0  # fmt: skip
+    doc = json.loads(Path("m.json").read_text())
+    entity = doc["entities"][0]
+    if "sinks.accepted.write_mode" in edit:
+        entity["sinks"]["accepted"]["write_mode"] = edit["sinks.accepted.write_mode"]
+    else:
+        entity.update(edit)
+    Path("m.json").write_text(json.dumps(doc))
+    capsys.readouterr()
+    assert floe(monkeypatch, "run", "--manifest", "m.json", "--run-id", "r") == 1
+    assert capsys.readouterr().err.startswith(error)
+    assert not list(work.glob("out/**/*.*"))
