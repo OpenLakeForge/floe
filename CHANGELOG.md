@@ -5,6 +5,7 @@ All notable changes to Floe are documented in this file.
 ## Unreleased
 
 - **Breaking (value change in a frozen field):** a check's `column` in the run report (`validation.rules[].columns[].column`) and in `__floe_errors` is now the entity's output column name, as `docs/reference/report.md` and `docs/reference/rejected.md` always stated, instead of the file's header (#1509). For a column with `source: qty` named `quantity`, an error used to read `"column": "qty", "source": "qty"` and now reads `"column": "quantity", "source": "qty"`; JSON selector sources (`totals.amount`) now report the output name too. A composite unique key reads `[a,b]` with output names, and a rule's columns are sorted by output name. Columns without `source` or `normalize_columns` are unchanged. A reader that matched `column` against file headers should match `source` instead where it is present; an entry without `source` (a column with no `source:`, or a composite key `[a,b]`) maps to its file columns through the entity's `schema.columns`.
+- **Breaking (exit code):** a command-line usage error (an unknown flag or command, a missing or malformed argument, `--manifest` with `-p`) now exits `64` (`EX_USAGE`) instead of `2`, which is the code of a run aborted by policy and which the manifest's `result_contract.exit_codes` maps to `aborted` (#1522). An orchestrator running a manifest's `base_args` with a wrong flag now sees a failure, not an abort. The messages are unchanged; scripts that tested for `2` after a usage error should test for `64`.
 
 ## v1.1.0
 

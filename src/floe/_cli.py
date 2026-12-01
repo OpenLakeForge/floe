@@ -4,6 +4,7 @@ import os
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import NoReturn
 
 from floe import __version__, build_manifest
 from floe._cli_output import Console, run_output
@@ -285,8 +286,19 @@ def _maintain(args: argparse.Namespace) -> int:
     return 0
 
 
+EX_USAGE = 64  # sysexits.h; argparse's 2 is the code of a run aborted by policy
+
+
+class _Parser(argparse.ArgumentParser):
+    """Subcommand parsers are built from this class too (`add_subparsers` uses the parent's type)."""
+
+    def error(self, message: str) -> NoReturn:
+        self.print_usage(sys.stderr)
+        self.exit(EX_USAGE, f"{self.prog}: error: {message}\n")
+
+
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="floe")
+    parser = _Parser(prog="floe")
     parser.add_argument("--version", action="version", version=f"floe {__version__}")
     commands = parser.add_subparsers(dest="command", required=True)
     validate = commands.add_parser("validate")
@@ -370,7 +382,7 @@ def main() -> int:
         )
     if extra:  # clap's wording for an unknown flag
         print(f"error: unexpected argument '{extra[0]}' found\n\nFor more information, try '--help'.", file=sys.stderr)  # fmt: skip
-        return 2
+        return EX_USAGE
     try:
         if args.command == "manifest":
             return _manifest(args)

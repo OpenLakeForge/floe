@@ -3,6 +3,10 @@
 `pip install floe-python` installs the `floe` command (see [installation.md](../get-started/installation.md)).
 `floe --help` and `floe <command> --help` list every flag; `floe --version` prints the version.
 
+Exit codes: `0` success (warnings and rejected rows included), `1` technical failure or invalid config,
+`2` a run aborted by policy, `64` a command-line usage error (an unknown flag or command, a missing or
+malformed argument), reported before anything runs.
+
 ## Commands
 
 - `floe validate -c <config> [-p <profile>] [--entities <name[,name...]>]`
