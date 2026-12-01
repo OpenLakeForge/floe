@@ -853,7 +853,27 @@ def test_1406_a_bad_manifest_predicate_fails_before_any_row_is_routed(
     [
         (
             {"pii": {"columns": [{"name": "name", "strategy": "hashed"}]}},
-            "Error: manifest entity.name=spike.orders pii block is malformed: ",
+            "Error: manifest entity.name=spike.orders pii block is malformed: columns.0.strategy: Input should be 'hash', 'drop', 'nullify', 'redact', 'mask' or 'tokenize'\n",
+        ),
+        (
+            {"pii": {"columns": [{"strategy": "hash", "key": "literal-secret"}]}},
+            "Error: manifest entity.name=spike.orders pii block is malformed: columns.0.name: Field required\n",
+        ),
+        (
+            {"write_mode": None},
+            "Error: manifest entity.name=spike.orders: unsupported value at write_mode: null (allowed: overwrite, append, merge_scd1, merge_scd2)\n",
+        ),
+        (
+            {"sinks.accepted.write_mode": None},
+            "Error: manifest entity.name=spike.orders: unsupported value at sinks.accepted.write_mode: null (allowed: overwrite, append, merge_scd1, merge_scd2)\n",
+        ),
+        (
+            {"policy_severity": None},
+            "Error: manifest entity.name=spike.orders: unsupported value at policy_severity: null (allowed: warn, reject, abort)\n",
+        ),
+        (
+            {"incremental_mode": None},
+            "Error: manifest entity.name=spike.orders: unsupported value at incremental_mode: null (allowed: none, archive, file)\n",
         ),
         (
             {"write_mode": "Append"},
@@ -893,5 +913,19 @@ def test_a_manifest_field_outside_its_allowed_values_fails_closed(
     Path("m.json").write_text(json.dumps(doc))
     capsys.readouterr()
     assert floe(monkeypatch, "run", "--manifest", "m.json", "--run-id", "r") == 1
-    assert capsys.readouterr().err.startswith(error)
+    assert capsys.readouterr().err == error
     assert not list(work.glob("out/**/*.*"))
+
+
+def test_an_omitted_manifest_enum_keeps_its_default(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    work = copy_case("severity_warn", tmp_path / "w")
+    monkeypatch.chdir(work)
+    assert floe(monkeypatch, "manifest", "generate", "-c", "config.yml", "-o", "m.json") == 0  # fmt: skip
+    doc = json.loads(Path("m.json").read_text())
+    for key in ("write_mode", "policy_severity", "incremental_mode"):
+        del doc["entities"][0][key]
+    Path("m.json").write_text(json.dumps(doc))
+    entity = load_manifest("m.json")[0].entities[0]
+    assert (entity.sink.write_mode, entity.policy.severity, entity.incremental_mode) == ("overwrite", "warn", "none")  # fmt: skip

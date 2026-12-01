@@ -50,6 +50,7 @@ _CLOUD = ("s3://", "gs://", "gcs://", "az://", "abfss://", "abfs://")
 _WRITE_MODES = ("overwrite", "append", "merge_scd1", "merge_scd2")
 _SEVERITIES = ("warn", "reject", "abort")
 _INCREMENTAL_MODES = ("none", "archive", "file")
+_ABSENT = object()  # an omitted field keeps its default; an explicit `null` is refused
 
 
 def _omitted_as_none(model: type[BaseModel], value: object) -> object:
@@ -80,12 +81,13 @@ def _lenient(model: type[_M], value: object) -> _M | None:
 
 
 def _pick(value: object, allowed: tuple[str, ...], default: str, entity: str, field: str) -> str:  # fmt: skip
-    """An absent value is the default; a present one must be one of `allowed`, exactly."""
-    if value is None:
+    """An absent value is the default; a present one, `null` included, must be one of `allowed`, exactly."""
+    if value is _ABSENT:
         return default
     if value not in allowed:
+        shown = value if isinstance(value, str) else json.dumps(value)
         raise FloeConfigError(
-            f"manifest entity.name={entity}: unsupported value at {field}: {value} (allowed: {', '.join(allowed)})",
+            f"manifest entity.name={entity}: unsupported value at {field}: {shown} (allowed: {', '.join(allowed)})",
             code="config_invalid_value",
         )
     return cast(str, value)
@@ -95,8 +97,10 @@ def _pii(m: Json) -> PiiConfig | None:
     try:
         return None if m.get("pii") is None else PiiConfig.model_validate(m["pii"])
     except ValidationError as e:
+        # without the input values: a column carries its hash key, which may be a literal secret
+        why = "; ".join(f"{'.'.join(map(str, err['loc']))}: {err['msg']}" for err in e.errors(include_input=False, include_url=False))  # fmt: skip
         raise FloeConfigError(
-            f"manifest entity.name={m['name']} pii block is malformed: {e}",
+            f"manifest entity.name={m['name']} pii block is malformed: {why}",
             code="config_invalid_value",
         ) from e
 
@@ -127,7 +131,7 @@ def _sink(t: Json, write_mode: str, named_local: bool, entity: str, target: str)
         "partition_spec": (spec := t.get("partition_spec"))
         and [_omitted_as_none(IcebergPartitionField, f) for f in spec],
         "write_mode": _pick(
-            t.get("write_mode"),
+            t.get("write_mode", _ABSENT),
             _WRITE_MODES,
             write_mode,
             entity,
@@ -180,7 +184,7 @@ def _entity(m: Json, named_local: bool) -> EntityConfig:
     src, sinks = m["source"], m["sinks"]
     name = m["name"]
     write_mode = _pick(
-        m.get("write_mode"), _WRITE_MODES, "overwrite", name, "write_mode"
+        m.get("write_mode", _ABSENT), _WRITE_MODES, "overwrite", name, "write_mode"
     )
     rejected, archive = sinks.get("rejected"), sinks.get("archive")
     source = {
@@ -212,7 +216,11 @@ def _entity(m: Json, named_local: bool) -> EntityConfig:
             code="config_not_supported",
         )
     incremental = _pick(
-        m.get("incremental_mode"), _INCREMENTAL_MODES, "none", name, "incremental_mode"
+        m.get("incremental_mode", _ABSENT),
+        _INCREMENTAL_MODES,
+        "none",
+        name,
+        "incremental_mode",
     )
     return EntityConfig.model_validate(
         {
@@ -226,7 +234,7 @@ def _entity(m: Json, named_local: bool) -> EntityConfig:
             "sink": sink,
             "policy": {
                 "severity": _pick(
-                    m.get("policy_severity"),
+                    m.get("policy_severity", _ABSENT),
                     _SEVERITIES,
                     "warn",
                     name,
