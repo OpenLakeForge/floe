@@ -4,6 +4,11 @@ All notable changes to Floe are documented in this file.
 
 ## Unreleased
 
+- **airflow-floe:** a `kubernetes_job` run deletes its Job (with its pods) when the poll times out, polling fails or
+  the task is killed (#1518). The Job used to keep running and writing after the task failed, and an Airflow retry
+  started a second Job on the same tables. `FloeRunOperator.on_kill` now deletes the running Job; a Job that finished
+  is left to its TTL as before. Deleting needs `delete` on `jobs` in the Job's namespace; without it a warning is
+  logged.
 - **Breaking (value change in a frozen field):** a check's `column` in the run report (`validation.rules[].columns[].column`) and in `__floe_errors` is now the entity's output column name, as `docs/reference/report.md` and `docs/reference/rejected.md` always stated, instead of the file's header (#1509). For a column with `source: qty` named `quantity`, an error used to read `"column": "qty", "source": "qty"` and now reads `"column": "quantity", "source": "qty"`; JSON selector sources (`totals.amount`) now report the output name too. A composite unique key reads `[a,b]` with output names, and a rule's columns are sorted by output name. Columns without `source` or `normalize_columns` are unchanged. A reader that matched `column` against file headers should match `source` instead where it is present; an entry without `source` (a column with no `source:`, or a composite key `[a,b]`) maps to its file columns through the entity's `schema.columns`.
 
 ## v1.1.0

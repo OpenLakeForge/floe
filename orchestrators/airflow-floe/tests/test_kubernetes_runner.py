@@ -447,6 +447,40 @@ class RunKubernetesJobTests(unittest.TestCase):
         self.assertEqual(payload["backend_type"], "kubernetes")
         self.assertEqual(payload["backend_status"], STATUS_TIMEOUT)
         self.assertIn("failure_reason", payload)
+        name = jobs_api.create_namespaced_job.call_args.kwargs["body"]["metadata"]["name"]
+        jobs_api.delete_namespaced_job.assert_called_once_with(
+            name, "data", propagation_policy="Background"
+        )
+
+    def test_an_error_while_polling_deletes_the_job_and_propagates(self) -> None:
+        jobs_api = _make_mock_jobs_api(poll_responses=[])
+        jobs_api.read_namespaced_job.side_effect = KeyboardInterrupt
+        jobs_api.delete_namespaced_job.side_effect = RuntimeError("forbidden")
+        with self.assertRaises(KeyboardInterrupt):
+            run_kubernetes_job(
+                ["floe", "run"],
+                "/cfg.yml",
+                ["orders"],
+                runner=self._runner(),
+                jobs_api=jobs_api,
+                core_api=_make_mock_core_api(),
+            )
+        name = jobs_api.create_namespaced_job.call_args.kwargs["body"]["metadata"]["name"]
+        jobs_api.delete_namespaced_job.assert_called_once_with(
+            name, "data", propagation_policy="Background"
+        )
+
+    def test_a_job_in_a_final_state_is_not_deleted(self) -> None:
+        jobs_api = _make_mock_jobs_api(poll_responses=[_make_job_status(succeeded=1)])
+        run_kubernetes_job(
+            ["floe", "run"],
+            "/cfg.yml",
+            ["orders"],
+            runner=self._runner(),
+            jobs_api=jobs_api,
+            core_api=_make_mock_core_api(),
+        )
+        jobs_api.delete_namespaced_job.assert_not_called()
 
     def test_k8s_deadline_exceeded_condition_returns_timeout(self) -> None:
         # K8s itself signals DeadlineExceeded via job condition
@@ -705,6 +739,49 @@ class OperatorKubernetesRoutingTests(unittest.TestCase):
         self.assertIsInstance(cmd_args, list)
         self.assertIn("floe", cmd_args)
         self.assertEqual(result, expected_payload)
+
+    def test_on_kill_while_polling_deletes_the_job(self) -> None:
+        import functools
+        import tempfile
+
+        from airflow_floe.operators import FloeRunOperator
+        from airflow_floe.runtime import build_dag_manifest_context
+
+        jobs_api = _make_mock_jobs_api(
+            poll_responses=[_make_job_status(active=1), _make_job_status(succeeded=1)]
+        )
+        core_api = _make_mock_core_api(logs=_run_finished_line())
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            config_path = base / "config.yml"
+            config_path.write_text("version: v1\n", encoding="utf-8")
+            operator = FloeRunOperator(
+                task_id="run_k8s",
+                config_path=str(config_path),
+                entities=["orders"],
+                manifest_context=build_dag_manifest_context(
+                    str(self._write_k8s_manifest(base, config_path))
+                ),
+            )
+            # SIGTERM arrives while the poll sleeps; Airflow calls on_kill and the poll goes on
+            with (
+                patch(
+                    "airflow_floe.operators.run_kubernetes_job",
+                    functools.partial(run_kubernetes_job, jobs_api=jobs_api, core_api=core_api),
+                ),
+                patch("time.sleep", side_effect=lambda _: operator.on_kill()),
+            ):
+                operator.execute({})
+
+        name = jobs_api.create_namespaced_job.call_args.kwargs["body"]["metadata"]["name"]
+        jobs_api.delete_namespaced_job.assert_called_once_with(
+            name, "data", propagation_policy="Background"
+        )
+
+    def test_on_kill_before_a_job_exists_does_nothing(self) -> None:
+        from airflow_floe.operators import FloeRunOperator
+
+        FloeRunOperator(task_id="t", config_path="config.yml").on_kill()
 
     def test_unknown_runner_type_still_raises_not_implemented(self) -> None:
         import tempfile

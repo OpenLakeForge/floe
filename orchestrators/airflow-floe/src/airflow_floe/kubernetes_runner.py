@@ -8,8 +8,10 @@ backend_type=kubernetes.
 
 from __future__ import annotations
 
+import logging
 import time
 import uuid
+from collections.abc import Callable
 from dataclasses import replace
 from typing import Any
 
@@ -24,6 +26,8 @@ from .k8s_status import (
     map_k8s_job_status,
 )
 from .manifest import ManifestRunnerDefinition
+
+_log = logging.getLogger(__name__)
 
 _DEFAULT_POLL_INTERVAL_S = 10
 _DEFAULT_TIMEOUT_S = 3600
@@ -160,6 +164,7 @@ def run_kubernetes_job(
     runner: ManifestRunnerDefinition,
     jobs_api: Any = None,
     core_api: Any = None,
+    on_created: Callable[[Callable[[], None]], None] | None = None,
 ) -> dict[str, Any]:
     """Submit a Kubernetes Job, poll until terminal, return normalized payload.
 
@@ -172,6 +177,7 @@ def run_kubernetes_job(
         jobs_api: Injectable BatchV1Api client for tests; auto-created if None.
         core_api: Injectable CoreV1Api client for log collection; derived from
             jobs_api if None.
+        on_created: Receives a callable that deletes the Job, once it exists.
 
     Returns:
         Normalized run payload dict with schema=floe.airflow.run.v1 and
@@ -193,26 +199,37 @@ def run_kubernetes_job(
         core_api = _make_core_client(jobs_api)
 
     jobs_api.create_namespaced_job(namespace=namespace, body=job_spec)
+    if on_created is not None:
+        on_created(lambda: _delete_job(jobs_api, job_name, namespace))
 
     deadline = time.monotonic() + timeout
     current_status = STATUS_SUBMITTED
     last_job: Any = None
+    reached_final_state = False
 
-    while True:
-        last_job = jobs_api.read_namespaced_job(name=job_name, namespace=namespace)
-        current_status = map_k8s_job_status(last_job)
+    try:
+        while True:
+            last_job = jobs_api.read_namespaced_job(name=job_name, namespace=namespace)
+            current_status = map_k8s_job_status(last_job)
 
-        if current_status in (STATUS_SUCCEEDED, STATUS_FAILED, STATUS_TIMEOUT, STATUS_CANCELED):
-            break
+            if current_status in (STATUS_SUCCEEDED, STATUS_FAILED, STATUS_TIMEOUT, STATUS_CANCELED):
+                reached_final_state = True
+                break
 
-        if time.monotonic() >= deadline:
-            current_status = STATUS_TIMEOUT
-            break
+            if time.monotonic() >= deadline:
+                current_status = STATUS_TIMEOUT
+                break
 
-        time.sleep(poll_interval)
+            time.sleep(poll_interval)
 
-    logs = _collect_job_logs(core_api, job_name, namespace)
-    pod_ctx = _collect_pod_context(core_api, job_name, namespace)
+        # before any deletion: with background propagation the pod would be gone
+        logs = _collect_job_logs(core_api, job_name, namespace)
+        pod_ctx = _collect_pod_context(core_api, job_name, namespace)
+    finally:
+        # a poll timeout or an error leaves a Job nobody watches: it would keep writing, and an
+        # Airflow retry would start a second one on the same tables
+        if not reached_final_state:
+            _delete_job(jobs_api, job_name, namespace)
 
     # Parse Floe run_finished event from container stdout logs.
     # For failure/timeout cases the event may be absent — fall back gracefully.
@@ -281,6 +298,14 @@ def _make_job_name(entities: list[str] | None) -> str:
         safe = entities[0].replace("_", "-").lower()[:20]
         return f"floe-{safe}-{suffix}"
     return f"floe-run-{suffix}"
+
+
+def _delete_job(jobs_api: Any, job_name: str, namespace: str) -> None:
+    """Best effort, with its pods: a failure is logged and must not mask the error being raised."""
+    try:
+        jobs_api.delete_namespaced_job(job_name, namespace, propagation_policy="Background")
+    except Exception:
+        _log.warning("could not delete Kubernetes Job %s/%s", namespace, job_name, exc_info=True)
 
 
 def _make_batch_client() -> Any:
