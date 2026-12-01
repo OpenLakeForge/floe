@@ -14,17 +14,15 @@ __version__ = version(
 
 from floe import manifest as _manifest
 from floe import run as _run
-from floe.config.parse import parse_config
 from floe.config.profile import (
     ProfileConfig,
-    apply_profile,
+    load_config_with_profile,
     parse_profile,
     validate_runners,
 )
 from floe.config.project import RootConfig as _Root
 from floe.config.validate import validate_config
 from floe.config.vars import extract_config_env_vars as _env_vars
-from floe.config.vars import resolve_vars
 from floe.errors import (
     FloeConfigError,
     FloeError,
@@ -149,8 +147,7 @@ def _profile(
 
 def _load(config_path: str, profile: ProfileConfig | None = None) -> tuple[Path, _Root]:
     path = Path(config_path).absolute()
-    root = parse_config(path, profile.variables if profile else None)
-    return path, apply_profile(root, profile) if profile else root
+    return path, load_config_with_profile(path, profile)
 
 
 def validate(
@@ -176,8 +173,6 @@ def run(
     profile_path: str | None = None,
 ) -> RunOutcome:
     profile = _profile(profile_path, profile_vars)
-    if profile:  # profile vars resolved against the config's env vars first
-        profile = replace(profile, variables=resolve_vars(profile.variables, {}, _env_vars(Path(config_path).absolute())))  # fmt: skip
     path, root = _load(config_path, profile)
     validate_runners(root, profile)
     # as `floe run -c`: OpenLineage events, and validation after the observer so lineage sees a failure
