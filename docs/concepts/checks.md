@@ -18,7 +18,8 @@ For the full execution order (file-level vs row-level vs entity-level), see
 ### unique (dataset-level)
 
 - **Trigger**: `schema.unique_keys` (each entry is one single- or multi-column key) and/or `schema.primary_key` (enforced as one more composite key).
-- **Logic**: the first occurrence is accepted; any later duplicate values are flagged.
+- **Logic**: the first occurrence is accepted; any later duplicate values are flagged. A row that another
+  `reject` or `abort` check rejects does not count as an occurrence, so the next valid row with its key is the first.
 - **Notes**:
   - Null values are ignored (they do not count as duplicates).
   - Applies independently per key, across all input files in the entity.

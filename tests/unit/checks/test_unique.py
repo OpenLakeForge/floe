@@ -187,3 +187,14 @@ def test_restore_forgets_the_keys_added_since_the_snapshot() -> None:
     (check,) = tracker.check(pl.DataFrame({"id": [2]}))
     assert check.mask.to_list() == [False]
     assert tracker.results()[0].duplicates_count == 0
+
+
+def test_a_skipped_row_neither_duplicates_nor_claims_its_key() -> None:
+    """A row another check rejects is not the key's first occurrence: the valid row after it is."""
+    tracker = UniqueTracker([["id"]], "reject")
+    skip = pl.Series([True, False, False, True, False])
+    (check,) = tracker.check(pl.DataFrame({"id": ["A", "A", "B", "B", "A"]}), skip)
+    assert check.mask.to_list() == [False, False, False, False, True]
+    (check,) = tracker.check(pl.DataFrame({"id": ["B", "C"]}), pl.Series([False, True]))
+    assert check.mask.to_list() == [True, False]
+    assert tracker.check(pl.DataFrame({"id": ["C"]}))[0].mask.to_list() == [False]

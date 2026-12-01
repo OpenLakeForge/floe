@@ -64,6 +64,23 @@ def entity(
     )
 
 
+def test_a_row_rejected_by_another_check_leaves_its_key_to_the_next_valid_row(
+    tmp_path: Path,
+) -> None:
+    """Under reject the first valid occurrence of a key is kept; a warn-only failure still claims it."""
+    rows = "id,email,name,amount\n1,a@x,a,x\n1,b@x,b,2.0\n2,,c,3.0\n2,d@x,d,4.0\n"
+    e = entity(tmp_path, rows, columns={"email": {"not_null": "warn"}})
+    f = run_entity(e, tmp_path, "0.3").report["files"][0]
+    assert pl.read_parquet(tmp_path / "out" / "accepted")["name"].to_list() == [
+        "b",
+        "c",
+    ]
+    (part,) = (tmp_path / "out" / "rejected").glob("*.csv")
+    rejected = pl.read_csv(part)
+    assert [json.loads(e)[0]["rule"] for e in rejected["__floe_errors"]] == ["cast_error", "unique"]  # fmt: skip
+    assert (f["accepted_count"], f["rejected_count"]) == (2, 2)
+
+
 def test_a_row_with_only_warn_failures_is_kept_and_a_reject_failure_lists_every_error(
     tmp_path: Path,
 ) -> None:

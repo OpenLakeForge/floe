@@ -102,13 +102,13 @@ class UniqueTracker:
     def keys(self) -> list[list[str]]:
         return [list(c.columns) for c in self._constraints]
 
-    def check(self, df: pl.DataFrame) -> list[RowCheck]:
+    def check(self, df: pl.DataFrame, skip: pl.Series | None = None) -> list[RowCheck]:
         """One `RowCheck` per constraint for the rows of the next file, in constraint order.
 
-        Pass every row, rejected ones included. A row with a NULL in any key column is
-        skipped: never a duplicate, never remembered.
+        Pass every row. A row `skip` marks (another check rejects it) or with a NULL in any key
+        column is skipped: never a duplicate, never remembered, so the valid row after it is the first.
         """
-        return [self._apply(c, df) for c in self._constraints]
+        return [self._apply(c, df, skip) for c in self._constraints]
 
     def snapshot(self) -> list[tuple[pl.DataFrame, list[pl.DataFrame], int, int]]:
         """The state `restore` goes back to: a file that is rejected as unreadable leaves no keys."""
@@ -155,14 +155,17 @@ class UniqueTracker:
             if keys.schema[k].is_float()
         )
 
-    def _apply(self, c: _Constraint, df: pl.DataFrame) -> RowCheck:
+    def _apply(self, c: _Constraint, df: pl.DataFrame, skip: pl.Series | None) -> RowCheck:  # fmt: skip
         keys = self._keys(c, df)
         valid = keys.select(pl.all_horizontal(pl.all().is_not_null()))[c.ids[0]]
+        if skip is not None:
+            valid = valid & ~skip
         dup = pl.Series([False] * df.height, dtype=pl.Boolean)
         if (
             valid.any()
         ):  # skips all-null (Null dtype) frames, which cannot join the seen keys
-            first = keys.select(pl.struct(keys.columns).is_first_distinct())[c.ids[0]]
+            # first among the valid rows: a skipped row with the same key comes before it
+            first = keys.select(pl.struct(keys.columns).is_first_distinct().over(pl.lit(valid)))[c.ids[0]]  # fmt: skip
             dup = valid & ~first
             if c.seen.width:
                 hit = keys.join(
