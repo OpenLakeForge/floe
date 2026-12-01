@@ -88,8 +88,12 @@ class Runner:
         manifest_uri: str | None = None,
         dagster_job_name: str | None = None,
         log: Callable[[str], None] | None = None,
+        dagster_run_id: str | None = None,
     ) -> RunResult:
-        """`log`, when given, may receive each event's log line while the run is in progress (then `logged` is set)."""
+        """`log`, when given, may receive each event's log line while the run is in progress (then `logged` is set).
+
+        `dagster_run_id` is the Dagster run (the lineage parent), `run_id` Floe's own.
+        """
         raise NotImplementedError
 
 
@@ -172,6 +176,7 @@ class LocalRunner(Runner):
         manifest_uri: str | None = None,
         dagster_job_name: str | None = None,
         log: Callable[[str], None] | None = None,
+        dagster_run_id: str | None = None,
     ) -> RunResult:
         if runner_definition is not None and runner_definition.runner_type == "kubernetes_job":
             if execution is None:
@@ -192,7 +197,7 @@ class LocalRunner(Runner):
                 args,
                 entity=entity,
                 runner=runner_definition,
-                dagster_run_id=run_id,
+                dagster_run_id=dagster_run_id,
                 dagster_job_name=dagster_job_name,
             )
 
@@ -272,6 +277,7 @@ class InProcessRunner(LocalRunner):
         manifest_uri: str | None = None,
         dagster_job_name: str | None = None,
         log: Callable[[str], None] | None = None,
+        dagster_run_id: str | None = None,
     ) -> RunResult:
         args = (
             render_execution_args(
@@ -305,7 +311,7 @@ class InProcessRunner(LocalRunner):
         ):
             return super().run_floe_entity(
                 config_uri, run_id, entity, log_format, execution,
-                runner_definition, manifest_uri, dagster_job_name,
+                runner_definition, manifest_uri, dagster_job_name, dagster_run_id=dagster_run_id,
             )  # fmt: skip
         import floe
 

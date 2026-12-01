@@ -4,6 +4,12 @@ All notable changes to Floe are documented in this file.
 
 ## Unreleased
 
+- **dagster-floe:** each per-entity asset runs Floe with its own run id, `<Dagster run id>_<op name>`, as `job_scope:
+  domain` assets already do (#1525). Entities of one domain materialized in one Dagster run used to share the Dagster
+  run id, so they wrote the same `run.summary.json` and an asset could read another entity's summary and report its
+  own entity as not run. The report directory of such a run is now `run_<Dagster run id>_<op name>`. A
+  `kubernetes_job` Job still gets the bare Dagster run id in `DAGSTER_RUN_ID` and the `dagster/run-id` label. A custom
+  runner that overrides `run_floe_entity` must accept the new `dagster_run_id` keyword.
 - **Breaking (value change in a frozen field):** a check's `column` in the run report (`validation.rules[].columns[].column`) and in `__floe_errors` is now the entity's output column name, as `docs/reference/report.md` and `docs/reference/rejected.md` always stated, instead of the file's header (#1509). For a column with `source: qty` named `quantity`, an error used to read `"column": "qty", "source": "qty"` and now reads `"column": "quantity", "source": "qty"`; JSON selector sources (`totals.amount`) now report the output name too. A composite unique key reads `[a,b]` with output names, and a rule's columns are sorted by output name. Columns without `source` or `normalize_columns` are unchanged. A reader that matched `column` against file headers should match `source` instead where it is present; an entry without `source` (a column with no `source:`, or a composite key `[a,b]`) maps to its file columns through the entity's `schema.columns`.
 
 ## v1.1.0

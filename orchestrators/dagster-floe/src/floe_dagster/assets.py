@@ -312,13 +312,15 @@ def _make_entity_multi_asset(
         result = runner.run_floe_entity(
             config_uri=config_uri,
             manifest_uri=manifest_uri or manifest_path,
-            run_id=run_id,
+            # entities of one Dagster run must not share a Floe run id (it names the summary file)
+            run_id=f"{run_id}_{context.op_def.name}" if run_id else None,
             entity=entity_name,
             log_format=execution.log_format,
             execution=_for_run(execution, run),
             runner_definition=runner_definition,
             dagster_job_name=dagster_job_name,
             log=context.log.info,
+            dagster_run_id=run_id,
         )
 
         finished = _parse_finished(context, result, execution, run_id)
