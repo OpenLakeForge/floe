@@ -230,6 +230,15 @@ def test_iceberg_entity_overwrites_the_table(tmp_path: Path, catalog: LocalCatal
     assert rows(catalog) == [(3, "d")]
 
 
+def test_a_uint64_column_is_refused_before_the_table_is_created(tmp_path: Path, catalog: LocalCatalog) -> None:  # fmt: skip
+    """Iceberg has no unsigned type wide enough; PyIceberg would store a `long` and fail on a value above its range."""
+    with pytest.raises(FloeRunError) as err:
+        run(tmp_path, "id,name,u\n1,a,5\n", extra="- {name: u, type: uint64}")
+    assert str(err.value) == "entity.name=Orders sink.accepted.format=iceberg cannot store the uint64 column u: Iceberg has no unsigned integers"  # fmt: skip
+    assert err.value.code == "run_not_supported"
+    assert not catalog.tables
+
+
 def test_append_adds_rows(tmp_path: Path, catalog: LocalCatalog) -> None:
     run(tmp_path, "id,name\n1,a\n", mode="append")
     report = run(tmp_path, "id,name\n2,b\n", mode="append")
