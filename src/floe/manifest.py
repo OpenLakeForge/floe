@@ -428,11 +428,11 @@ def _blocks(root: RootConfig) -> Json:
                         else {
                             "type": "rest",
                             "uri": c.uri,
-                            # `client_credentials:<id>:<secret>`: the client id may be literal
+                            # `token:<secret>`, `[client_credentials:]<id>:<secret>`: only the id may be literal
                             "credential": _secret(
                                 f"catalogs.definitions[name={c.name}].credential",
                                 c.credential,
-                                f"(?:.*:)?{_ENV_REF}",
+                                f"(?:token:|(?:client_credentials:)?[^:]*:)?{_ENV_REF}",
                                 "its secret",
                             ),
                             "warehouse": c.warehouse,
@@ -448,7 +448,7 @@ def _blocks(root: RootConfig) -> Json:
         )
     if root.lineage:
         # a profile's `lineage` block is never templated: its `{{VAR}}` is no secret, and the run ignores it
-        key = _secret("lineage.api_key", root.lineage.api_key, rf"{_ENV_REF}|\s*\{{\{{.*\}}\}}\s*")  # fmt: skip
+        key = _secret("lineage.api_key", root.lineage.api_key, rf"{_ENV_REF}|\s*\{{\{{[^{{}}]+\}}\}}\s*")  # fmt: skip
         blocks["lineage"] = _sorted(
             root.lineage.model_dump(exclude={"api_key"}) | {"api_key": key}
         )

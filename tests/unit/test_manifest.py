@@ -1195,6 +1195,14 @@ LINEAGE = "lineage: {url: 'http://ol', namespace: floe, api_key: '%s'}\n"
             "catalogs.definitions[name=r].credential: a manifest never carries secrets, so a literal credential cannot be written to it; set its secret to a ${ENV_VAR} reference",
         ),
         (
+            REST_CATALOG % "client_credentials:my-client:literal-secret:${TAIL}",
+            "catalogs.definitions[name=r].credential: a manifest never carries secrets, so a literal credential cannot be written to it; set its secret to a ${ENV_VAR} reference",
+        ),
+        (
+            REST_CATALOG % "literal-secret:${TAIL}:${MORE}",
+            "catalogs.definitions[name=r].credential: a manifest never carries secrets, so a literal credential cannot be written to it; set its secret to a ${ENV_VAR} reference",
+        ),
+        (
             "catalogs: {default: u, definitions: [{name: u, type: unity, host: 'https://h', catalog: c, schema: s, token: dapi-s3cr3t}]}\n",
             "catalogs.definitions[name=u].token: a manifest never carries secrets, so a literal token cannot be written to it; set it to a ${ENV_VAR} reference",
         ),
@@ -1236,6 +1244,19 @@ def test_an_env_reference_secret_is_written_as_typed(
     typed = block.split("'")[-2]
     written = manifest["lineage"]["api_key"] if "lineage" in block else manifest["catalogs"]["definitions"][0]["type_config"]["credential"]  # fmt: skip
     assert written == typed
+
+
+def test_a_profile_lineage_value_around_placeholders_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Only one whole `{{VAR}}` is an untemplated placeholder; text around or between two is a literal."""
+    profile = "apiVersion: floe/v1\nkind: EnvironmentProfile\nmetadata: {name: p}\n"
+    (tmp_path / "p.yml").write_text(profile + LINEAGE % "{{A}}literal-secret{{B}}")
+    argv = ("-o", "-", "-p", str(tmp_path / "p.yml"))
+    assert generate(tmp_path, monkeypatch, *argv) == 1
+    assert capsys.readouterr().err.startswith(
+        "Error: lineage.api_key: a manifest never carries secrets"
+    )
 
 
 def test_a_profile_lineage_placeholder_is_no_secret_and_is_written(
