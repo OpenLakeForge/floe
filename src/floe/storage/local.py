@@ -3,6 +3,7 @@
 import hashlib
 import os
 import shutil
+import tempfile
 import time
 from collections.abc import Generator
 from contextlib import contextmanager
@@ -101,15 +102,21 @@ class LocalClient:
 
     def copy(self, src_uri: str, dst_uri: str) -> None:
         src, dst = _path(src_uri), _path(dst_uri)
+        tmp: str | None = None
         try:
             dst.parent.mkdir(parents=True, exist_ok=True)
             mode = src.stat().st_mode & 0o777
-            dst.unlink(missing_ok=True)  # not through a symlink or shared inode
-            fd = os.open(dst, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
-            os.fchmod(fd, mode)  # #779: the open mode applies on create only
-            with src.open("rb") as fin, os.fdopen(fd, "wb") as fout:
+            # renamed over the target once complete: a crash never leaves it half written, and the rename never
+            # writes through a symlink or shared inode; a short name (the target's may be near the 255-byte limit)
+            # that matches no `part-*` listing
+            fd, tmp = tempfile.mkstemp(prefix=".floe-copy-", suffix=".tmp", dir=dst.parent)  # fmt: skip
+            with os.fdopen(fd, "wb") as fout, src.open("rb") as fin:
+                os.fchmod(fout.fileno(), mode)  # #779: mkstemp creates it 0600
                 shutil.copyfileobj(fin, fout)
+            os.replace(tmp, dst)
         except OSError as e:
+            if tmp is not None:
+                Path(tmp).unlink(missing_ok=True)
             raise FloeStorageError(
                 f"local copy failed from {src} to {dst}: {e}", code="storage_error"
             ) from e
