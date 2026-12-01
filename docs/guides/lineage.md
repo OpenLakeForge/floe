@@ -26,7 +26,7 @@ lineage:
 | `endpoint`     | no       | Path joined to `url` for POST requests (default: `api/v1/lineage`) |
 | `namespace`    | yes      | OpenLineage namespace used for job identity |
 | `dataset_namespace` | no   | Namespace for accepted Iceberg output datasets; defaults to `namespace` |
-| `api_key`      | no       | Bearer token for the `Authorization` header. `${VAR}` reads it from environment variable `VAR` at run time. When unset, Floe falls back to the `OPENLINEAGE_API_KEY` environment variable at run time. |
+| `api_key`      | no       | Bearer token for the `Authorization` header. `${VAR}` reads it from environment variable `VAR` at run time; if `VAR` is unset or empty, no key is sent. When `api_key` is not set at all, Floe falls back to the `OPENLINEAGE_API_KEY` environment variable at run time. |
 | `timeout_secs` | no       | HTTP request timeout in seconds (default: `5`) |
 | `producer`     | no       | URI identifying this producer. Defaults to the versioned release URL for the current build (e.g. `https://github.com/OpenLakeForge/floe/releases/tag/v0.4.2`). |
 | `max_failures` | no       | Consecutive failures before the circuit opens (default: `3`) |
@@ -34,7 +34,10 @@ lineage:
 
 `api_key: "${VAR}"` is read from environment variable `VAR` when the run starts,
 so the key never appears in the config, a profile or a generated manifest. If
-`VAR` is unset, Floe prints a `warn: lineage:` line and treats the key as absent.
+`VAR` is unset or empty, Floe prints a `warn: lineage:` line and sends events
+without a key: it does not fall back to `OPENLINEAGE_API_KEY`, since the config
+named another variable. `VAR` must be a plain variable name (letters, digits and
+`_`, not starting with a digit).
 `api_key` also supports `{{VAR}}` placeholder expansion via the same profile and
 env-vars mechanism used for the rest of the config, but the expanded value is a
 literal key: `floe manifest generate` refuses to write it into a manifest.
@@ -47,8 +50,9 @@ constructed — the same variable the OpenLineage Python client and `dbt-ol` rea
 Resolution order:
 
 1. An explicit `lineage.api_key` is used: a `${VAR}` reference is read from the
-   environment, anything else (including a `{{VAR}}` placeholder resolved during
-   config templating) is used as-is.
+   environment (unset or empty: no key, and steps 2-3 are skipped), anything else
+   (including a `{{VAR}}` placeholder resolved during config templating) is used
+   as-is.
 2. Otherwise, `OPENLINEAGE_API_KEY` from the process environment is used.
 3. If neither is present, events are sent unauthenticated.
 

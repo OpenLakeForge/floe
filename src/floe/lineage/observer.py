@@ -119,12 +119,15 @@ class OpenLineageObserver:
         path = (config.endpoint or "").strip() or "api/v1/lineage"
         self.url = f"{config.url.rstrip('/')}/{path.lstrip('/')}"
         secret = config.api_key.get_secret_value() if config.api_key else None
-        if secret and (ref := re.fullmatch(r"\$\{([^{}]+)\}", secret.strip())):
-            # the form a manifest carries; unset, it counts as absent like `{{VAR}}`
-            secret = os.environ.get(ref[1])
-            if not secret:
-                _warn(f"api_key references env var {ref[1]} which is not set")
-        self.api_key = resolve_api_key(secret, os.environ.get("OPENLINEAGE_API_KEY"))
+        ref = secret and re.fullmatch(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}", secret.strip())
+        if ref:  # the form a manifest carries; it names the key, so there is no ambient fallback
+            self.api_key = os.environ.get(ref[1]) or None
+            if self.api_key is None:
+                _warn(f"api_key references env var {ref[1]} which is not set; events are sent without a key")  # fmt: skip
+        else:
+            self.api_key = resolve_api_key(
+                secret, os.environ.get("OPENLINEAGE_API_KEY")
+            )
         self.disabled = bool(self.api_key and ("\r" in self.api_key or "\n" in self.api_key))  # fmt: skip
         if self.disabled:
             _warn("api_key contains a line break; events are not sent")
