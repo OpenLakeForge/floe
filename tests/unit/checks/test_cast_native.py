@@ -154,3 +154,11 @@ def test_a_native_value_rounded_to_the_decimal_scale_is_a_cast_error_in_strict_o
     typed, errors = run(values, "decimal(10,2)", "coerce")
     assert errors == [False] * 4
     assert [str(v) for v in typed] == ["1.24", "1.10", "2.50", "None"]
+
+
+def test_a_native_decimal_that_rounds_past_its_input_precision_is_a_cast_error() -> (
+    None
+):
+    """9.99 rounds to 10.0, which Decimal(3,2) cannot hold: the check back must not fail the cast."""
+    values = pl.Series(["9.99", "1.20"]).cast(pl.Decimal(3, 2))
+    assert run(values, "decimal(3,1)")[1] == [True, False]
