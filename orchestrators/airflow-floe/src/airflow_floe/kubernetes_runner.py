@@ -198,14 +198,20 @@ def run_kubernetes_job(
     if core_api is None:
         core_api = _make_core_client(jobs_api)
 
+    reached_final_state = False
+    logs: str | None = None
+
+    def delete_unless_final() -> None:  # a kill after the Job finished keeps it, as the poll does
+        if not reached_final_state:
+            _delete_job(jobs_api, job_name, namespace)
+
     jobs_api.create_namespaced_job(namespace=namespace, body=job_spec)
     if on_created is not None:
-        on_created(lambda: _delete_job(jobs_api, job_name, namespace))
+        on_created(delete_unless_final)
 
     deadline = time.monotonic() + timeout
     current_status = STATUS_SUBMITTED
     last_job: Any = None
-    reached_final_state = False
 
     try:
         while True:
@@ -229,6 +235,14 @@ def run_kubernetes_job(
         # a poll timeout or an error leaves a Job nobody watches: it would keep writing, and an
         # Airflow retry would start a second one on the same tables
         if not reached_final_state:
+            if logs is None:  # an error left the poll: keep what the pod said before it goes
+                _log.warning(
+                    "Kubernetes Job %s/%s stopped without a final state; pod %s; log:\n%s",
+                    namespace,
+                    job_name,
+                    _collect_pod_context(core_api, job_name, namespace),
+                    _collect_job_logs(core_api, job_name, namespace),
+                )
             _delete_job(jobs_api, job_name, namespace)
 
     # Parse Floe run_finished event from container stdout logs.

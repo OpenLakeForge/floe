@@ -66,9 +66,18 @@ class FloeRunHook:
     def __init__(self, floe_cmd: str | None = None) -> None:
         self.floe_cmd = floe_cmd
         self._delete_k8s_job: Callable[[], None] | None = None
+        self._killed = False
 
     def _track_k8s_job(self, delete: Callable[[], None]) -> None:
         self._delete_k8s_job = delete
+        if self._killed:  # the kill came while the Job was being created
+            delete()
+            raise RuntimeError("floe task killed while its Kubernetes Job was being created")
+
+    def _kill(self) -> None:
+        self._killed = True
+        if self._delete_k8s_job is not None:
+            self._delete_k8s_job()
 
     def build_args(
         self,
@@ -271,8 +280,8 @@ class FloeRunOperator(BaseOperator):  # pyright: ignore[reportGeneralTypeIssues]
     def on_kill(self) -> None:
         # Airflow's SIGTERM handler calls this and returns: `execute` keeps polling until SIGKILL,
         # and no `finally` runs then, so the Job must go now
-        if self._hook is not None and self._hook._delete_k8s_job is not None:
-            self._hook._delete_k8s_job()
+        if self._hook is not None:
+            self._hook._kill()
 
     def _resolve_execution_contract(
         self,

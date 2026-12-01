@@ -470,6 +470,30 @@ class RunKubernetesJobTests(unittest.TestCase):
             name, "data", propagation_policy="Background"
         )
 
+    def test_an_error_while_polling_logs_the_pod_output_before_deleting_the_job(self) -> None:
+        order: list[str] = []
+        jobs_api = _make_mock_jobs_api(poll_responses=[])
+        jobs_api.read_namespaced_job.side_effect = KeyboardInterrupt
+        jobs_api.delete_namespaced_job.side_effect = lambda *a, **k: order.append("delete")
+        core_api = _make_mock_core_api()
+        core_api.read_namespaced_pod_log.side_effect = lambda **k: (
+            order.append("logs") or "last words"
+        )
+        with (
+            self.assertRaises(KeyboardInterrupt),
+            self.assertLogs("airflow_floe.kubernetes_runner", "WARNING") as logged,
+        ):
+            run_kubernetes_job(
+                ["floe", "run"],
+                "/cfg.yml",
+                ["orders"],
+                runner=self._runner(),
+                jobs_api=jobs_api,
+                core_api=core_api,
+            )
+        self.assertEqual(order, ["logs", "delete"])
+        self.assertIn("last words", "\n".join(logged.output))
+
     def test_a_job_in_a_final_state_is_not_deleted(self) -> None:
         jobs_api = _make_mock_jobs_api(poll_responses=[_make_job_status(succeeded=1)])
         run_kubernetes_job(
@@ -777,6 +801,63 @@ class OperatorKubernetesRoutingTests(unittest.TestCase):
         jobs_api.delete_namespaced_job.assert_called_once_with(
             name, "data", propagation_policy="Background"
         )
+
+    def _k8s_operator(self, base: Path) -> Any:
+        from airflow_floe.operators import FloeRunOperator
+        from airflow_floe.runtime import build_dag_manifest_context
+
+        config_path = base / "config.yml"
+        config_path.write_text("version: v1\n", encoding="utf-8")
+        return FloeRunOperator(
+            task_id="run_k8s",
+            config_path=str(config_path),
+            entities=["orders"],
+            manifest_context=build_dag_manifest_context(
+                str(self._write_k8s_manifest(base, config_path))
+            ),
+        )
+
+    def test_a_kill_while_the_job_is_created_deletes_it_and_stops(self) -> None:
+        import functools
+        import tempfile
+
+        jobs_api = _make_mock_jobs_api(poll_responses=[_make_job_status(active=1)])
+        core_api = _make_mock_core_api()
+        with tempfile.TemporaryDirectory() as tmp:
+            operator = self._k8s_operator(Path(tmp))
+            # SIGTERM lands after the create call, before the runner hands over the delete
+            jobs_api.create_namespaced_job.side_effect = lambda **k: operator.on_kill()
+            with (
+                patch(
+                    "airflow_floe.operators.run_kubernetes_job",
+                    functools.partial(run_kubernetes_job, jobs_api=jobs_api, core_api=core_api),
+                ),
+                self.assertRaises(RuntimeError),
+            ):
+                operator.execute({})
+
+        jobs_api.read_namespaced_job.assert_not_called()
+        jobs_api.delete_namespaced_job.assert_called_once()
+
+    def test_a_kill_after_the_job_finished_leaves_it(self) -> None:
+        import functools
+        import tempfile
+
+        jobs_api = _make_mock_jobs_api(poll_responses=[_make_job_status(succeeded=1)])
+        core_api = _make_mock_core_api()
+        with tempfile.TemporaryDirectory() as tmp:
+            operator = self._k8s_operator(Path(tmp))
+            # SIGTERM lands while the finished Job's log is read
+            core_api.read_namespaced_pod_log.side_effect = lambda **k: (
+                operator.on_kill() or _run_finished_line()
+            )
+            with patch(
+                "airflow_floe.operators.run_kubernetes_job",
+                functools.partial(run_kubernetes_job, jobs_api=jobs_api, core_api=core_api),
+            ):
+                operator.execute({})
+
+        jobs_api.delete_namespaced_job.assert_not_called()
 
     def test_on_kill_before_a_job_exists_does_nothing(self) -> None:
         from airflow_floe.operators import FloeRunOperator
