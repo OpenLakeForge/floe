@@ -493,6 +493,10 @@ class RunKubernetesJobTests(unittest.TestCase):
             )
         self.assertEqual(order, ["logs", "delete"])
         self.assertIn("last words", "\n".join(logged.output))
+        # an unresponsive API must not hold up the deletion: SIGKILL would skip it
+        for call in core_api.list_namespaced_pod.call_args_list:
+            self.assertEqual(call.kwargs["_request_timeout"], 1)
+        self.assertEqual(core_api.read_namespaced_pod_log.call_args.kwargs["_request_timeout"], 1)
 
     def test_a_job_in_a_final_state_is_not_deleted(self) -> None:
         jobs_api = _make_mock_jobs_api(poll_responses=[_make_job_status(succeeded=1)])
@@ -838,6 +842,32 @@ class OperatorKubernetesRoutingTests(unittest.TestCase):
 
         jobs_api.read_namespaced_job.assert_not_called()
         jobs_api.delete_namespaced_job.assert_called_once()
+
+    def test_a_kill_while_polling_logs_the_pod_output_before_deleting_the_job(self) -> None:
+        import functools
+        import tempfile
+
+        order: list[str] = []
+        jobs_api = _make_mock_jobs_api(
+            poll_responses=[_make_job_status(active=1), _make_job_status(succeeded=1)]
+        )
+        jobs_api.delete_namespaced_job.side_effect = lambda *a, **k: order.append("delete")
+        core_api = _make_mock_core_api()
+        core_api.read_namespaced_pod_log.side_effect = lambda **k: (
+            order.append("logs") or _run_finished_line()
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            operator = self._k8s_operator(Path(tmp))
+            with (
+                patch(
+                    "airflow_floe.operators.run_kubernetes_job",
+                    functools.partial(run_kubernetes_job, jobs_api=jobs_api, core_api=core_api),
+                ),
+                patch("time.sleep", side_effect=lambda _: operator.on_kill()),
+            ):
+                operator.execute({})
+
+        self.assertEqual(order[:2], ["logs", "delete"])
 
     def test_a_kill_after_the_job_finished_leaves_it(self) -> None:
         import functools
