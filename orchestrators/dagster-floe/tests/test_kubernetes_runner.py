@@ -576,6 +576,45 @@ def test_a_job_in_a_final_state_is_not_deleted(job) -> None:
     jobs_api.delete_namespaced_job.assert_not_called()
 
 
+class _ApiError(Exception):
+    """The kubernetes client's `ApiException` carries the HTTP status as `status`."""
+
+    def __init__(self, status: int) -> None:
+        super().__init__(f"({status})")
+        self.status = status
+
+
+@pytest.mark.parametrize("error", [_ApiError(503), _ApiError(429), ConnectionResetError("reset by peer")])
+def test_a_transient_poll_error_is_retried_and_keeps_the_job(error) -> None:
+    jobs_api, core_api = MagicMock(), MagicMock()
+    done = _job(succeeded=1, conditions=[{"type": "Complete", "status": "True"}])
+    jobs_api.read_namespaced_job.side_effect = [_job(active=1), error, done]
+    core_api.list_namespaced_pod.return_value = MagicMock(items=[])
+    with patch("time.sleep"):
+        result = run_kubernetes_job(
+            ["floe", "run"], entity="orders", runner=_runner(), jobs_api=jobs_api, core_api=core_api
+        )
+    assert result.status == STATUS_SUCCEEDED
+    jobs_api.delete_namespaced_job.assert_not_called()
+
+
+def test_a_non_transient_poll_error_propagates_and_deletes_the_job() -> None:
+    jobs_api, core_api = MagicMock(), MagicMock()
+    jobs_api.read_namespaced_job.side_effect = _ApiError(403)
+    with patch("time.sleep"), pytest.raises(_ApiError):
+        run_kubernetes_job(["floe", "run"], entity="orders", runner=_runner(), jobs_api=jobs_api, core_api=core_api)
+    jobs_api.delete_namespaced_job.assert_called_once()
+
+
+def test_transient_poll_errors_until_the_deadline_propagate_and_delete_the_job() -> None:
+    jobs_api, core_api = MagicMock(), MagicMock()
+    jobs_api.read_namespaced_job.side_effect = _ApiError(503)
+    with patch("time.sleep"), patch("time.monotonic", side_effect=[0, 1, 61]), pytest.raises(_ApiError):
+        run_kubernetes_job(["floe", "run"], entity="orders", runner=_runner(), jobs_api=jobs_api, core_api=core_api)
+    assert jobs_api.read_namespaced_job.call_count == 2
+    jobs_api.delete_namespaced_job.assert_called_once()
+
+
 def _profile_container(tmp_path: Path, args_tail: list[str], profile_text: str = "") -> dict:
     profile = tmp_path / "profile.yml"
     profile.write_text(profile_text, encoding="utf-8")
