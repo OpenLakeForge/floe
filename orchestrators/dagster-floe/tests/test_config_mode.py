@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import shutil
 from pathlib import Path
@@ -93,9 +94,9 @@ def test_in_process_runner_runs_from_the_config_and_profile(paths) -> None:
     # no profile: the example's default runner is local_process, which runs in process
     defs = load_floe_assets(config_path=config, runner=InProcessRunner(), domains=["sales"])
     with patch.object(floe, "run", run):
-        materialize(list(defs.assets or []), raise_on_error=False)
-    run_id = calls[0][1]["run_id"]
-    expected = [(config, {"entities": [e], "run_id": run_id, "full_refresh": False, "profile_path": None}) for e in ("invoices", "orders")]  # fmt: skip
+        result = materialize(list(defs.assets or []), raise_on_error=False)
+    run_id = lambda e: f"{result.run_id}_{hashlib.sha1(f'sales__{e}'.encode()).hexdigest()[:16]}"  # one per entity
+    expected = [(config, {"entities": [e], "run_id": run_id(e), "full_refresh": False, "profile_path": None}) for e in ("invoices", "orders")]  # fmt: skip
     assert sorted(calls, key=str) == expected
 
 

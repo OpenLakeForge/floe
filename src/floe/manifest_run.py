@@ -1,7 +1,8 @@
 """Rebuild the `RootConfig` a run needs from a manifest.
 
 The manifest was validated and resolved when it was generated: nothing is re-validated here. A
-malformed option block is dropped and an unknown enum value falls back to its default.
+malformed option block is dropped, but a field whose fallback would weaken the run fails closed: a
+malformed `pii` block, and a `write_mode`, `policy_severity` or `incremental_mode` outside its values.
 """
 
 import json
@@ -47,6 +48,9 @@ Json = dict[str, Any]
 _M = TypeVar("_M", bound=BaseModel)
 _CLOUD = ("s3://", "gs://", "gcs://", "az://", "abfss://", "abfs://")
 _WRITE_MODES = ("overwrite", "append", "merge_scd1", "merge_scd2")
+_SEVERITIES = ("warn", "reject", "abort")
+_INCREMENTAL_MODES = ("none", "archive", "file")
+_ABSENT = object()  # an omitted field keeps its default; an explicit `null` is refused
 
 
 def _omitted_as_none(model: type[BaseModel], value: object) -> object:
@@ -76,8 +80,31 @@ def _lenient(model: type[_M], value: object) -> _M | None:
         return None
 
 
-def _pick(value: str | None, allowed: tuple[str, ...], default: str) -> str:
-    return value if value in allowed else default
+def _pick(value: object, allowed: tuple[str, ...], default: str, entity: str, field: str) -> str:  # fmt: skip
+    """An absent value is the default; a present one, `null` included, must be one of `allowed`, exactly."""
+    if value is _ABSENT:
+        return default
+    if value not in allowed:
+        shown = value if isinstance(value, str) else json.dumps(value)
+        raise FloeConfigError(
+            f"manifest entity.name={entity}: unsupported value at {field}: {shown} (allowed: {', '.join(allowed)})",
+            code="config_invalid_value",
+        )
+    return cast(str, value)
+
+
+def _pii(m: Json) -> PiiConfig | None:
+    try:
+        return None if m.get("pii") is None else PiiConfig.model_validate(m["pii"])
+    except ValidationError as e:
+        errors = e.errors(include_input=False, include_url=False)
+    # without the input values, and raised outside `except` so no traceback chains the pydantic error:
+    # a column carries its hash key, which a hand-edited manifest may hold as a literal secret
+    why = "; ".join(f"{'.'.join(map(str, err['loc']))}: {err['msg']}" for err in errors)  # fmt: skip
+    raise FloeConfigError(
+        f"manifest entity.name={m['name']} pii block is malformed: {why}",
+        code="config_invalid_value",
+    )
 
 
 def _storage(name: str, named_local: bool) -> str | None:
@@ -85,7 +112,7 @@ def _storage(name: str, named_local: bool) -> str | None:
     return None if name == "local" and not named_local else name
 
 
-def _sink(t: Json, write_mode: str, named_local: bool) -> Json:
+def _sink(t: Json, write_mode: str, named_local: bool, entity: str, target: str) -> Json:  # fmt: skip
     merge = _lenient(MergeOptions, t.get("merge"))
     if write_mode == "merge_scd1" and merge and merge.compare_columns is not None:
         raise FloeConfigError(
@@ -105,7 +132,13 @@ def _sink(t: Json, write_mode: str, named_local: bool) -> Json:
         # #911: validated when generated, so not lenient; `num_buckets` may be omitted
         "partition_spec": (spec := t.get("partition_spec"))
         and [_omitted_as_none(IcebergPartitionField, f) for f in spec],
-        "write_mode": _pick(t.get("write_mode"), _WRITE_MODES, write_mode),
+        "write_mode": _pick(
+            t.get("write_mode", _ABSENT),
+            _WRITE_MODES,
+            write_mode,
+            entity,
+            f"sinks.{target}.write_mode",
+        ),
     }
 
 
@@ -151,7 +184,10 @@ def _entity_metadata(m: Json) -> Json | None:
 
 def _entity(m: Json, named_local: bool) -> EntityConfig:
     src, sinks = m["source"], m["sinks"]
-    write_mode = _pick(m.get("write_mode"), _WRITE_MODES, "overwrite")
+    name = m["name"]
+    write_mode = _pick(
+        m.get("write_mode", _ABSENT), _WRITE_MODES, "overwrite", name, "write_mode"
+    )
     rejected, archive = sinks.get("rejected"), sinks.get("archive")
     source = {
         "format": src["format"],
@@ -167,8 +203,9 @@ def _entity(m: Json, named_local: bool) -> EntityConfig:
     }
     sink = {
         "write_mode": write_mode,
-        "accepted": _sink(sinks["accepted"], write_mode, named_local),
-        "rejected": rejected and _sink(rejected, write_mode, named_local),
+        "accepted": _sink(sinks["accepted"], write_mode, named_local, name, "accepted"),
+        "rejected": rejected
+        and _sink(rejected, write_mode, named_local, name, "rejected"),
         "archive": archive
         and {
             "path": archive["path"],
@@ -180,7 +217,13 @@ def _entity(m: Json, named_local: bool) -> EntityConfig:
             f"entity.name={m['name']} incremental_mode=row {NOT_SUPPORTED}",
             code="config_not_supported",
         )
-    incremental = _pick(m.get("incremental_mode"), ("archive", "file"), "none")
+    incremental = _pick(
+        m.get("incremental_mode", _ABSENT),
+        _INCREMENTAL_MODES,
+        "none",
+        name,
+        "incremental_mode",
+    )
     return EntityConfig.model_validate(
         {
             "id": m["name"],
@@ -193,7 +236,11 @@ def _entity(m: Json, named_local: bool) -> EntityConfig:
             "sink": sink,
             "policy": {
                 "severity": _pick(
-                    m.get("policy_severity"), ("reject", "abort"), "warn"
+                    m.get("policy_severity", _ABSENT),
+                    _SEVERITIES,
+                    "warn",
+                    name,
+                    "policy_severity",
                 ),
                 "max_rejection_rate": m.get("policy_max_rejection_rate"),
                 "min_rows": m.get("policy_min_rows"),
@@ -202,7 +249,7 @@ def _entity(m: Json, named_local: bool) -> EntityConfig:
                 "rule_severity": m.get("policy_rule_severity"),
             },
             "schema": _schema(m["schema"]),
-            "pii": _lenient(PiiConfig, m.get("pii")),
+            "pii": _pii(m),
         }
     )
 
