@@ -1191,6 +1191,10 @@ LINEAGE = "lineage: {url: 'http://ol', namespace: floe, api_key: '%s'}\n"
             "lineage.api_key: a manifest never carries secrets, so a literal api_key cannot be written to it; set it to a ${ENV_VAR} reference",
         ),
         (
+            REST_CATALOG % "token:${A:B}",
+            "catalogs.definitions[name=r].credential: a manifest never carries secrets, so a literal credential cannot be written to it; set its secret to a ${ENV_VAR} reference",
+        ),
+        (
             REST_CATALOG % "token:s3cr3t",
             "catalogs.definitions[name=r].credential: a manifest never carries secrets, so a literal credential cannot be written to it; set its secret to a ${ENV_VAR} reference",
         ),

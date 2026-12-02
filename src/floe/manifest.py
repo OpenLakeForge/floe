@@ -433,7 +433,7 @@ def _blocks(root: RootConfig) -> Json:
                             "credential": _secret(
                                 f"catalogs.definitions[name={c.name}].credential",
                                 c.credential,
-                                f"(?:token:|(?:client_credentials:)?[^:]*:)?{_ENV_REF}",
+                                r"(?:token:|(?:client_credentials:)?[^:]*:)?\$\{[^{}:]+\}",  # no `:`, the run splits on it
                                 "its secret",
                             ),
                             "warehouse": c.warehouse,
