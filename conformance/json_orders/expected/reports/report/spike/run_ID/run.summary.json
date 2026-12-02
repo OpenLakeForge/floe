@@ -2,7 +2,7 @@
   "spec_version": "0.3",
   "tool": {
     "name": "floe",
-    "version": "0.8.0"
+    "version": "1.1.0"
   },
   "run": {
     "run_id": "<volatile>",
@@ -25,10 +25,10 @@
     "files_total": 2,
     "files_skipped": 0,
     "rows_total": 8,
-    "accepted_total": 3,
-    "rejected_total": 5,
+    "accepted_total": 4,
+    "rejected_total": 4,
     "warnings_total": 0,
-    "errors_total": 8
+    "errors_total": 7
   },
   "entities": [
     {
@@ -38,10 +38,10 @@
         "files_total": 2,
         "files_skipped": 0,
         "rows_total": 8,
-        "accepted_total": 3,
-        "rejected_total": 5,
+        "accepted_total": 4,
+        "rejected_total": 4,
         "warnings_total": 0,
-        "errors_total": 8
+        "errors_total": 7
       },
       "report_file": "<ROOT>/report/spike/run_<id>/spike/orders/run.json"
     }

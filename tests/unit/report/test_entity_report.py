@@ -25,7 +25,7 @@ from floe.checks.normalize import (
     resolve_strategy,
     source_names,
 )
-from floe.checks.rows import RowCheck, not_null_check, split_rows
+from floe.checks.rows import RowCheck, not_null_check, reject_mask, split_rows
 from floe.checks.unique import UniqueTracker, resolve_unique_keys
 from floe.config.parse import parse_config
 from floe.config.types import ArchiveTarget, EntityConfig, SchemaEvolutionConfig
@@ -116,7 +116,7 @@ def run_entity(case: str, entity: EntityConfig, tmp: Path) -> tuple[str, str]:
             for n, c in zip(names, columns, strict=True)
             if c.column_type != "string"
         ]  # fmt: skip
-        checks += tracker.check(typed)
+        checks += tracker.check(typed, reject_mask(checks, typed.height))
         good, bad, _ = split_rows(typed, checks)
         accepted.append(good)
         rejected_path = None

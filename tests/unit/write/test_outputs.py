@@ -20,7 +20,7 @@ import pyarrow.parquet as pq
 import pytest
 
 from floe.checks.cast import CAST_ERROR_MESSAGE, cast_column
-from floe.checks.rows import RowCheck, not_null_check, split_rows
+from floe.checks.rows import RowCheck, not_null_check, reject_mask, split_rows
 from floe.checks.unique import UniqueTracker
 from floe.config.types import SinkOptions, WriteMode
 from floe.errors import FloeError, FloeStorageError
@@ -65,7 +65,7 @@ def process(
         if k != "string"
     ]
     if tracker is not None:
-        checks += tracker.check(typed)
+        checks += tracker.check(typed, reject_mask(checks, typed.height))
     accepted, rejected, _ = split_rows(typed, checks, raw=raw)
     return (
         apply_pii_masking(accepted, pii or [], {}),

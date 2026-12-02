@@ -45,14 +45,14 @@
     "path": "local://<ROOT>/out/accepted/customers",
     "table_root_uri": "local://<ROOT>/out/accepted/customers",
     "write_mode": "overwrite",
-    "accepted_rows": 3,
+    "accepted_rows": 4,
     "files_written": 1,
     "parts_written": 1,
     "part_files": [
       "part-00000.parquet"
     ],
-    "total_bytes_written": 2752,
-    "avg_file_size_mb": 0.00262451171875,
+    "total_bytes_written": 2808,
+    "avg_file_size_mb": 0.00267791748046875,
     "small_files_count": 1
   },
   "schema_evolution": {
@@ -67,9 +67,9 @@
         "tenant",
         "code"
       ],
-      "duplicates_count": 2,
-      "batch_duplicates_count": 2,
-      "affected_rows_count": 2,
+      "duplicates_count": 1,
+      "batch_duplicates_count": 1,
+      "affected_rows_count": 1,
       "action": "reject_rows",
       "status_effect": "rows_rejected",
       "samples": [
@@ -77,13 +77,6 @@
           "values": {
             "code": "1",
             "tenant": "t1"
-          },
-          "count": 1
-        },
-        {
-          "values": {
-            "code": "5",
-            "tenant": "t2"
           },
           "count": 1
         }
@@ -94,18 +87,18 @@
     "files_total": 1,
     "files_skipped": 0,
     "rows_total": 9,
-    "accepted_total": 3,
-    "rejected_total": 6,
+    "accepted_total": 4,
+    "rejected_total": 5,
     "warnings_total": 0,
-    "errors_total": 6
+    "errors_total": 5
   },
   "files": [
     {
       "input_file": "local://<ROOT>/in/customers.csv",
       "status": "rejected",
       "row_count": 9,
-      "accepted_count": 3,
-      "rejected_count": 6,
+      "accepted_count": 4,
+      "rejected_count": 5,
       "mismatch": {
         "declared_columns_count": 6,
         "input_columns_count": 7,
@@ -125,7 +118,7 @@
         "archived_path": null
       },
       "validation": {
-        "errors": 6,
+        "errors": 5,
         "warnings": 0,
         "rules": [
           {
@@ -163,11 +156,11 @@
           {
             "rule": "unique",
             "severity": "reject",
-            "violations": 2,
+            "violations": 1,
             "columns": [
               {
                 "column": "[tenant,code]",
-                "violations": 2
+                "violations": 1
               }
             ]
           }

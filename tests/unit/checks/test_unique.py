@@ -1,8 +1,9 @@
 """Unique keys within and across files.
 
-Parity with Rust 0.7: the `unique_pii` conformance case is run through the casts, not_null and
-unique, and the `__floe_row_index` and `__floe_errors` of both files, plus the unique report
-samples, are compared with the recorded `expected/`. The case joins the Python pass-list when
+The `unique_pii` conformance case is run through the casts, not_null and unique, and the
+`__floe_row_index` and `__floe_errors` of both files, plus the unique report samples, are compared
+with the recorded `expected/`. It matched Rust 0.7 until a row rejected by another check stopped
+claiming its unique key (#1535). The case joins the Python pass-list when
 the run pipeline (#655) lands.
 """
 
@@ -13,7 +14,7 @@ from pathlib import Path
 import polars as pl
 
 from floe.checks.cast import CAST_ERROR_MESSAGE, cast_column
-from floe.checks.rows import RowCheck, not_null_check, split_rows
+from floe.checks.rows import RowCheck, not_null_check, reject_mask, split_rows
 from floe.checks.unique import UniqueTracker, resolve_unique_keys
 
 CASE = Path(__file__).parents[3] / "conformance" / "unique_pii"
@@ -40,11 +41,15 @@ def run_case() -> tuple[list[pl.DataFrame], UniqueTracker]:
             for n, k in COLUMNS.items()
             if k != "string"
         ]
-        rejected.append(split_rows(typed, checks + tracker.check(typed))[1])
+        rejected.append(
+            split_rows(
+                typed, checks + tracker.check(typed, reject_mask(checks, typed.height))
+            )[1]
+        )
     return rejected, tracker
 
 
-def test_unique_pii_case_matches_rust_rejected_rows() -> None:
+def test_unique_pii_case_matches_the_recorded_rejected_rows() -> None:
     rejected, _ = run_case()
     for frame, name in zip(rejected, ("part-UUID.csv", "part-UUID-2.csv"), strict=True):
         expected = pl.read_csv(
@@ -54,10 +59,10 @@ def test_unique_pii_case_matches_rust_rejected_rows() -> None:
         assert frame["__floe_row_index"].cast(pl.String).to_list() == (
             expected["__floe_row_index"].to_list()
         )
-    assert [f.height for f in rejected] == [4, 7]
+    assert [f.height for f in rejected] == [4, 6]
 
 
-def test_unique_pii_case_matches_rust_report_samples() -> None:
+def test_unique_pii_case_matches_the_recorded_report_samples() -> None:
     _, tracker = run_case()
     report = json.loads(
         (

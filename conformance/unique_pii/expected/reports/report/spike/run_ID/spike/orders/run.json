@@ -46,14 +46,14 @@
     "path": "local://<ROOT>/out/accepted/orders",
     "table_root_uri": "local://<ROOT>/out/accepted/orders",
     "write_mode": "overwrite",
-    "accepted_rows": 10,
+    "accepted_rows": 11,
     "files_written": 1,
     "parts_written": 1,
     "part_files": [
       "part-00000.parquet"
     ],
-    "total_bytes_written": 2819,
-    "avg_file_size_mb": 0.0026884078979492188,
+    "total_bytes_written": 2875,
+    "avg_file_size_mb": 0.0027418136596679688,
     "small_files_count": 1
   },
   "schema_evolution": {
@@ -67,9 +67,9 @@
       "columns": [
         "customer_id"
       ],
-      "duplicates_count": 5,
-      "batch_duplicates_count": 5,
-      "affected_rows_count": 5,
+      "duplicates_count": 4,
+      "batch_duplicates_count": 4,
+      "affected_rows_count": 4,
       "action": "reject_rows",
       "status_effect": "rows_rejected",
       "samples": [
@@ -88,12 +88,6 @@
         {
           "values": {
             "customer_id": "2"
-          },
-          "count": 1
-        },
-        {
-          "values": {
-            "customer_id": "10"
           },
           "count": 1
         }
@@ -145,10 +139,10 @@
     "files_total": 2,
     "files_skipped": 0,
     "rows_total": 21,
-    "accepted_total": 10,
-    "rejected_total": 11,
+    "accepted_total": 11,
+    "rejected_total": 10,
     "warnings_total": 0,
-    "errors_total": 14
+    "errors_total": 13
   },
   "files": [
     {
@@ -225,8 +219,8 @@
       "input_file": "local://<ROOT>/in/b.csv",
       "status": "rejected",
       "row_count": 8,
-      "accepted_count": 1,
-      "rejected_count": 7,
+      "accepted_count": 2,
+      "rejected_count": 6,
       "mismatch": {
         "declared_columns_count": 5,
         "input_columns_count": 5,
@@ -241,13 +235,13 @@
         "archived_path": null
       },
       "validation": {
-        "errors": 9,
+        "errors": 8,
         "warnings": 0,
         "rules": [
           {
             "rule": "unique",
             "severity": "reject",
-            "violations": 9,
+            "violations": 8,
             "columns": [
               {
                 "column": "[region,order_no]",
@@ -255,7 +249,7 @@
               },
               {
                 "column": "customer_id",
-                "violations": 4
+                "violations": 3
               }
             ]
           }
