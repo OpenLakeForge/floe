@@ -158,6 +158,9 @@ Current scope:
   that snapshot; `append` adds files; `merge_scd1` runs a DuckDB `MERGE INTO` (merge-on-read).
 - `append` snapshots carry `floe.run_id` and `floe.input_hash`, so a retry finds a batch a dead
   run already committed and skips it (`skip_reason: already_committed`).
+- `policy.severity: abort` (or any `rule_severity` of `abort`) with an `append` is refused at run
+  time (`run_not_supported`): an aborted file commits only the files before it, a smaller batch
+  than the one the retry guard looks for.
 - Unique checks on `append` read the table's existing keys, and a commit conflict re-checks the
   keys of concurrently added files.
 - `sink.accepted.options.compression` and `row_group_size` shape the Parquet data files of

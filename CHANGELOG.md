@@ -4,6 +4,7 @@ All notable changes to Floe are documented in this file.
 
 ## Unreleased
 
+- **Breaking:** an Iceberg `append` whose checks can resolve to `abort` (`policy.severity: abort` or any `rule_severity` of `abort`) is refused at run time with `run_not_supported`, as a Delta `append` already is (#1530). An abort commits only the files before the aborted one, while the `file`-mode retry guard looks for the hash of every file the dead run claimed, so a retry after a crash past the commit appended those files again. Use `reject` for row checks, or `overwrite` or a merge mode.
 - `incremental_mode: file`: an entity that fails after the accepted write started (an Iceberg commit whose outcome is unknown, or a failure after the commit such as Delta's Unity registration) no longer deletes its claims, which let the rerun append the batch again. The claims stay expired, as a dead run's, so the rerun's retry guard finds the commit and skips those files as `already_committed`, or reads them again if nothing was committed (#1526).
 - **dagster-floe:** a local profile handed to a `kubernetes_job` (config mode, `profile_path=`) now reaches the Job
   through a Secret `<job name>-profile` that the Job owns, referenced by `FLOE_PROFILE_CONTENT` (#1534). The whole
