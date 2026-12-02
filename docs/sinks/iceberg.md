@@ -170,7 +170,7 @@ Current scope:
   `merge_scd2` write through DuckDB and ignore both options.
 - `schema.schema_evolution.mode: add_columns` adds new columns as nullable (D13)
 - Unsigned integer columns are widened (`uint8`/`uint16` → `int`, `uint32` → `long`); Iceberg
-  has no unsigned types
+  has no unsigned types. A `uint64` column is refused (`run_not_supported`), before the table is created.
 - Run report `accepted_output` includes:
   - `table_root_uri`, `write_mode`, `files_written`, `parts_written`
   - `table_version` (Iceberg metadata version, when available)
