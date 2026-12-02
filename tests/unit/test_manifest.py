@@ -1195,6 +1195,10 @@ LINEAGE = "lineage: {url: 'http://ol', namespace: floe, api_key: '%s'}\n"
             "catalogs.definitions[name=r].credential: a manifest never carries secrets, so a literal credential cannot be written to it; set its secret to a ${ENV_VAR} reference",
         ),
         (
+            REST_CATALOG % "client_credentials:${ID:${SECRET}",
+            "catalogs.definitions[name=r].credential: a manifest never carries secrets, so a literal credential cannot be written to it; set its secret to a ${ENV_VAR} reference",
+        ),
+        (
             REST_CATALOG % "token:s3cr3t",
             "catalogs.definitions[name=r].credential: a manifest never carries secrets, so a literal credential cannot be written to it; set its secret to a ${ENV_VAR} reference",
         ),
@@ -1240,6 +1244,8 @@ def test_a_literal_secret_never_reaches_the_manifest(
     "block",
     [
         LINEAGE % "${OL_API_KEY}",
+        LINEAGE % "",
+        LINEAGE % "  ",
         REST_CATALOG % "client_credentials:${ID}:${SECRET}",
         REST_CATALOG % "client_credentials:my-client:${SECRET}",
         REST_CATALOG % "token:${PAT}",
