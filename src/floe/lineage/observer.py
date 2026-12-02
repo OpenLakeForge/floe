@@ -21,7 +21,13 @@ from floe.config.project import LineageConfig, RootConfig
 from floe.config.types import EntityConfig
 from floe.config.validate import validate_config
 from floe.errors import FloeError
-from floe.lineage.events import Datasets, EventBuilder, event_type, resolve_api_key
+from floe.lineage.events import (
+    API_KEY_REF,
+    Datasets,
+    EventBuilder,
+    event_type,
+    resolve_api_key,
+)
 from floe.run import RunOutcome, run
 
 RETRY_DELAYS_S = (0.0, 0.1, 0.5)
@@ -119,7 +125,7 @@ class OpenLineageObserver:
         path = (config.endpoint or "").strip() or "api/v1/lineage"
         self.url = f"{config.url.rstrip('/')}/{path.lstrip('/')}"
         secret = config.api_key.get_secret_value() if config.api_key else None
-        ref = secret and re.fullmatch(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}", secret.strip())
+        ref = secret and re.fullmatch(API_KEY_REF, secret.strip())
         if ref:  # the form a manifest carries; it names the key, so there is no ambient fallback
             self.api_key = os.environ.get(ref[1]) or None
             if self.api_key is None:

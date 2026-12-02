@@ -23,6 +23,7 @@ from floe.config.storage import StoragesConfig
 from floe.config.types import ArchiveTarget, EntityConfig, SinkTarget, SourceConfig
 from floe.config.validate import FLOE_VERSION, REMOTE_URIS
 from floe.errors import FloeConfigError, FloeError
+from floe.lineage.events import API_KEY_REF
 from floe.pii import PiiColumn
 from floe.run import select_entities
 from floe.storage.paths import normalize_local_path
@@ -448,7 +449,7 @@ def _blocks(root: RootConfig) -> Json:
         )
     if root.lineage:
         # a profile's `lineage` block is never templated: its `{{VAR}}` is no secret, and the run ignores it
-        key = _secret("lineage.api_key", root.lineage.api_key, rf"{_ENV_REF}|\s*\{{\{{[^{{}}]+\}}\}}\s*")  # fmt: skip
+        key = _secret("lineage.api_key", root.lineage.api_key, rf"{API_KEY_REF}|\s*\{{\{{[^{{}}]+\}}\}}\s*")  # fmt: skip
         blocks["lineage"] = _sorted(
             root.lineage.model_dump(exclude={"api_key"}) | {"api_key": key}
         )
