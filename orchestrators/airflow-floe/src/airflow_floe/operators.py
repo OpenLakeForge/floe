@@ -7,6 +7,7 @@ import re
 import shlex
 import subprocess
 import threading
+from collections.abc import Callable
 from typing import Any
 from urllib.parse import urlparse
 
@@ -64,6 +65,19 @@ class FloeRunHook:
 
     def __init__(self, floe_cmd: str | None = None) -> None:
         self.floe_cmd = floe_cmd
+        self._delete_k8s_job: Callable[[], None] | None = None
+        self._killed = False
+
+    def _track_k8s_job(self, delete: Callable[[], None]) -> None:
+        self._delete_k8s_job = delete
+        if self._killed:  # the kill came while the Job was being created
+            delete()
+            raise RuntimeError("floe task killed while its Kubernetes Job was being created")
+
+    def _kill(self) -> None:
+        self._killed = True
+        if self._delete_k8s_job is not None:
+            self._delete_k8s_job()
 
     def build_args(
         self,
@@ -117,6 +131,7 @@ class FloeRunHook:
                 config_path,
                 entities,
                 runner=runner_definition,
+                on_created=self._track_k8s_job,
             )
         if runner_definition is not None and runner_definition.runner_type == "databricks_job":
             args = self.build_args(
@@ -230,9 +245,10 @@ class FloeRunOperator(BaseOperator):  # pyright: ignore[reportGeneralTypeIssues]
         self.entities = entities or []
         self.floe_cmd = floe_cmd
         self.manifest_context = manifest_context
+        self._hook: FloeRunHook | None = None
 
     def execute(self, context: dict[str, Any] | None = None) -> dict[str, Any]:
-        hook = FloeRunHook(floe_cmd=self.floe_cmd)
+        hook = self._hook = FloeRunHook(floe_cmd=self.floe_cmd)
         execution, runner_definition = self._resolve_execution_contract()
         # Under Airflow 3.x, BaseOperator.log (LoggingMixin.log) is always a bound
         # logger, so these resolve to its info/warning methods and the operator
@@ -260,6 +276,12 @@ class FloeRunOperator(BaseOperator):  # pyright: ignore[reportGeneralTypeIssues]
             _raise_if_remote_run_failed(payload)
         self._emit_asset_events(payload, context)
         return payload
+
+    def on_kill(self) -> None:
+        # Airflow's SIGTERM handler calls this and returns: `execute` keeps polling until SIGKILL,
+        # and no `finally` runs then, so the Job must go now
+        if self._hook is not None:
+            self._hook._kill()
 
     def _resolve_execution_contract(
         self,

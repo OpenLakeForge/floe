@@ -26,6 +26,7 @@ from .runner import RunResult, drain
 _log = logging.getLogger(__name__)
 
 _PROFILE_ENV = "FLOE_PROFILE_CONTENT"
+_PROFILE_KEY = "profile.yml"
 _DEFAULT_POLL_INTERVAL_S = 10
 _DEFAULT_TIMEOUT_S = 3600
 _RUN_ID_LABEL = "dagster/run-id"
@@ -88,7 +89,7 @@ def follow_kubernetes_job(
     if core_api is None:
         core_api = _make_core_client(jobs_api)
 
-    jobs_api.create_namespaced_job(namespace=namespace, body=job_spec)
+    created = jobs_api.create_namespaced_job(namespace=namespace, body=job_spec)
 
     deadline = time.monotonic() + timeout
     status = STATUS_SUBMITTED
@@ -97,6 +98,27 @@ def follow_kubernetes_job(
     followed: set[str] = set()  # pods whose log ended cleanly; a retry's replacement pod is followed in turn
 
     try:
+        profile_text = _inline_profile(cmd_args[1:])[1]
+        if profile_text is not None:
+            # owned by the Job, so Kubernetes deletes it with the Job; the pod waits for it if it starts first
+            owner = {
+                "apiVersion": "batch/v1",
+                "kind": "Job",
+                "name": job_name,
+                "uid": _read(_read(created, "metadata", {}), "uid"),
+            }
+            secret = {
+                "apiVersion": "v1",
+                "kind": "Secret",
+                "metadata": {
+                    "name": f"{job_name}-profile",
+                    "namespace": namespace,
+                    "labels": {"app": "floe-runner"},
+                    "ownerReferences": [owner],
+                },
+                "stringData": {_PROFILE_KEY: profile_text},
+            }
+            core_api.create_namespaced_secret(namespace=namespace, body=secret)
         while True:
             try:
                 last_job = jobs_api.read_namespaced_job(name=job_name, namespace=namespace)
@@ -256,8 +278,10 @@ def build_k8s_job_spec(
     if dagster_job_name:
         env_vars.append({"name": "DAGSTER_JOB_NAME", "value": dagster_job_name})
 
+    # anyone who can `get jobs` reads the spec: the profile text, literal values included, stays in the Job's Secret
     if profile_text is not None:
-        env_vars.append({"name": _PROFILE_ENV, "value": profile_text})
+        secret_ref = {"name": f"{job_name}-profile", "key": _PROFILE_KEY}
+        env_vars.append({"name": _PROFILE_ENV, "valueFrom": {"secretKeyRef": secret_ref}})
 
     container: dict[str, Any] = {"name": "floe-runner", "image": runner.image}
     if container_cmd:
@@ -315,7 +339,7 @@ def build_k8s_job_spec(
 
 
 def _inline_profile(args: list[str]) -> tuple[list[str], str | None]:
-    """A profile path only exists on the run pod's disk: the Job gets its text (`${VAR}` unexpanded) instead."""
+    """A profile path only exists on the run pod's disk: the Job gets its text (`${VAR}` unexpanded) from a Secret."""
     for i, arg in enumerate(args[:-1]):
         if arg in ("-p", "--profile"):
             path = args[i + 1]

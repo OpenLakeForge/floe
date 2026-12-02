@@ -101,3 +101,28 @@ def test_profile_errors_carry_a_code(tmp_path: Path, body: str, code: str) -> No
     with pytest.raises(FloeConfigError) as err:
         parse_profile(path)
     assert err.value.code == code
+
+
+K8S_RUNNER = "execution: {runner: {type: kubernetes_job, image: i, namespace: n, %s}}\n"
+
+
+@pytest.mark.parametrize(
+    "key", ["nodeSelectr", "securityContext", "priority_class_name"]
+)
+def test_an_unknown_k8s_runner_key_is_rejected(tmp_path: Path, key: str) -> None:
+    """No orchestrator applies it, so a typo would silently drop the pod setting."""
+    path = tmp_path / "profile.yml"
+    path.write_text(PROFILE + K8S_RUNNER % f"{key}: {{a: b}}")
+    with pytest.raises(FloeConfigError) as e:
+        parse_profile(path)
+    assert str(e.value) == f"unknown field profile.execution.runner.{key}"
+    assert e.value.code == "config_unknown_key"
+
+
+def test_the_k8s_pod_options_an_orchestrator_applies_are_accepted(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "profile.yml"
+    options = "labels: {a: b}, annotations: {a: b}, image_pull_policy: Always, security_context: {runAsNonRoot: true}, node_selector: {a: b}, tolerations: [{key: k}], backoff_limit: 1, env_from: [{secretRef: {name: s}}]"  # fmt: skip
+    path.write_text(PROFILE + K8S_RUNNER % options)
+    assert parse_profile(path).runner["backoff_limit"] == 1

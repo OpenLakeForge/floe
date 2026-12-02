@@ -1,6 +1,7 @@
 """Ported from `crates/floe-python/tests/test_floe.py`: the public `floe` API (`_floe.pyi`)."""
 
 import shutil
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -318,3 +319,16 @@ def test_run_resolves_profile_vars_that_reference_each_other(tmp_path: Path) -> 
     variables = {"ROOT": str(tmp_path), "incoming_root": "${ROOT}/in"}
     outcome = floe.run("chained.yml", profile_vars=variables)
     assert outcome.summary["run"]["status"] != "failed"
+
+
+@pytest.mark.parametrize("call", [floe.validate, floe.maintain, floe.run])
+def test_profile_variable_references_resolve_as_in_the_cli(
+    tmp_path: Path, call: Callable[..., object]
+) -> None:
+    """One loader: an undefined `${VAR}` fails every entry point instead of reaching the config literally."""
+    text = (tmp_path / VALID_CONFIG).read_text()
+    (tmp_path / "chained.yml").write_text(text.replace('    incoming_root: "./in"\n', ""))  # fmt: skip
+    variables = _vars(tmp_path) | {"incoming_root": "${MISSING}/in"}
+    with pytest.raises(floe.FloeConfigError) as e:
+        call("chained.yml", profile_vars=variables)
+    assert str(e.value) == 'variable "${MISSING}" is referenced but not defined'

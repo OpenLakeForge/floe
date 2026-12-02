@@ -27,6 +27,11 @@ def split_storage_uri(uri: str) -> tuple[str, str]:
     return "file", uri
 
 
+API_KEY_REF = (
+    r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}"  # the one `${NAME}` form the run resolves
+)
+
+
 def resolve_api_key(configured: str | None, ambient: str | None) -> str | None:
     """An explicit key wins; else `OPENLINEAGE_API_KEY`. An unexpanded `{{...}}` counts as absent."""
     key = (configured or "").strip()
