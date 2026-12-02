@@ -669,36 +669,24 @@ def test_a_retry_with_a_new_input_skips_only_the_dead_runs_batch(tmp_path: Path,
     assert sorted(Path(u).name for u in json.loads(state.read_text())["files"]) == ["b.csv", "orders.csv"]  # fmt: skip
 
 
-def test_949_a_full_refresh_that_aborted_before_writing_leaves_the_dead_runs_commit_in_place(tmp_path: Path, catalog: LocalCatalog, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
-    """#1496: the aborted refresh wrote nothing, so the dead run's rows stay and the retry guard still finds its snapshot."""
-    go, _ = dead_run(tmp_path, monkeypatch, severity="abort")
-    (tmp_path / "in" / "a.csv").write_text(
-        "id,name\nx,bad\n"
-    )  # aborts before orders.csv is read
-    outcome = run_project(tmp_path / "config.yml", parse_config(tmp_path / "config.yml"), full_refresh=True)  # fmt: skip
-    assert outcome.summary["run"]["status"] == "aborted"
-    assert rows(catalog) == [(1, "a"), (2, "b")]
-    (tmp_path / "in" / "a.csv").unlink()
-    report = go("retry")
-    assert [(Path(f["input_file"]).name, f["status"], f.get("skip_reason")) for f in report["files"]] == [("orders.csv", "skipped", "already_committed")]  # fmt: skip
-    assert rows(catalog) == [(1, "a"), (2, "b")]
-
-
-def test_an_aborted_batch_is_not_skipped_as_committed(tmp_path: Path, catalog: LocalCatalog) -> None:  # fmt: skip
-    """#545: abort stops at b.csv after a.csv; that partial commit must not mark the whole set done."""
+@pytest.mark.parametrize(
+    ("severity", "cause"),
+    [("abort", "policy.severity=abort"), ("reject, rule_severity: {unique: abort}", "a rule_severity of abort")],
+)  # fmt: skip
+def test_an_abort_severity_append_is_refused_before_anything_is_claimed(tmp_path: Path, catalog: LocalCatalog, severity: str, cause: str) -> None:  # fmt: skip
+    """An abort commits only the files before it, a smaller batch than the one the retry guard rebuilds from a dead run's claims."""
     (tmp_path / "in").mkdir()
-    for name, body in [("a", "1,a"), ("b", "x,b"), ("c", "3,c")]:
-        (tmp_path / "in" / f"{name}.csv").write_text(f"id,name\n{body}\n")
-    root = config(tmp_path, mode="append", severity="abort")
-
-    def go() -> dict[str, Any]:
-        return run_entity(root.entities[0], tmp_path, "0.3", storages=root.storages, catalogs=root.catalogs).report  # fmt: skip
-
-    assert [f["status"] for f in go()["files"]] == ["success", "aborted"]
-    assert rows(catalog) == [(1, "a")]
-    again = go()["files"]
-    assert "already_committed" not in [f.get("skip_reason") for f in again]
-    assert "aborted" in [f["status"] for f in again]
+    (tmp_path / "in" / "orders.csv").write_text("id,name\n1,a\n")
+    config(tmp_path, mode="append", severity=severity)
+    path = tmp_path / "config.yml"
+    path.write_text(path.read_text().replace("    domain: Sales\n", "    domain: Sales\n    incremental_mode: file\n"))  # fmt: skip
+    root = parse_config(path)
+    with pytest.raises(FloeRunError) as err:
+        run_entity(root.entities[0], tmp_path, "0.3", storages=root.storages, catalogs=root.catalogs)  # fmt: skip
+    assert str(err.value) == f"entity.name=Orders {cause} on an iceberg append is not supported yet: the retry guard cannot cover it"  # fmt: skip
+    assert err.value.code == "run_not_supported"
+    assert not list(tmp_path.rglob("state.json"))
+    assert not catalog.tables
 
 
 def test_find_committed_walks_back_to_the_claim(tmp_path: Path, catalog: LocalCatalog) -> None:  # fmt: skip
