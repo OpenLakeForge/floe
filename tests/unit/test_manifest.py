@@ -690,8 +690,8 @@ def test_1023_pod_options_ride_the_k8s_runner_only_when_set(
 @pytest.mark.parametrize(
     "setting",
     [
-        "priority_class_name: batch-low",
-        "topology_spread_constraints: [{maxSkew: 1, labelSelector: {matchLabels: {app: floe}}}]",
+        "security_context: {seccompProfile: {type: RuntimeDefault}}",
+        "tolerations: [{key: batch, operator: Exists, effect: NoSchedule}]",
         "labels: {a: 1}",  # the orchestrator validates the pod options, not the core
         "backoff_limit: two",
     ],

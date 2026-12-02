@@ -161,6 +161,7 @@ class Incremental:
         self.expired: dict[str, Claim] = {}  # the dead runs' claims this run took over
         # the file reports, set once the sink step is done (#915)
         self.committed: list[dict[str, Any]] | None = None
+        self.writing = False  # the accepted sink write started
         self.advance: Callable[[EntityState, list[str]], None] | None = None  # D30
         self.dated: Callable[[str], date | None] | None = None  # #949: an input's partition date  # fmt: skip
         self._stop = threading.Event()
@@ -290,13 +291,18 @@ class Incremental:
 
         #949: a full refresh puts back the claims it replaced only if it wrote nothing, as its overwrite drops their rows
         and the retry guard would find their run's snapshot behind it.
+
+        A failure after the sink write started and before the sink step was done may follow a commit (one whose
+        outcome is unknown, or a failure after it): this run's claims stay, expired as a dead run's, so the next run's
+        guard looks for its commit instead of reading the files again. The dead runs' claims it took over are not put
+        back: the guard found their batch uncommitted, and this run's claims keep their `acquired_at`. A full refresh
+        took them over unchecked and with a new `acquired_at`, so it puts them back and leaves no claims of its own.
         """
         if claimed := self._end():
-            restore = (
-                {} if self.full_refresh and self.committed is not None else self.expired
-            )
+            unknown = self.writing and self.committed is None and not (self.full_refresh and self.expired)  # fmt: skip
+            restore = {} if unknown or (self.full_refresh and self.committed is not None) else self.expired  # fmt: skip
             # D30: an older day's released file stays listed for a retry
-            release(self.client, self.uri, self.run_id, claimed, restore, self.advance is not None and not self.full_refresh)  # fmt: skip
+            release(self.client, self.uri, self.run_id, claimed, restore, unknown or (self.advance is not None and not self.full_refresh))  # fmt: skip
 
     def finish(self, files: list[dict[str, Any]]) -> None:
         """Promote unless the entity failed (success, warnings and rejected all commit).
