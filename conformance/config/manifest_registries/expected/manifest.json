@@ -6,11 +6,11 @@
   "manifest_revision": "<volatile>",
   "runtime_env": "cli",
   "config_uri": "local://<ROOT>/work/config.yml",
-  "config_checksum": "sha256:27cb058e895731e4611f0e8697409164fadcf306a4074ef606bcdc4585f077fb",
+  "config_checksum": "sha256:37f93e7fd3dc4d6ca4e3c9b2da509330bd2c12417a635c127589f6fb6b029dbb",
   "config_files": [
     {
       "path": "config.yml",
-      "sha256": "256c62472536d401b5ed50e3d57ff64ff93fadb3a6ab9c069252b96d47b652b4"
+      "sha256": "d34fa10b360190fc24fc4b81e94e0af47648b6c42bfcfe7a093743c21a80fe67"
     },
     {
       "path": "domains/hr/_domain.yml",
@@ -261,7 +261,7 @@
       {
         "name": "rest",
         "type_config": {
-          "credential": "token:abc",
+          "credential": "token:${POLARIS_TOKEN}",
           "oauth2_server_uri": "http://auth",
           "scope": "ALL",
           "type": "rest",
@@ -274,7 +274,7 @@
     ]
   },
   "lineage": {
-    "api_key": "lineage-key",
+    "api_key": "${OPENLINEAGE_API_KEY}",
     "dataset_namespace": null,
     "endpoint": null,
     "job_name": null,

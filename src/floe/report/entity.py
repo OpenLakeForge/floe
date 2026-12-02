@@ -83,7 +83,7 @@ def file_report(
     errors_path: str | None = None,
     forced_rejects: int = 0,
 ) -> dict[str, Any]:
-    """One `files[]` entry. `rejected_count` is the split's, `forced_rejects` the merge-key duplicates forced out under warn."""
+    """One `files[]` entry. `rejected_count` is the split's, `forced_rejects` the merge-key duplicates and null keys forced out under warn."""
     # a rejected/aborted mismatch decides the file before any row check runs
     precheck = mismatch.aborted or mismatch.rejected
     rules = [] if precheck else summarize_rules(checks, entity)

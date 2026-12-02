@@ -4,6 +4,7 @@ import os
 import threading
 import time
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -233,3 +234,40 @@ def test_copy_over_an_existing_file_keeps_restrictive_mode(tmp_path: Path) -> No
     LocalClient().copy(str(src), str(dst))
     assert dst.stat().st_mode & 0o777 == 0o600
     assert dst.read_text() == "secret"
+
+
+def test_a_failed_copy_leaves_the_destination_as_it_was(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+    """A published part is never seen half written, nor lost when the copy fails."""
+    src, dst = tmp_path / "s", tmp_path / "out" / "part-00000.parquet"
+    src.write_bytes(b"new" * 1000)
+    dst.parent.mkdir()
+    dst.write_bytes(b"old")
+
+    def half_then_fail(fin: Any, fout: Any) -> None:
+        fout.write(fin.read(10))
+        raise OSError("disk full")
+
+    monkeypatch.setattr(local.shutil, "copyfileobj", half_then_fail)
+    with pytest.raises(FloeStorageError):
+        LocalClient().copy(str(src), str(dst))
+    assert dst.read_bytes() == b"old"
+    assert [p.name for p in dst.parent.iterdir()] == [dst.name]
+
+
+def test_a_failed_copy_whose_cleanup_fails_too_raises_the_copy_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+    src, dst = tmp_path / "s", tmp_path / "out" / "part-00000.parquet"
+    src.write_bytes(b"new")
+    unlink = Path.unlink
+
+    def copy_fails(*_: Any) -> None:
+        raise OSError("disk full")
+
+    def cleanup_fails(self: Path, missing_ok: bool = False) -> None:
+        if self.name.startswith(".floe-copy-"):
+            raise OSError("read-only file system")
+        unlink(self, missing_ok)
+
+    monkeypatch.setattr(local.shutil, "copyfileobj", copy_fails)
+    monkeypatch.setattr(Path, "unlink", cleanup_fails)
+    with pytest.raises(FloeStorageError, match="disk full"):
+        LocalClient().copy(str(src), str(dst))

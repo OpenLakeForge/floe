@@ -155,8 +155,8 @@ Side effects to plan for:
   file and those after it; `overwrite` releases every claim of the run ([Incremental](../concepts/incremental.md)).
 - A file `abort` before any row was accepted writes nothing to the accepted sink, so the existing output stays as it
   was, even under `overwrite` (#1496).
-- A Delta `append` refuses `abort` at run time (`run_not_supported`): an aborted file would leave a smaller batch
-  committed than the fingerprint the retry guard stamps.
+- A Delta or Iceberg `append` refuses `abort` at run time (`run_not_supported`): an aborted file would leave a smaller
+  batch committed than the one the retry guard looks for, so a retry after a crash would append it again.
 - The decision is in the report: `policy.max_rejection_rate_exceeded`, `policy.min_rows_violated` and the file
   statuses ([Run report](report.md)).
 

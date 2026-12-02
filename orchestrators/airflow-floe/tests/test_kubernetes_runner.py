@@ -447,6 +447,95 @@ class RunKubernetesJobTests(unittest.TestCase):
         self.assertEqual(payload["backend_type"], "kubernetes")
         self.assertEqual(payload["backend_status"], STATUS_TIMEOUT)
         self.assertIn("failure_reason", payload)
+        # the Job still runs: a stalled read must not hold up its deletion
+        for call in core_api.list_namespaced_pod.call_args_list:
+            self.assertEqual(call.kwargs["_request_timeout"], 1)
+        self.assertEqual(core_api.read_namespaced_pod_log.call_args.kwargs["_request_timeout"], 1)
+        self.assertEqual(core_api.read_namespaced_pod_log.call_args.kwargs["tail_lines"], 200)
+        name = jobs_api.create_namespaced_job.call_args.kwargs["body"]["metadata"]["name"]
+        jobs_api.delete_namespaced_job.assert_called_once_with(
+            name, "data", propagation_policy="Background", _request_timeout=1
+        )
+
+    def test_timeout_logs_the_collected_log_tail_before_the_job_is_deleted(self) -> None:
+        runner = self._runner(timeout_seconds=1, poll_interval_seconds=1)
+        jobs_api = _make_mock_jobs_api(poll_responses=[_make_job_status(active=1)] * 10)
+        core_api = _make_mock_core_api(logs="last words of the pod")
+
+        with (
+            patch("time.sleep"),
+            patch("time.monotonic", side_effect=[0.0, 0.0, 2.0]),
+            self.assertLogs("airflow_floe.kubernetes_runner", level="WARNING") as captured,
+        ):
+            run_kubernetes_job(
+                ["floe", "run"],
+                "/cfg.yml",
+                ["orders"],
+                runner=runner,
+                jobs_api=jobs_api,
+                core_api=core_api,
+            )
+
+        self.assertIn("last words of the pod", "\n".join(captured.output))
+        core_api.read_namespaced_pod_log.assert_called_once()  # not read a second time
+
+    def test_an_error_while_polling_deletes_the_job_and_propagates(self) -> None:
+        jobs_api = _make_mock_jobs_api(poll_responses=[])
+        jobs_api.read_namespaced_job.side_effect = KeyboardInterrupt
+        jobs_api.delete_namespaced_job.side_effect = RuntimeError("forbidden")
+        with self.assertRaises(KeyboardInterrupt):
+            run_kubernetes_job(
+                ["floe", "run"],
+                "/cfg.yml",
+                ["orders"],
+                runner=self._runner(),
+                jobs_api=jobs_api,
+                core_api=_make_mock_core_api(),
+            )
+        name = jobs_api.create_namespaced_job.call_args.kwargs["body"]["metadata"]["name"]
+        jobs_api.delete_namespaced_job.assert_called_once_with(
+            name, "data", propagation_policy="Background", _request_timeout=1
+        )
+
+    def test_an_error_while_polling_logs_the_pod_output_before_deleting_the_job(self) -> None:
+        order: list[str] = []
+        jobs_api = _make_mock_jobs_api(poll_responses=[])
+        jobs_api.read_namespaced_job.side_effect = KeyboardInterrupt
+        jobs_api.delete_namespaced_job.side_effect = lambda *a, **k: order.append("delete")
+        core_api = _make_mock_core_api()
+        core_api.read_namespaced_pod_log.side_effect = lambda **k: (
+            order.append("logs") or "last words"
+        )
+        with (
+            self.assertRaises(KeyboardInterrupt),
+            self.assertLogs("airflow_floe.kubernetes_runner", "WARNING") as logged,
+        ):
+            run_kubernetes_job(
+                ["floe", "run"],
+                "/cfg.yml",
+                ["orders"],
+                runner=self._runner(),
+                jobs_api=jobs_api,
+                core_api=core_api,
+            )
+        self.assertEqual(order, ["logs", "delete"])
+        self.assertIn("last words", "\n".join(logged.output))
+        # an unresponsive API must not hold up the deletion: SIGKILL would skip it
+        for call in core_api.list_namespaced_pod.call_args_list:
+            self.assertEqual(call.kwargs["_request_timeout"], 1)
+        self.assertEqual(core_api.read_namespaced_pod_log.call_args.kwargs["_request_timeout"], 1)
+
+    def test_a_job_in_a_final_state_is_not_deleted(self) -> None:
+        jobs_api = _make_mock_jobs_api(poll_responses=[_make_job_status(succeeded=1)])
+        run_kubernetes_job(
+            ["floe", "run"],
+            "/cfg.yml",
+            ["orders"],
+            runner=self._runner(),
+            jobs_api=jobs_api,
+            core_api=_make_mock_core_api(),
+        )
+        jobs_api.delete_namespaced_job.assert_not_called()
 
     def test_k8s_deadline_exceeded_condition_returns_timeout(self) -> None:
         # K8s itself signals DeadlineExceeded via job condition
@@ -705,6 +794,157 @@ class OperatorKubernetesRoutingTests(unittest.TestCase):
         self.assertIsInstance(cmd_args, list)
         self.assertIn("floe", cmd_args)
         self.assertEqual(result, expected_payload)
+
+    def test_on_kill_while_polling_deletes_the_job(self) -> None:
+        import functools
+        import tempfile
+
+        from airflow_floe.operators import FloeRunOperator
+        from airflow_floe.runtime import build_dag_manifest_context
+
+        jobs_api = _make_mock_jobs_api(
+            poll_responses=[_make_job_status(active=1), _make_job_status(succeeded=1)]
+        )
+        core_api = _make_mock_core_api(logs=_run_finished_line())
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            config_path = base / "config.yml"
+            config_path.write_text("version: v1\n", encoding="utf-8")
+            operator = FloeRunOperator(
+                task_id="run_k8s",
+                config_path=str(config_path),
+                entities=["orders"],
+                manifest_context=build_dag_manifest_context(
+                    str(self._write_k8s_manifest(base, config_path))
+                ),
+            )
+            # SIGTERM arrives while the poll sleeps; Airflow calls on_kill and the poll goes on
+            with (
+                patch(
+                    "airflow_floe.operators.run_kubernetes_job",
+                    functools.partial(run_kubernetes_job, jobs_api=jobs_api, core_api=core_api),
+                ),
+                patch("time.sleep", side_effect=lambda _: operator.on_kill()),
+            ):
+                operator.execute({})
+
+        name = jobs_api.create_namespaced_job.call_args.kwargs["body"]["metadata"]["name"]
+        jobs_api.delete_namespaced_job.assert_called_once_with(
+            name, "data", propagation_policy="Background", _request_timeout=1
+        )
+
+    def _k8s_operator(self, base: Path) -> Any:
+        from airflow_floe.operators import FloeRunOperator
+        from airflow_floe.runtime import build_dag_manifest_context
+
+        config_path = base / "config.yml"
+        config_path.write_text("version: v1\n", encoding="utf-8")
+        return FloeRunOperator(
+            task_id="run_k8s",
+            config_path=str(config_path),
+            entities=["orders"],
+            manifest_context=build_dag_manifest_context(
+                str(self._write_k8s_manifest(base, config_path))
+            ),
+        )
+
+    def test_a_kill_while_the_job_is_created_deletes_it_and_stops(self) -> None:
+        import functools
+        import tempfile
+
+        jobs_api = _make_mock_jobs_api(poll_responses=[_make_job_status(active=1)])
+        core_api = _make_mock_core_api()
+        with tempfile.TemporaryDirectory() as tmp:
+            operator = self._k8s_operator(Path(tmp))
+            # SIGTERM lands after the create call, before the runner hands over the delete
+            jobs_api.create_namespaced_job.side_effect = lambda **k: operator.on_kill()
+            with (
+                patch(
+                    "airflow_floe.operators.run_kubernetes_job",
+                    functools.partial(run_kubernetes_job, jobs_api=jobs_api, core_api=core_api),
+                ),
+                self.assertRaises(RuntimeError),
+            ):
+                operator.execute({})
+
+        jobs_api.read_namespaced_job.assert_not_called()
+        self.assertEqual(jobs_api.delete_namespaced_job.call_count, 2)
+
+    def test_a_kill_while_the_create_request_is_in_flight_deletes_the_job_by_name(self) -> None:
+        import functools
+        import tempfile
+
+        jobs_api = _make_mock_jobs_api(poll_responses=[_make_job_status(active=1)])
+        core_api = _make_mock_core_api()
+        deleted_during_create: list[int] = []
+
+        def create(**_: Any) -> None:  # SIGTERM, then SIGKILL: the call never returns
+            operator.on_kill()
+            deleted_during_create.append(jobs_api.delete_namespaced_job.call_count)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            operator = self._k8s_operator(Path(tmp))
+            jobs_api.create_namespaced_job.side_effect = create
+            with (
+                patch(
+                    "airflow_floe.operators.run_kubernetes_job",
+                    functools.partial(run_kubernetes_job, jobs_api=jobs_api, core_api=core_api),
+                ),
+                self.assertRaises(RuntimeError),
+            ):
+                operator.execute({})
+
+        self.assertEqual(deleted_during_create, [1])
+
+    def test_a_kill_while_polling_deletes_the_job_before_reading_the_pod(self) -> None:
+        import functools
+        import tempfile
+
+        order: list[str] = []
+        jobs_api = _make_mock_jobs_api(
+            poll_responses=[_make_job_status(active=1), _make_job_status(succeeded=1)]
+        )
+        jobs_api.delete_namespaced_job.side_effect = lambda *a, **k: order.append("delete")
+        core_api = _make_mock_core_api()
+        # a stalled API: the diagnostic reads must not stand in front of the delete
+        core_api.list_namespaced_pod.side_effect = lambda **k: order.append("pods") or []
+        with tempfile.TemporaryDirectory() as tmp:
+            operator = self._k8s_operator(Path(tmp))
+            with (
+                patch(
+                    "airflow_floe.operators.run_kubernetes_job",
+                    functools.partial(run_kubernetes_job, jobs_api=jobs_api, core_api=core_api),
+                ),
+                patch("time.sleep", side_effect=lambda _: operator.on_kill()),
+            ):
+                operator.execute({})
+
+        self.assertEqual(order[0], "delete")
+
+    def test_a_kill_after_the_job_finished_leaves_it(self) -> None:
+        import functools
+        import tempfile
+
+        jobs_api = _make_mock_jobs_api(poll_responses=[_make_job_status(succeeded=1)])
+        core_api = _make_mock_core_api()
+        with tempfile.TemporaryDirectory() as tmp:
+            operator = self._k8s_operator(Path(tmp))
+            # SIGTERM lands while the finished Job's log is read
+            core_api.read_namespaced_pod_log.side_effect = lambda **k: (
+                operator.on_kill() or _run_finished_line()
+            )
+            with patch(
+                "airflow_floe.operators.run_kubernetes_job",
+                functools.partial(run_kubernetes_job, jobs_api=jobs_api, core_api=core_api),
+            ):
+                operator.execute({})
+
+        jobs_api.delete_namespaced_job.assert_not_called()
+
+    def test_on_kill_before_a_job_exists_does_nothing(self) -> None:
+        from airflow_floe.operators import FloeRunOperator
+
+        FloeRunOperator(task_id="t", config_path="config.yml").on_kill()
 
     def test_unknown_runner_type_still_raises_not_implemented(self) -> None:
         import tempfile

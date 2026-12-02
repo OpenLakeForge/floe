@@ -230,6 +230,15 @@ def test_iceberg_entity_overwrites_the_table(tmp_path: Path, catalog: LocalCatal
     assert rows(catalog) == [(3, "d")]
 
 
+def test_a_uint64_column_is_refused_before_the_table_is_created(tmp_path: Path, catalog: LocalCatalog) -> None:  # fmt: skip
+    """Iceberg has no unsigned type wide enough; PyIceberg would store a `long` and fail on a value above its range."""
+    with pytest.raises(FloeRunError) as err:
+        run(tmp_path, "id,name,u\n1,a,5\n", extra="- {name: u, type: uint64}")
+    assert str(err.value) == "entity.name=Orders sink.accepted.format=iceberg cannot store the uint64 column u: Iceberg has no unsigned integers"  # fmt: skip
+    assert err.value.code == "run_not_supported"
+    assert not catalog.tables
+
+
 def test_append_adds_rows(tmp_path: Path, catalog: LocalCatalog) -> None:
     run(tmp_path, "id,name\n1,a\n", mode="append")
     report = run(tmp_path, "id,name\n2,b\n", mode="append")
@@ -445,6 +454,84 @@ def test_merge_scd1_upserts_and_reports_the_counts(tmp_path: Path, catalog: Loca
     assert (out["write_mode"], out["merge_key"]) == ("merge_scd1", ["id"])
     assert (out["inserted_count"], out["updated_count"]) == (1, 1)
     assert out["merge_elapsed_ms"] >= 0 and out["snapshot_id"] is not None
+
+
+def test_a_merge_forces_out_a_null_key_under_warn(tmp_path: Path, catalog: LocalCatalog, merges: Merges, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+    """NULL never matches in the MERGE's ON, so a merged null key would be inserted again on every run."""
+    batches: list[list[Any]] = []
+    upsert = merge_module.merge_scd1
+
+    def merge_scd1(con: duckdb.DuckDBPyConnection, table: Table, reader: pa.RecordBatchReader, key: Sequence[str], ignore: Collection[str] = ()) -> MergeResult:  # fmt: skip
+        batch = reader.read_all()
+        batches.append(batch["id"].to_pylist())
+        batch = batch.filter(
+            batch["id"].is_valid()
+        )  # PyIceberg's upsert refuses a null key; DuckDB's MERGE inserts it
+        return upsert(con, table, pa.RecordBatchReader.from_batches(batch.schema, batch.to_batches()), key, ignore)  # fmt: skip
+
+    monkeypatch.setattr(merge_module, "merge_scd1", merge_scd1)
+    (tmp_path / "in").mkdir()
+    (tmp_path / "in" / "orders.csv").write_text("id,name\n,a\n1,b\n")
+    config(tmp_path, mode="merge_scd1", severity="warn")
+    path = tmp_path / "config.yml"
+    path.write_text(path.read_text().replace("{name: id, type: int64, nullable: false}", "{name: id, type: int64}"))  # fmt: skip
+    root = parse_config(path)
+    reports = [run_entity(root.entities[0], tmp_path, "0.3", storages=root.storages, catalogs=root.catalogs).report for _ in range(2)]  # fmt: skip
+    assert batches == [[1], [1]]
+    assert rows(catalog) == [(1, "b")]
+    f = reports[-1]["files"][0]
+    assert (f["status"], f["accepted_count"], f["rejected_count"]) == ("success", 1, 1)
+    assert [(r["rule"], r["severity"], r["violations"]) for r in f["validation"]["rules"]] == [("not_null", "warn", 1)]  # fmt: skip
+
+
+def test_a_merge_keeps_failing_on_a_null_key_declared_nullable_false(tmp_path: Path, catalog: LocalCatalog, merges: Merges) -> None:  # fmt: skip
+    """Under warn the Iceberg writer refuses the null of a `nullable: false` column; the key's null is left to it, not dropped."""
+    with pytest.raises(FloeRunError) as err:
+        run(tmp_path, "id,name\n,a\n1,b\n", mode="merge_scd1", severity="warn")
+    assert str(err.value) == "iceberg write rejected nulls for non-nullable column id"
+    assert merges == []
+
+
+def test_a_composite_key_row_null_in_a_nullable_false_column_is_not_forced_out(tmp_path: Path, catalog: LocalCatalog, merges: Merges) -> None:  # fmt: skip
+    """The combined mask of a composite key must not hide a `nullable: false` column's null from the writer."""
+    (tmp_path / "in").mkdir()
+    (tmp_path / "in" / "orders.csv").write_text("id,name\n,\n1,b\n")
+    config(tmp_path, mode="merge_scd1", severity="warn")
+    path = tmp_path / "config.yml"
+    path.write_text(
+        path.read_text().replace("primary_key: [id]", "primary_key: [id, name]")
+    )
+    root = parse_config(path)
+    with pytest.raises(FloeRunError) as err:
+        run_entity(
+            root.entities[0],
+            tmp_path,
+            "0.3",
+            storages=root.storages,
+            catalogs=root.catalogs,
+        )
+    assert str(err.value) == "iceberg write rejected nulls for non-nullable column id"
+    assert merges == []
+
+
+def test_a_null_key_row_with_a_null_in_a_nullable_false_non_key_column_is_not_forced_out(tmp_path: Path, catalog: LocalCatalog, merges: Merges) -> None:  # fmt: skip
+    """The writer's refusal of a `nullable: false` column is kept when the same row also has a warned null key."""
+    (tmp_path / "in").mkdir()
+    (tmp_path / "in" / "orders.csv").write_text("id,name\n,\n1,b\n")
+    config(tmp_path, mode="merge_scd1", severity="warn")
+    path = tmp_path / "config.yml"
+    path.write_text(path.read_text().replace("{name: id, type: int64, nullable: false}", "{name: id, type: int64}").replace("{name: name, type: string}", "{name: name, type: string, nullable: false}"))  # fmt: skip
+    root = parse_config(path)
+    with pytest.raises(FloeRunError) as err:
+        run_entity(
+            root.entities[0],
+            tmp_path,
+            "0.3",
+            storages=root.storages,
+            catalogs=root.catalogs,
+        )
+    assert str(err.value) == "iceberg write rejected nulls for non-nullable column name"
+    assert merges == []
 
 
 def test_merge_keeps_the_key_of_the_latest_pending_file(tmp_path: Path, catalog: LocalCatalog, merges: Merges) -> None:  # fmt: skip
@@ -669,36 +756,24 @@ def test_a_retry_with_a_new_input_skips_only_the_dead_runs_batch(tmp_path: Path,
     assert sorted(Path(u).name for u in json.loads(state.read_text())["files"]) == ["b.csv", "orders.csv"]  # fmt: skip
 
 
-def test_949_a_full_refresh_that_aborted_before_writing_leaves_the_dead_runs_commit_in_place(tmp_path: Path, catalog: LocalCatalog, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
-    """#1496: the aborted refresh wrote nothing, so the dead run's rows stay and the retry guard still finds its snapshot."""
-    go, _ = dead_run(tmp_path, monkeypatch, severity="abort")
-    (tmp_path / "in" / "a.csv").write_text(
-        "id,name\nx,bad\n"
-    )  # aborts before orders.csv is read
-    outcome = run_project(tmp_path / "config.yml", parse_config(tmp_path / "config.yml"), full_refresh=True)  # fmt: skip
-    assert outcome.summary["run"]["status"] == "aborted"
-    assert rows(catalog) == [(1, "a"), (2, "b")]
-    (tmp_path / "in" / "a.csv").unlink()
-    report = go("retry")
-    assert [(Path(f["input_file"]).name, f["status"], f.get("skip_reason")) for f in report["files"]] == [("orders.csv", "skipped", "already_committed")]  # fmt: skip
-    assert rows(catalog) == [(1, "a"), (2, "b")]
-
-
-def test_an_aborted_batch_is_not_skipped_as_committed(tmp_path: Path, catalog: LocalCatalog) -> None:  # fmt: skip
-    """#545: abort stops at b.csv after a.csv; that partial commit must not mark the whole set done."""
+@pytest.mark.parametrize(
+    ("severity", "cause"),
+    [("abort", "policy.severity=abort"), ("reject, rule_severity: {unique: abort}", "a rule_severity of abort")],
+)  # fmt: skip
+def test_an_abort_severity_append_is_refused_before_anything_is_claimed(tmp_path: Path, catalog: LocalCatalog, severity: str, cause: str) -> None:  # fmt: skip
+    """An abort commits only the files before it, a smaller batch than the one the retry guard rebuilds from a dead run's claims."""
     (tmp_path / "in").mkdir()
-    for name, body in [("a", "1,a"), ("b", "x,b"), ("c", "3,c")]:
-        (tmp_path / "in" / f"{name}.csv").write_text(f"id,name\n{body}\n")
-    root = config(tmp_path, mode="append", severity="abort")
-
-    def go() -> dict[str, Any]:
-        return run_entity(root.entities[0], tmp_path, "0.3", storages=root.storages, catalogs=root.catalogs).report  # fmt: skip
-
-    assert [f["status"] for f in go()["files"]] == ["success", "aborted"]
-    assert rows(catalog) == [(1, "a")]
-    again = go()["files"]
-    assert "already_committed" not in [f.get("skip_reason") for f in again]
-    assert "aborted" in [f["status"] for f in again]
+    (tmp_path / "in" / "orders.csv").write_text("id,name\n1,a\n")
+    config(tmp_path, mode="append", severity=severity)
+    path = tmp_path / "config.yml"
+    path.write_text(path.read_text().replace("    domain: Sales\n", "    domain: Sales\n    incremental_mode: file\n"))  # fmt: skip
+    root = parse_config(path)
+    with pytest.raises(FloeRunError) as err:
+        run_entity(root.entities[0], tmp_path, "0.3", storages=root.storages, catalogs=root.catalogs)  # fmt: skip
+    assert str(err.value) == f"entity.name=Orders {cause} on an iceberg append is not supported yet: the retry guard cannot cover it"  # fmt: skip
+    assert err.value.code == "run_not_supported"
+    assert not list(tmp_path.rglob("state.json"))
+    assert not catalog.tables
 
 
 def test_find_committed_walks_back_to_the_claim(tmp_path: Path, catalog: LocalCatalog) -> None:  # fmt: skip

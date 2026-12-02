@@ -22,7 +22,8 @@ None of these is removed, renamed or given a different meaning before 2.0:
 - **Rejected row envelope**: the `__floe_*` columns of rejected CSV, Parquet and Iceberg output,
   and the `rule` and `column` of each `__floe_errors` entry ([Rejected row envelope](rejected.md)).
 - **Exit codes**: `0` success, success with warnings or rejected rows; `1` technical failure or
-  invalid config; `2` aborted by policy. `2` also means a command-line usage error, before any run starts.
+  invalid config; `2` aborted by policy; `64` a command-line usage error, before any run starts (it was `2`
+  before #1522).
 - **Error codes and exception classes**: every code in [Error codes](errors.md), and
   `FloeError` with its subclasses `FloeConfigError`, `FloeIoError`, `FloeRunError` and
   `FloeStorageError`. The code and class a given failure raises are part of this.

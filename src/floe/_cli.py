@@ -4,23 +4,22 @@ import os
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import NoReturn
 
 from floe import __version__, build_manifest
 from floe._cli_output import Console, run_output
 from floe.add_entity import add_entity
-from floe.config.parse import parse_config
 from floe.config.profile import (
     API_VERSION,
     KIND,
     ProfileConfig,
-    apply_profile,
+    load_config_with_profile,
     parse_profile,
     validate_runners,
 )
 from floe.config.project import RootConfig
 from floe.config.types import EntityConfig
 from floe.config.validate import REMOTE_URIS, validate_config
-from floe.config.vars import extract_config_env_vars, resolve_vars
 from floe.contract.importer import run_import
 from floe.errors import FloeConfigError, FloeError, FloeIoError
 from floe.lineage.observer import run_with_lineage
@@ -59,14 +58,7 @@ def _profile(location: str | None) -> ProfileConfig | None:
 def _load(
     path: Path, profile: ProfileConfig | None, *, check_runners: bool = True
 ) -> RootConfig:
-    variables = (
-        resolve_vars(profile.variables, {}, extract_config_env_vars(path))
-        if profile
-        else {}
-    )
-    root = parse_config(path, variables)
-    if profile:
-        root = apply_profile(root, profile)
+    root = load_config_with_profile(path, profile)
     if check_runners:
         validate_runners(root, profile)
     return root
@@ -285,8 +277,19 @@ def _maintain(args: argparse.Namespace) -> int:
     return 0
 
 
+EX_USAGE = 64  # sysexits.h; argparse's 2 is the code of a run aborted by policy
+
+
+class _Parser(argparse.ArgumentParser):
+    """Subcommand parsers are built from this class too (`add_subparsers` uses the parent's type)."""
+
+    def error(self, message: str) -> NoReturn:
+        self.print_usage(sys.stderr)
+        self.exit(EX_USAGE, f"{self.prog}: error: {message}\n")
+
+
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="floe")
+    parser = _Parser(prog="floe")
     parser.add_argument("--version", action="version", version=f"floe {__version__}")
     commands = parser.add_subparsers(dest="command", required=True)
     validate = commands.add_parser("validate")
@@ -370,7 +373,7 @@ def main() -> int:
         )
     if extra:  # clap's wording for an unknown flag
         print(f"error: unexpected argument '{extra[0]}' found\n\nFor more information, try '--help'.", file=sys.stderr)  # fmt: skip
-        return 2
+        return EX_USAGE
     try:
         if args.command == "manifest":
             return _manifest(args)

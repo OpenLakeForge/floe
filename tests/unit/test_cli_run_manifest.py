@@ -645,7 +645,7 @@ def test_1009_a_profile_with_a_manifest_is_a_usage_error(
     capsys.readouterr()
     with pytest.raises(SystemExit) as exit_:
         floe(monkeypatch, "run", "--manifest", str(path), "-p", str(tmp_path / "p.yml"))
-    assert exit_.value.code == 2
+    assert exit_.value.code == 64
     assert "-p/--profile: not allowed with argument --manifest" in capsys.readouterr().err  # fmt: skip
 
 

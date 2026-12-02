@@ -127,6 +127,9 @@ def _reader(entity: EntityConfig, frames: Iterator[pl.DataFrame], names: list[st
     first = checked(
         next(frames)
     )  # a violation in the first chunk fails before the table is created
+    for n in names:  # no Iceberg integer holds its range: PyIceberg would write a `long` until a value overflows
+        if first.schema[n] == pl.UInt64:
+            raise FloeRunError(f"entity.name={entity.name} sink.accepted.format=iceberg cannot store the uint64 column {n}: Iceberg has no unsigned integers", code="run_not_supported")  # fmt: skip
     schema = arrow(first.head(0)).schema
     frames = chain([first], frames)  # `batches` must not keep `first` alive
     for i, c in enumerate(columns):
