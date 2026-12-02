@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import socket
 import sys
 import threading
@@ -20,7 +21,13 @@ from floe.config.project import LineageConfig, RootConfig
 from floe.config.types import EntityConfig
 from floe.config.validate import validate_config
 from floe.errors import FloeError
-from floe.lineage.events import Datasets, EventBuilder, event_type, resolve_api_key
+from floe.lineage.events import (
+    API_KEY_REF,
+    Datasets,
+    EventBuilder,
+    event_type,
+    resolve_api_key,
+)
 from floe.run import RunOutcome, run
 
 RETRY_DELAYS_S = (0.0, 0.1, 0.5)
@@ -118,7 +125,15 @@ class OpenLineageObserver:
         path = (config.endpoint or "").strip() or "api/v1/lineage"
         self.url = f"{config.url.rstrip('/')}/{path.lstrip('/')}"
         secret = config.api_key.get_secret_value() if config.api_key else None
-        self.api_key = resolve_api_key(secret, os.environ.get("OPENLINEAGE_API_KEY"))
+        ref = secret and re.fullmatch(API_KEY_REF, secret.strip())
+        if ref:  # the form a manifest carries; it names the key, so there is no ambient fallback
+            self.api_key = os.environ.get(ref[1]) or None
+            if self.api_key is None:
+                _warn(f"api_key references env var {ref[1]} which is not set; events are sent without a key")  # fmt: skip
+        else:
+            self.api_key = resolve_api_key(
+                secret, os.environ.get("OPENLINEAGE_API_KEY")
+            )
         self.disabled = bool(self.api_key and ("\r" in self.api_key or "\n" in self.api_key))  # fmt: skip
         if self.disabled:
             _warn("api_key contains a line break; events are not sent")

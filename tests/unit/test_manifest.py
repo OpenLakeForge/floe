@@ -1173,3 +1173,113 @@ def test_1406_manifest_without_predicates_carries_no_checks_key(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     assert "checks" not in manifest_of(tmp_path, monkeypatch, CONFIG)["entities"][0]["schema"]  # fmt: skip
+
+
+REST_CATALOG = "catalogs: {default: r, definitions: [{name: r, type: rest, uri: 'http://cat', warehouse: wh, credential: '%s'}]}\n"  # fmt: skip
+LINEAGE = "lineage: {url: 'http://ol', namespace: floe, api_key: '%s'}\n"
+
+
+@pytest.mark.parametrize(
+    ("block", "message"),
+    [
+        (
+            LINEAGE % "{{OL_KEY}}",
+            "lineage.api_key: a manifest never carries secrets, so a literal api_key cannot be written to it; set it to a ${ENV_VAR} reference",
+        ),
+        (
+            LINEAGE % "${NOT-AN-IDENTIFIER}",
+            "lineage.api_key: a manifest never carries secrets, so a literal api_key cannot be written to it; set it to a ${ENV_VAR} reference",
+        ),
+        (
+            REST_CATALOG % "token:${A:B}",
+            "catalogs.definitions[name=r].credential: a manifest never carries secrets, so a literal credential cannot be written to it; set its secret to a ${ENV_VAR} reference",
+        ),
+        (
+            REST_CATALOG % "client_credentials:${ID:${SECRET}",
+            "catalogs.definitions[name=r].credential: a manifest never carries secrets, so a literal credential cannot be written to it; set its secret to a ${ENV_VAR} reference",
+        ),
+        (
+            REST_CATALOG % "token:s3cr3t",
+            "catalogs.definitions[name=r].credential: a manifest never carries secrets, so a literal credential cannot be written to it; set its secret to a ${ENV_VAR} reference",
+        ),
+        (
+            REST_CATALOG % "client_credentials:id:{{SECRET}}",
+            "catalogs.definitions[name=r].credential: a manifest never carries secrets, so a literal credential cannot be written to it; set its secret to a ${ENV_VAR} reference",
+        ),
+        (
+            REST_CATALOG % "client_credentials:my-client:literal-secret:${TAIL}",
+            "catalogs.definitions[name=r].credential: a manifest never carries secrets, so a literal credential cannot be written to it; set its secret to a ${ENV_VAR} reference",
+        ),
+        (
+            REST_CATALOG % "literal-secret:${TAIL}:${MORE}",
+            "catalogs.definitions[name=r].credential: a manifest never carries secrets, so a literal credential cannot be written to it; set its secret to a ${ENV_VAR} reference",
+        ),
+        (
+            "catalogs: {default: u, definitions: [{name: u, type: unity, host: 'https://h', catalog: c, schema: s, token: dapi-s3cr3t}]}\n",
+            "catalogs.definitions[name=u].token: a manifest never carries secrets, so a literal token cannot be written to it; set it to a ${ENV_VAR} reference",
+        ),
+    ],
+)  # fmt: skip
+def test_a_literal_secret_never_reaches_the_manifest(
+    block: str,
+    message: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """D20: a profile variable templated into a secret field would otherwise land in the manifest in clear."""
+    base = UNITY_CONFIG if "unity" in block else CONFIG
+    if "unity" in block:
+        base = re.sub(r"catalogs: .*\n", "", base)
+    config = base.replace("report:", block + "report:").replace(
+        "domains:", "env: {vars: {OL_KEY: s3cr3t, SECRET: s3cr3t}}\ndomains:"
+    )
+    out = tmp_path / "m.json"
+    assert generate(tmp_path, monkeypatch, "-o", str(out), config=config) == 1
+    assert capsys.readouterr().err == f"Error: {message}\n"
+    assert not out.exists()
+
+
+@pytest.mark.parametrize(
+    "block",
+    [
+        LINEAGE % "${OL_API_KEY}",
+        LINEAGE % "",
+        LINEAGE % "  ",
+        REST_CATALOG % "client_credentials:${ID}:${SECRET}",
+        REST_CATALOG % "client_credentials:my-client:${SECRET}",
+        REST_CATALOG % "token:${PAT}",
+    ],
+)
+def test_an_env_reference_secret_is_written_as_typed(
+    block: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    manifest = manifest_of(tmp_path, monkeypatch, CONFIG.replace("report:", block + "report:"))  # fmt: skip
+    typed = block.split("'")[-2]
+    written = manifest["lineage"]["api_key"] if "lineage" in block else manifest["catalogs"]["definitions"][0]["type_config"]["credential"]  # fmt: skip
+    assert written == typed
+
+
+def test_a_profile_lineage_value_around_placeholders_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Only one whole `{{VAR}}` is an untemplated placeholder; text around or between two is a literal."""
+    profile = "apiVersion: floe/v1\nkind: EnvironmentProfile\nmetadata: {name: p}\n"
+    (tmp_path / "p.yml").write_text(profile + LINEAGE % "{{A}}literal-secret{{B}}")
+    argv = ("-o", "-", "-p", str(tmp_path / "p.yml"))
+    assert generate(tmp_path, monkeypatch, *argv) == 1
+    assert capsys.readouterr().err.startswith(
+        "Error: lineage.api_key: a manifest never carries secrets"
+    )
+
+
+def test_a_profile_lineage_placeholder_is_no_secret_and_is_written(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A profile's `lineage` block is not templated; the run treats `{{VAR}}` as no key."""
+    profile = "apiVersion: floe/v1\nkind: EnvironmentProfile\nmetadata: {name: p}\n"
+    (tmp_path / "p.yml").write_text(profile + LINEAGE % "{{OPENLINEAGE_API_KEY}}")
+    argv = ("-o", "-", "-p", str(tmp_path / "p.yml"))
+    assert generate(tmp_path, monkeypatch, *argv) == 0
+    manifest = json.loads(capsys.readouterr().out)
+    assert manifest["lineage"]["api_key"] == "{{OPENLINEAGE_API_KEY}}"

@@ -253,6 +253,30 @@ def test_api_key_resolution_over_the_wire(
     assert auth == [None, "Bearer env-token", "Bearer cfg-token"]
 
 
+def test_an_env_reference_api_key_is_expanded(
+    server: Server, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The `${VAR}` form keeps the key out of a manifest, so the run reads it from the environment.
+
+    Unset or empty, no key is sent: the configured reference names the key to use, so falling back
+    to `OPENLINEAGE_API_KEY` would send another credential than the one asked for."""
+    reference = config(server.url, api_key=SecretStr("${OL_API_KEY}"))
+    monkeypatch.setenv("OPENLINEAGE_API_KEY", "ambient")
+    monkeypatch.setenv("OL_API_KEY", "env-secret")
+    OpenLineageObserver(reference, [], "")(RUN_STARTED)
+    monkeypatch.setenv("OL_API_KEY", "")
+    OpenLineageObserver(reference, [], "")(RUN_STARTED)
+    monkeypatch.delenv("OL_API_KEY")
+    observer = OpenLineageObserver(reference, [], "")
+    observer(RUN_STARTED)
+    assert observer.api_key is None
+    auth = [h.get("Authorization") for _, h, _ in server.requests]
+    assert auth == ["Bearer env-secret", None, None]
+    assert capsys.readouterr().err == 2 * (
+        "warn: lineage: api_key references env var OL_API_KEY which is not set; events are sent without a key\n"
+    )
+
+
 def test_bearer_token_is_dropped_on_cross_origin_redirect_only(
     server: Server, other_server: Server
 ) -> None:
