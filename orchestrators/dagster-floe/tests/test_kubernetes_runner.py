@@ -623,20 +623,87 @@ def _profile_container(tmp_path: Path, args_tail: list[str], profile_text: str =
     return spec["spec"]["template"]["spec"]["containers"][0]
 
 
+_PROFILE_FROM_SECRET = {
+    "name": "FLOE_PROFILE_CONTENT",
+    "valueFrom": {"secretKeyRef": {"name": "floe-orders-abc-profile", "key": "profile.yml"}},
+}
+
+
 def test_a_profile_path_is_passed_to_the_job_as_content(tmp_path: Path) -> None:
-    text = "version: 1\nstorage:\n  secret: ${SECRET}\n"
+    text = "version: 1\nstorage:\n  password: hunter2\n"
     container = _profile_container(tmp_path, ["-p", "<profile>", "--entities", "orders"], text)
     assert container["args"] == ["run", "-c", "cfg.yml", "-p", "env:FLOE_PROFILE_CONTENT", "--entities", "orders"]
     assert str(tmp_path) not in " ".join(container["args"])
     env = {e["name"]: e for e in container["env"]}
-    assert env["FLOE_PROFILE_CONTENT"] == {"name": "FLOE_PROFILE_CONTENT", "value": text}  # ${SECRET} unexpanded
+    # a Job spec is readable with `get jobs`: the profile's literal values go to the Job's own Secret
+    assert env["FLOE_PROFILE_CONTENT"] == _PROFILE_FROM_SECRET
+    assert "hunter2" not in repr(container)
     assert env["LOG_LEVEL"]["value"] == "INFO"
 
 
 def test_the_long_profile_flag_is_replaced_too(tmp_path: Path) -> None:
     container = _profile_container(tmp_path, ["--profile", "<profile>"], "a: 1\n")
     assert container["args"] == ["run", "-c", "cfg.yml", "-p", "env:FLOE_PROFILE_CONTENT"]
-    assert {"name": "FLOE_PROFILE_CONTENT", "value": "a: 1\n"} in container["env"]
+    assert _PROFILE_FROM_SECRET in container["env"]
+
+
+def _run_with_profile(tmp_path: Path, jobs_api: MagicMock, core_api: MagicMock) -> None:
+    profile = tmp_path / "profile.yml"
+    profile.write_text("password: hunter2\n", encoding="utf-8")
+    jobs_api.create_namespaced_job.return_value = {"metadata": {"uid": "job-uid-1"}}
+    jobs_api.read_namespaced_job.return_value = _job(succeeded=1, conditions=[{"type": "Complete", "status": "True"}])
+    core_api.list_namespaced_pod.return_value = MagicMock(items=[])
+    run_kubernetes_job(
+        ["floe", "run", "-c", "cfg.yml", "-p", str(profile)],
+        entity="orders",
+        runner=_runner(),
+        jobs_api=jobs_api,
+        core_api=core_api,
+    )
+
+
+def test_a_profile_secret_is_created_owned_by_the_job(tmp_path: Path) -> None:
+    jobs_api, core_api = MagicMock(), MagicMock()
+    _run_with_profile(tmp_path, jobs_api, core_api)
+    name = jobs_api.create_namespaced_job.call_args.kwargs["body"]["metadata"]["name"]
+    core_api.create_namespaced_secret.assert_called_once()
+    assert core_api.create_namespaced_secret.call_args.kwargs == {
+        "namespace": "data",
+        "body": {
+            "apiVersion": "v1",
+            "kind": "Secret",
+            "metadata": {
+                "name": f"{name}-profile",
+                "namespace": "data",
+                "labels": {"app": "floe-runner"},
+                "ownerReferences": [{"apiVersion": "batch/v1", "kind": "Job", "name": name, "uid": "job-uid-1"}],
+            },
+            "stringData": {"profile.yml": "password: hunter2\n"},
+        },
+    }
+
+
+def test_a_failed_profile_secret_deletes_the_job(tmp_path: Path) -> None:
+    jobs_api, core_api = MagicMock(), MagicMock()
+    core_api.create_namespaced_secret.side_effect = RuntimeError("secrets is forbidden")
+    with pytest.raises(RuntimeError, match="forbidden"):
+        _run_with_profile(tmp_path, jobs_api, core_api)
+    jobs_api.read_namespaced_job.assert_not_called()
+    jobs_api.delete_namespaced_job.assert_called_once()
+
+
+def test_a_run_without_a_local_profile_creates_no_secret() -> None:
+    jobs_api, core_api = MagicMock(), MagicMock()
+    jobs_api.read_namespaced_job.return_value = _job(succeeded=1, conditions=[{"type": "Complete", "status": "True"}])
+    core_api.list_namespaced_pod.return_value = MagicMock(items=[])
+    run_kubernetes_job(
+        ["floe", "run", "-p", "s3://bucket/profile.yml"],
+        entity="orders",
+        runner=_runner(),
+        jobs_api=jobs_api,
+        core_api=core_api,
+    )
+    core_api.create_namespaced_secret.assert_not_called()
 
 
 def test_a_remote_profile_passes_through(tmp_path: Path) -> None:
