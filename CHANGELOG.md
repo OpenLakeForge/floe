@@ -4,6 +4,11 @@ All notable changes to Floe are documented in this file.
 
 ## Unreleased
 
+- **airflow-floe:** a `kubernetes_job` run deletes its Job (with its pods) when the poll times out, polling fails or
+  the task is killed (#1518). The Job used to keep running and writing after the task failed, and an Airflow retry
+  started a second Job on the same tables. `FloeRunOperator.on_kill` now deletes the running Job; a Job that finished
+  is left to its TTL as before. Deleting needs `delete` on `jobs` in the Job's namespace; without it a warning is
+  logged.
 - **Breaking:** an Iceberg accepted sink refuses a `uint64` column at run time with `run_not_supported`, before the table is created, as the Delta sink already does (#1539). It used to be written as `long` until a value exceeded the `long` range, which then failed with an untyped `struct.error`. Declare the column `int64`, or `decimal(20,0)` for the full range.
 - **Breaking (row routing):** in `cast_mode: strict`, a native float or decimal input (Parquet, ORC, Avro) that a `decimal(p,s)` column would round is now a `cast_error`, as the same value in a CSV already was (#1536). A Float64 `1.23999` or a `decimal(12,4)` `1.2399` into `decimal(10,2)` used to be accepted silently as `1.24`. `cast_mode: coerce` still rounds.
 - **Breaking:** an Iceberg `append` whose checks can resolve to `abort` (`policy.severity: abort` or any `rule_severity` of `abort`) is refused at run time with `run_not_supported`, as a Delta `append` already is (#1530). An abort commits only the files before the aborted one, while the `file`-mode retry guard looks for the hash of every file the dead run claimed, so a retry after a crash past the commit appended those files again. Use `reject` for row checks, or `overwrite` or a merge mode.
