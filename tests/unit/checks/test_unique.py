@@ -203,3 +203,22 @@ def test_a_skipped_row_neither_duplicates_nor_claims_its_key() -> None:
     (check,) = tracker.check(pl.DataFrame({"id": ["B", "C"]}), pl.Series([False, True]))
     assert check.mask.to_list() == [True, False]
     assert tracker.check(pl.DataFrame({"id": ["C"]}))[0].mask.to_list() == [False]
+
+
+def test_a_row_rejected_by_one_unique_constraint_claims_no_key_in_another() -> None:
+    """(A,X) is kept; (A,Y) is a duplicate id, so its Y is free for (B,Y) (#1535)."""
+    tracker = UniqueTracker([["id"], ["code"]], "reject")
+    df = pl.DataFrame({"id": ["A", "A", "B"], "code": ["X", "Y", "Y"]})
+    by_id, by_code = tracker.check(df)
+    assert by_id.mask.to_list() == [False, True, False]
+    assert by_code.mask.to_list() == [False, False, False]
+    assert tracker.check(pl.DataFrame({"id": ["C"], "code": ["Y"]}))[1].mask.to_list() == [True]  # fmt: skip
+
+
+def test_a_later_row_sees_only_the_keys_of_accepted_earlier_rows() -> None:
+    """Row 2 loses id A, so row 3's code Y is first; row 4 repeats row 3's code and id C."""
+    tracker = UniqueTracker([["id"], ["code"]], "reject")
+    df = pl.DataFrame({"id": ["A", "A", "B", "C"], "code": ["X", "Y", "Y", "Y"]})
+    by_id, by_code = tracker.check(df)
+    assert by_id.mask.to_list() == [False, True, False, False]
+    assert by_code.mask.to_list() == [False, False, False, True]

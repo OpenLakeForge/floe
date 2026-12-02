@@ -107,8 +107,28 @@ class UniqueTracker:
 
         Pass every row. A row `skip` marks (another check rejects it) or with a NULL in any key
         column is skipped: never a duplicate, never remembered, so the valid row after it is the first.
+        A row a reject/abort constraint flags is skipped by the others too: it claims no key anywhere.
         """
-        return [self._apply(c, df, skip) for c in self._constraints]
+        cs = self._constraints
+        keys = [self._keys(c, df) for c in cs]
+        ok = [k.select(pl.all_horizontal(pl.all().is_not_null()))[c.ids[0]] for c, k in zip(cs, keys, strict=True)]  # fmt: skip
+        none = pl.Series([False] * df.height, dtype=pl.Boolean)
+        hits = [self._hits(c, k, o) for c, k, o in zip(cs, keys, ok, strict=True)]
+        rejected = none if skip is None else skip
+        dups = [none] * len(cs)
+        while True:
+            cur = [self._dups(k, o & ~rejected, h) for k, o, h in zip(keys, ok, hits, strict=True)]  # fmt: skip
+            flagged = pl.select(pl.any_horizontal(cur)).to_series() if cur else none
+            if self._severity == "warn" or not flagged.any():
+                dups = [d | x for d, x in zip(dups, cur, strict=True)]
+                break
+            # Rows are settled in order: a flag stands once its twin is an accepted row, i.e. it
+            # precedes the first flag. The rest may lose their twin to another constraint: redo them.
+            first = flagged.arg_true()[0] if len(cs) > 1 else df.height
+            sure = [x & (h | (self._twin(k, o & ~rejected) < first)) for x, h, k, o in zip(cur, hits, keys, ok, strict=True)]  # fmt: skip
+            dups = [d | x for d, x in zip(dups, sure, strict=True)]
+            rejected = rejected | pl.select(pl.any_horizontal(sure)).to_series()
+        return [self._apply(c, k, o & ~rejected, d) for c, k, o, d in zip(cs, keys, ok, dups, strict=True)]  # fmt: skip
 
     def snapshot(self) -> list[tuple[pl.DataFrame, list[pl.DataFrame], int, int]]:
         """The state `restore` goes back to: a file that is rejected as unreadable leaves no keys."""
@@ -155,34 +175,46 @@ class UniqueTracker:
             if keys.schema[k].is_float()
         )
 
-    def _apply(self, c: _Constraint, df: pl.DataFrame, skip: pl.Series | None) -> RowCheck:  # fmt: skip
-        keys = self._keys(c, df)
-        valid = keys.select(pl.all_horizontal(pl.all().is_not_null()))[c.ids[0]]
-        if skip is not None:
-            valid = valid & ~skip
-        dup = pl.Series([False] * df.height, dtype=pl.Boolean)
-        if (
-            valid.any()
-        ):  # skips all-null (Null dtype) frames, which cannot join the seen keys
-            # first among the valid rows: a skipped row with the same key comes before it
-            first = keys.select(pl.struct(keys.columns).is_first_distinct().over(pl.lit(valid)))[c.ids[0]]  # fmt: skip
-            dup = valid & ~first
-            if c.seen.width:
-                hit = keys.join(
-                    c.seen.with_columns(pl.lit(True).alias(_SEEN)),
-                    on=keys.columns,
-                    how="left",
-                    maintain_order="left",
-                )[_SEEN]
-                dup = dup | (valid & hit.fill_null(False))
+    def _hits(self, c: _Constraint, keys: pl.DataFrame, valid: pl.Series) -> pl.Series:
+        """Rows whose key was recorded by an earlier file or the sink."""
+        if not (
+            valid.any() and c.seen.width
+        ):  # all-null (Null dtype) frames cannot join the seen keys
+            return pl.Series([False] * keys.height, dtype=pl.Boolean)
+        hit = keys.join(
+            c.seen.with_columns(pl.lit(True).alias(_SEEN)),
+            on=keys.columns,
+            how="left",
+            maintain_order="left",
+        )[_SEEN]
+        return valid & hit.fill_null(False)
+
+    @staticmethod
+    def _dups(keys: pl.DataFrame, valid: pl.Series, hit: pl.Series) -> pl.Series:
+        """Valid rows that repeat an earlier valid row's key, or hit a recorded one."""
+        if not valid.any():
+            return valid
+        # first among the valid rows: a skipped row with the same key comes before it
+        first = keys.select(pl.struct(keys.columns).is_first_distinct().over(pl.lit(valid))).to_series()  # fmt: skip
+        return valid & (~first | hit)
+
+    @staticmethod
+    def _twin(keys: pl.DataFrame, valid: pl.Series) -> pl.Series:
+        """Per row, the index of the first valid row with its key."""
+        at = keys.with_columns(valid.alias("__v"), pl.int_range(pl.len()).alias("__i"))
+        return at.select(pl.when(pl.col("__v")).then(pl.col("__i")).min().over(keys.columns)).to_series()  # fmt: skip
+
+    def _apply(self, c: _Constraint, keys: pl.DataFrame, valid: pl.Series, dup: pl.Series) -> RowCheck:  # fmt: skip
+        """Record the keys of the valid rows that are not duplicates, and count the duplicates."""
+        if valid.any():
             fresh = keys.filter(valid & ~dup)
             c.seen = pl.concat([c.seen, fresh]) if c.seen.width else fresh
+        if dup.any():
             dups = keys.filter(dup)
             c.duplicates += dups.height
             if c.seeded.width:
                 c.target += dups.join(c.seeded, on=keys.columns, how="semi").height
-            if dups.height:
-                c.dup_counts.append(dups.group_by(keys.columns).len(_COUNT))
+            c.dup_counts.append(dups.group_by(keys.columns).len(_COUNT))
         single = len(c.columns) == 1
         name = c.columns[0] if single else f"[{','.join(c.columns)}]"
         message = "duplicate value" if single else "duplicate key"
