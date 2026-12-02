@@ -269,12 +269,12 @@ execution:
 `labels`, `annotations` and `node_selector` are string maps, `backoff_limit` is a non-negative integer,
 and `security_context`, `tolerations` and `env_from` are copied as written: Kubernetes validates them.
 
-Floe itself does not check the pod options. Any key of a `kubernetes_job` runner that Floe does not use
-goes into the manifest as written, so a new pod option needs only an orchestrator release. Floe rejects
-only values JSON cannot carry: a mapping key that is not a string, or `.inf` and `.nan`. When dagster-floe
-loads the manifest, it rejects a known option with the wrong type (`backoff_limit: two`). It ignores a key
-it does not know, so a mistyped key such as `node_selectr` is reported by neither `floe validate` nor
-dagster-floe and has no effect.
+The options above are the only pod options a `kubernetes_job` runner accepts. Floe copies their values into
+the manifest as written and rejects only values JSON cannot carry: a mapping key that is not a string, or
+`.inf` and `.nan`. When dagster-floe loads the manifest, it rejects an option with the wrong type
+(`backoff_limit: two`). Any other key, such as a typo (`node_selectr`) or the Kubernetes spelling
+(`securityContext`), fails `floe validate` with `unknown field profile.execution.runner.<key>`: no orchestrator
+would apply it, so the pod would silently run without it.
 
 A `local` or `databricks_job` runner still accepts the options above and leaves them out of the manifest,
 so a profile copied from a `kubernetes_job` keeps loading. It rejects any other unknown key.

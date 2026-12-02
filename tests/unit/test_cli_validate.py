@@ -62,8 +62,29 @@ def test_validate_with_output_flag_is_rejected(
     code, _, err = floe(
         monkeypatch, capsys, "validate", "-c", str(CONFIG), "--output", "json"
     )
-    assert code == 2
+    assert code == 64  # EX_USAGE: 2 is an aborted run
     assert err.startswith("error: unexpected argument '--output' found\n")
+
+
+@pytest.mark.parametrize(
+    ("argv", "message"),
+    [
+        (("state", "inspect", "-c", "x.yml"), "floe state inspect: error: the following arguments are required: --entity\n"),
+        (("maintain", "-c", "x.yml", "--retain-last", "two"), "floe maintain: error: argument --retain-last: invalid int value: 'two'\n"),
+        (("nope",), "floe: error: argument command: invalid choice: 'nope'"),
+    ],
+)  # fmt: skip
+def test_a_usage_error_exits_64_not_the_aborted_code(
+    argv: tuple[str, ...],
+    message: str,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr(sys, "argv", ["floe", *argv])
+    with pytest.raises(SystemExit) as exit_:
+        main()
+    assert exit_.value.code == 64
+    assert message in capsys.readouterr().err
 
 
 def test_validate_invalid_config_sets_exit_1_and_error_text(

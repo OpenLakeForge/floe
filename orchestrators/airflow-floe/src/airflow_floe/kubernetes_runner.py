@@ -8,8 +8,10 @@ backend_type=kubernetes.
 
 from __future__ import annotations
 
+import logging
 import time
 import uuid
+from collections.abc import Callable
 from dataclasses import replace
 from typing import Any
 
@@ -25,8 +27,14 @@ from .k8s_status import (
 )
 from .manifest import ManifestRunnerDefinition
 
+_log = logging.getLogger(__name__)
+
 _DEFAULT_POLL_INTERVAL_S = 10
 _DEFAULT_TIMEOUT_S = 3600
+# each API call on the way to deleting a running Job (the reads, the delete) is bounded, so they
+# stay inside Airflow's SIGTERM-to-SIGKILL delay (5 s at least) and a stalled API cannot block cleanup
+_DIAGNOSTIC_TIMEOUT_S = 1
+_DIAGNOSTIC_TAIL_LINES = 200
 
 
 def build_k8s_job_spec(
@@ -160,6 +168,7 @@ def run_kubernetes_job(
     runner: ManifestRunnerDefinition,
     jobs_api: Any = None,
     core_api: Any = None,
+    on_created: Callable[[Callable[[], None]], None] | None = None,
 ) -> dict[str, Any]:
     """Submit a Kubernetes Job, poll until terminal, return normalized payload.
 
@@ -172,6 +181,7 @@ def run_kubernetes_job(
         jobs_api: Injectable BatchV1Api client for tests; auto-created if None.
         core_api: Injectable CoreV1Api client for log collection; derived from
             jobs_api if None.
+        on_created: Receives a callable that deletes the Job; called before and after the create.
 
     Returns:
         Normalized run payload dict with schema=floe.airflow.run.v1 and
@@ -192,27 +202,58 @@ def run_kubernetes_job(
     if core_api is None:
         core_api = _make_core_client(jobs_api)
 
+    reached_final_state = False
+    logs: str | None = None
+    pod_ctx: dict[str, Any] = {}
+
+    def delete_unless_final() -> None:  # a kill after the Job finished keeps it, as the poll does
+        # delete first, no diagnostics: stalled reads (the client retries each) could outlast
+        # Airflow's SIGTERM-to-SIGKILL delay and the delete would never be sent
+        if not reached_final_state:
+            _delete_job(jobs_api, job_name, namespace)
+
+    # registered before the create (the name is known) so a kill while the request is in flight
+    # deletes whatever the server accepts, and again after it for a kill that landed in between
+    if on_created is not None:
+        on_created(delete_unless_final)
     jobs_api.create_namespaced_job(namespace=namespace, body=job_spec)
+    if on_created is not None:
+        on_created(delete_unless_final)
 
     deadline = time.monotonic() + timeout
     current_status = STATUS_SUBMITTED
     last_job: Any = None
 
-    while True:
-        last_job = jobs_api.read_namespaced_job(name=job_name, namespace=namespace)
-        current_status = map_k8s_job_status(last_job)
+    try:
+        while True:
+            last_job = jobs_api.read_namespaced_job(name=job_name, namespace=namespace)
+            current_status = map_k8s_job_status(last_job)
 
-        if current_status in (STATUS_SUCCEEDED, STATUS_FAILED, STATUS_TIMEOUT, STATUS_CANCELED):
-            break
+            if current_status in (STATUS_SUCCEEDED, STATUS_FAILED, STATUS_TIMEOUT, STATUS_CANCELED):
+                reached_final_state = True
+                break
 
-        if time.monotonic() >= deadline:
-            current_status = STATUS_TIMEOUT
-            break
+            if time.monotonic() >= deadline:
+                current_status = STATUS_TIMEOUT
+                break
 
-        time.sleep(poll_interval)
+            time.sleep(poll_interval)
 
-    logs = _collect_job_logs(core_api, job_name, namespace)
-    pod_ctx = _collect_pod_context(core_api, job_name, namespace)
+        # before any deletion: with background propagation the pod would be gone. A Job still
+        # running (poll timeout) is about to be deleted, so its reads are bounded too.
+        read_timeout = None if reached_final_state else _DIAGNOSTIC_TIMEOUT_S
+        tail_lines = None if reached_final_state else _DIAGNOSTIC_TAIL_LINES
+        logs = _collect_job_logs(core_api, job_name, namespace, read_timeout, tail_lines)
+        pod_ctx = _collect_pod_context(core_api, job_name, namespace, read_timeout)
+    finally:
+        # a poll timeout or an error leaves a Job nobody watches: it would keep writing, and an
+        # Airflow retry would start a second one on the same tables
+        if not reached_final_state:
+            if logs is None:  # an error left the poll: keep what the pod said before it goes
+                _delete_job_keeping_its_log(core_api, jobs_api, job_name, namespace)
+            else:  # the diagnostics were read before the delete: log them, the pod goes with it
+                _log_stopped_job(namespace, job_name, pod_ctx, logs)
+                _delete_job(jobs_api, job_name, namespace)
 
     # Parse Floe run_finished event from container stdout logs.
     # For failure/timeout cases the event may be absent — fall back gracefully.
@@ -283,6 +324,52 @@ def _make_job_name(entities: list[str] | None) -> str:
     return f"floe-run-{suffix}"
 
 
+def _delete_job(jobs_api: Any, job_name: str, namespace: str) -> None:
+    """Best effort, with its pods: a failure is logged and must not mask the error being raised."""
+    try:
+        jobs_api.delete_namespaced_job(
+            job_name,
+            namespace,
+            propagation_policy="Background",
+            _request_timeout=_DIAGNOSTIC_TIMEOUT_S,
+        )
+    except Exception as exc:
+        if getattr(exc, "status", None) == 404:  # never created, or already gone
+            return
+        _log.warning("could not delete Kubernetes Job %s/%s", namespace, job_name, exc_info=True)
+
+
+def _delete_job_keeping_its_log(
+    core_api: Any, jobs_api: Any, job_name: str, namespace: str
+) -> None:
+    """Log the pod's state and log tail (best effort, short timeouts), then delete the Job anyway."""
+    try:
+        _log_stopped_job(
+            namespace,
+            job_name,
+            _collect_pod_context(core_api, job_name, namespace, timeout=_DIAGNOSTIC_TIMEOUT_S),
+            _collect_job_logs(
+                core_api,
+                job_name,
+                namespace,
+                timeout=_DIAGNOSTIC_TIMEOUT_S,
+                tail_lines=_DIAGNOSTIC_TAIL_LINES,
+            ),
+        )
+    finally:
+        _delete_job(jobs_api, job_name, namespace)
+
+
+def _log_stopped_job(namespace: str, job_name: str, pod_ctx: dict[str, Any], logs: str) -> None:
+    _log.warning(
+        "Kubernetes Job %s/%s stopped without a final state; pod %s; log tail:\n%s",
+        namespace,
+        job_name,
+        pod_ctx,
+        logs,
+    )
+
+
 def _make_batch_client() -> Any:
     try:
         from kubernetes import client as k8s_client  # type: ignore[import]
@@ -313,12 +400,19 @@ def _make_core_client(batch_client: Any) -> Any:
     return k8s_client.CoreV1Api()
 
 
-def _collect_job_logs(core_api: Any, job_name: str, namespace: str) -> str:
+def _collect_job_logs(
+    core_api: Any,
+    job_name: str,
+    namespace: str,
+    timeout: float | None = None,
+    tail_lines: int | None = None,
+) -> str:
     """Collect stdout logs from the first pod of the completed job."""
     try:
         pods = core_api.list_namespaced_pod(
             namespace=namespace,
             label_selector=f"floe-job={job_name}",
+            _request_timeout=timeout,
         )
         items = getattr(pods, "items", None) or pods.get("items", [])
         if not items:
@@ -331,16 +425,20 @@ def _collect_job_logs(core_api: Any, job_name: str, namespace: str) -> str:
         )
         if not pod_name:
             return ""
-        logs = core_api.read_namespaced_pod_log(name=pod_name, namespace=namespace)
+        logs = core_api.read_namespaced_pod_log(
+            name=pod_name, namespace=namespace, tail_lines=tail_lines, _request_timeout=timeout
+        )
         return logs or ""
     except Exception:
         return ""
 
 
-def _collect_pod_context(core_api: Any, job_name: str, namespace: str) -> dict[str, Any]:
+def _collect_pod_context(
+    core_api: Any, job_name: str, namespace: str, timeout: float | None = None
+) -> dict[str, Any]:
     try:
         pods = core_api.list_namespaced_pod(
-            namespace=namespace, label_selector=f"floe-job={job_name}"
+            namespace=namespace, label_selector=f"floe-job={job_name}", _request_timeout=timeout
         )
         items = getattr(pods, "items", None) or pods.get("items", [])
         if not items:

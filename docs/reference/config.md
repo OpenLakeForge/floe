@@ -130,7 +130,7 @@ entities:
   - `endpoint` (optional, default `api/v1/lineage`): path joined to `url` for POST requests
   - `namespace` (required): OpenLineage namespace for job identity
   - `dataset_namespace` (optional, defaults to `namespace`): namespace for accepted Iceberg output datasets
-  - `api_key` (optional): Bearer token; supports `{{VAR}}` placeholder expansion
+  - `api_key` (optional): Bearer token. An exact `${ENV_VAR}` reference is read from the OS environment at run time (the only form `floe manifest generate` writes); `{{VAR}}` placeholders are expanded at config load
   - `timeout_secs` (optional, default `5`): HTTP request timeout in seconds
   - `producer` (optional): URI identifying this producer
   - See [OpenLineage integration](../guides/lineage.md) for full event reference and lifecycle details.
@@ -710,6 +710,7 @@ ignored):
   A bare `decimal` is rejected: Float64 cannot hold exact values, so use `decimal(p,s)` or `float64`.
   In `cast_mode: strict` exponent notation (`1e-3`) and a value with more digits than the scale (non-zero digits dropped) or the
   precision is a `cast_error`; in `coerce` it is rounded half-even to the scale (out of precision stays an error).
+  A native float or decimal (Parquet, ORC, Avro) that the scale would round is a `cast_error` in `strict` too.
   JSON numbers keep their written digits for `decimal(p,s)` columns.
 - `float32`: `float32`
 - `date`: `date`
