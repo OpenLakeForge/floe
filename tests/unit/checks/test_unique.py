@@ -222,3 +222,14 @@ def test_a_later_row_sees_only_the_keys_of_accepted_earlier_rows() -> None:
     by_id, by_code = tracker.check(df)
     assert by_id.mask.to_list() == [False, True, False, False]
     assert by_code.mask.to_list() == [False, False, False, True]
+
+
+def test_a_rejected_row_is_flagged_by_every_key_an_accepted_earlier_row_holds() -> None:
+    """Row 4 repeats id A of row 1 and code Y of row 3, both accepted; chunking changes nothing."""
+    rows = {"id": ["A", "A", "B", "A"], "code": ["X", "Y", "Y", "Y"]}
+    whole = UniqueTracker([["id"], ["code"]], "reject").check(pl.DataFrame(rows))
+    assert [c.mask.to_list() for c in whole] == [[False, True, False, True], [False, False, False, True]]  # fmt: skip
+    split = UniqueTracker([["id"], ["code"]], "reject")
+    head = split.check(pl.DataFrame(rows)[:3])
+    tail = split.check(pl.DataFrame(rows)[3:])
+    assert [h.mask.to_list() + t.mask.to_list() for h, t in zip(head, tail, strict=True)] == [c.mask.to_list() for c in whole]  # fmt: skip

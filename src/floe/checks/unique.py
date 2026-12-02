@@ -112,23 +112,53 @@ class UniqueTracker:
         cs = self._constraints
         keys = [self._keys(c, df) for c in cs]
         ok = [k.select(pl.all_horizontal(pl.all().is_not_null()))[c.ids[0]] for c, k in zip(cs, keys, strict=True)]  # fmt: skip
-        none = pl.Series([False] * df.height, dtype=pl.Boolean)
-        hits = [self._hits(c, k, o) for c, k, o in zip(cs, keys, ok, strict=True)]
-        rejected = none if skip is None else skip
-        dups = [none] * len(cs)
-        while True:
-            cur = [self._dups(k, o & ~rejected, h) for k, o, h in zip(keys, ok, hits, strict=True)]  # fmt: skip
-            flagged = pl.select(pl.any_horizontal(cur)).to_series() if cur else none
-            if self._severity == "warn" or not flagged.any():
-                dups = [d | x for d, x in zip(dups, cur, strict=True)]
-                break
-            # Rows are settled in order: a flag stands once its twin is an accepted row, i.e. it
-            # precedes the first flag. The rest may lose their twin to another constraint: redo them.
-            first = flagged.arg_true()[0] if len(cs) > 1 else df.height
-            sure = [x & (h | (self._twin(k, o & ~rejected) < first)) for x, h, k, o in zip(cur, hits, keys, ok, strict=True)]  # fmt: skip
-            dups = [d | x for d, x in zip(dups, sure, strict=True)]
-            rejected = rejected | pl.select(pl.any_horizontal(sure)).to_series()
-        return [self._apply(c, k, o & ~rejected, d) for c, k, o, d in zip(cs, keys, ok, dups, strict=True)]  # fmt: skip
+        base = (
+            pl.Series([True] * df.height, dtype=pl.Boolean) if skip is None else ~skip
+        )
+        hits = [
+            self._hits(c, k, o & base) for c, k, o in zip(cs, keys, ok, strict=True)
+        ]
+        if self._severity == "warn" or len(cs) < 2:
+            dups = [self._dups(k, o & base, h) for k, o, h in zip(keys, ok, hits, strict=True)]  # fmt: skip
+            return [self._apply(c, k, o & base, d) for c, k, o, d in zip(cs, keys, ok, dups, strict=True)]  # fmt: skip
+        accepted = base & self._settle(keys, [o & base for o in ok], hits)
+        # flagged where an accepted earlier row (or an earlier file) holds the key: chunking-proof
+        at = pl.int_range(df.height, eager=True)
+        dups = [o & base & (h | (self._twin(k, o & accepted) < at).fill_null(False)) for k, o, h in zip(keys, ok, hits, strict=True)]  # fmt: skip
+        return [self._apply(c, k, o & accepted, d) for c, k, o, d in zip(cs, keys, ok, dups, strict=True)]  # fmt: skip
+
+    @staticmethod
+    def _settle(keys: list[pl.DataFrame], valid: list[pl.Series], hits: list[pl.Series]) -> pl.Series:  # fmt: skip
+        """Rows no reject/abort constraint flags: no earlier file and no accepted earlier row holds one of their keys.
+
+        Only rows whose key repeats within the chunk depend on order; those are settled in one pass.
+        """
+        hit = pl.select(pl.any_horizontal(hits)).to_series()
+        repeat = [v & k.select(pl.struct(k.columns).is_duplicated().over(pl.lit(v))).to_series() for k, v in zip(keys, valid, strict=True)]  # fmt: skip
+        contested = pl.select(pl.any_horizontal(repeat)).to_series() & ~hit
+        lost = [False] * len(hit)
+        if contested.any():
+            # ponytail: a Python pass over the contested rows, linear; vectorise if it shows in profiles
+            # a float key compares by its bits column, so a NaN key matches itself
+            cols = [[c for c in k.columns if c + _BITS not in k.columns] for k in keys]
+            rows = [
+                k.select(c).filter(contested).rows()
+                for k, c in zip(keys, cols, strict=True)
+            ]
+            live = [v.filter(contested).to_list() for v in valid]
+            held: list[set[tuple[object, ...]]] = [set() for _ in keys]
+            for j, i in enumerate(contested.arg_true().to_list()):
+                mine = [
+                    (c, r[j])
+                    for c, (r, v) in enumerate(zip(rows, live, strict=True))
+                    if v[j]
+                ]
+                if any(key in held[c] for c, key in mine):
+                    lost[i] = True
+                else:
+                    for c, key in mine:
+                        held[c].add(key)
+        return ~hit & ~pl.Series(lost, dtype=pl.Boolean)
 
     def snapshot(self) -> list[tuple[pl.DataFrame, list[pl.DataFrame], int, int]]:
         """The state `restore` goes back to: a file that is rejected as unreadable leaves no keys."""
