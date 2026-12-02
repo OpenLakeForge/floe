@@ -209,9 +209,10 @@ _RUNNER_FIELDS: tuple[tuple[str, Reader], ...] = (
     ("job_scope", _job_scope),
     ("domain_resources", _domain_resources),
 )
-# Legacy: the keys any runner type accepted before #1065. A non-k8s runner still accepts and ignores them,
-# so a profile copied from a kubernetes_job keeps loading; they are not validated here.
-_LEGACY_IGNORED = (
+# The pod options a kubernetes_job carries to its orchestrator, which type-checks and applies them. Any other
+# key would reach no one, so it is refused. A non-k8s runner accepts and ignores them, so a profile copied
+# from a kubernetes_job keeps loading.
+_POD_OPTIONS = (
     *("labels", "annotations", "image_pull_policy", "security_context"),
     *("node_selector", "tolerations", "backoff_limit", "env_from"),
 )
@@ -235,15 +236,13 @@ def _runner(value: object) -> dict[str, object]:
     ctx = "profile.execution.runner"
     hash = yaml_hash(value, ctx)
     known = ("type", *(name for name, _ in _RUNNER_FIELDS))
-    # #1065: a kubernetes_job's other keys are pod options its orchestrator validates; they pass through
-    open_ = hash.get("type") == "kubernetes_job"
-    validate_known_keys(hash, ctx, hash.keys() if open_ else (*known, *_LEGACY_IGNORED))
+    validate_known_keys(hash, ctx, (*known, *_POD_OPTIONS))
     read: dict[str, object] = {"type": _string(hash, "type", ctx, True)}
     for name, reader in _RUNNER_FIELDS:
         read[name] = reader(hash, name, ctx)
-    if open_:
+    if hash.get("type") == "kubernetes_job":
         read |= {
-            str(k): _json(v, f"{ctx}.{k}") for k, v in hash.items() if k not in known
+            str(k): _json(v, f"{ctx}.{k}") for k, v in hash.items() if k in _POD_OPTIONS
         }
     return read
 
