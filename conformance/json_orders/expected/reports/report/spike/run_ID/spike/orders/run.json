@@ -47,14 +47,14 @@
     "path": "local://<ROOT>/out/accepted/orders",
     "table_root_uri": "local://<ROOT>/out/accepted/orders",
     "write_mode": "overwrite",
-    "accepted_rows": 3,
+    "accepted_rows": 4,
     "files_written": 1,
     "parts_written": 1,
     "part_files": [
       "part-00000.parquet"
     ],
-    "total_bytes_written": 3688,
-    "avg_file_size_mb": 0.00351715087890625,
+    "total_bytes_written": 3723,
+    "avg_file_size_mb": 0.0035505294799804688,
     "small_files_count": 1
   },
   "schema_evolution": {
@@ -68,37 +68,28 @@
       "columns": [
         "order_id"
       ],
-      "duplicates_count": 1,
-      "batch_duplicates_count": 1,
-      "affected_rows_count": 1,
-      "action": "reject_rows",
-      "status_effect": "rows_rejected",
-      "samples": [
-        {
-          "values": {
-            "order_id": "o-2002"
-          },
-          "count": 1
-        }
-      ]
+      "duplicates_count": 0,
+      "affected_rows_count": 0,
+      "action": "none",
+      "status_effect": "none"
     }
   ],
   "results": {
     "files_total": 2,
     "files_skipped": 0,
     "rows_total": 8,
-    "accepted_total": 3,
-    "rejected_total": 5,
+    "accepted_total": 4,
+    "rejected_total": 4,
     "warnings_total": 0,
-    "errors_total": 8
+    "errors_total": 7
   },
   "files": [
     {
       "input_file": "local://<ROOT>/in/orders_invalid.json",
       "status": "rejected",
       "row_count": 5,
-      "accepted_count": 0,
-      "rejected_count": 5,
+      "accepted_count": 1,
+      "rejected_count": 4,
       "mismatch": {
         "declared_columns_count": 0,
         "input_columns_count": 8,
@@ -122,7 +113,7 @@
         "archived_path": null
       },
       "validation": {
-        "errors": 8,
+        "errors": 7,
         "warnings": 0,
         "rules": [
           {
@@ -175,18 +166,6 @@
                 "violations": 1,
                 "target_type": "number",
                 "source": "totals.amount"
-              }
-            ]
-          },
-          {
-            "rule": "unique",
-            "severity": "reject",
-            "violations": 1,
-            "columns": [
-              {
-                "column": "order_id",
-                "violations": 1,
-                "source": "order.id"
               }
             ]
           }

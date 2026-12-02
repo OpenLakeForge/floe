@@ -363,10 +363,10 @@ def test_a_key_column_the_table_lacks_seeds_nothing(tmp_path: Path) -> None:
     """`add_columns` adds the column on write: historical rows hold NULL there, never a duplicate."""
     table = local_table(tmp_path, HISTORY, partitioned=False)
     tracker = UniqueTracker([["qty"], ["id"]], "reject")
-    batch = frame(INCOMING).with_columns(qty=pl.Series([1, 1] + [None] * 8, dtype=pl.Int32))  # fmt: skip
+    batch = frame(INCOMING).with_columns(qty=pl.Series([None, 1, 1] + [None] * 7, dtype=pl.Int32))  # fmt: skip
     seed_from_table(tracker, table, batch, {})
     qty, ident = tracker.check(batch)
-    assert qty.mask.arg_true().to_list() == [1]  # the in-batch check still runs
+    assert qty.mask.arg_true().to_list() == [2]  # the in-batch check still runs
     assert ident.mask.arg_true().to_list() == [0, 3, 4, 8]
 
 

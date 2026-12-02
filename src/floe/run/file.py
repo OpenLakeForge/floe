@@ -4,6 +4,7 @@ import time
 from collections.abc import Generator, Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from functools import reduce
 from itertools import chain
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -258,9 +259,13 @@ def _raw_rejected(plan: Plan) -> bool:
 
 
 def _typed(
-    plan: Plan, raw: pl.DataFrame, mismatch: MismatchOutcome, derived: list[pl.Expr]
+    plan: Plan,
+    raw: pl.DataFrame,
+    mismatch: MismatchOutcome,
+    derived: list[pl.Expr],
+    read: list[RowCheck],
 ) -> tuple[pl.DataFrame, pl.DataFrame, list[RowCheck]]:
-    """The typed frame, the same rows before the casts (what the rejected sink holds) and the row checks."""
+    """The typed frame, the same rows before the casts (what the rejected sink holds) and the row checks, the reader's `read` first."""
     entity, src = plan.entity, plan.entity.source
     # D28 (#913): the derived columns join after the file's own columns are normalised and matched
     df = apply_mismatch(normalize_columns(raw, plan.strategy), mismatch)
@@ -298,7 +303,7 @@ def _typed(
     if unwritable := [] if _parquet_rejected(plan) else [n for n in plan.names if not (df.schema[n].is_numeric() or df.schema[n].base_type() in _CSV_TYPES)]:  # fmt: skip
         df = df.with_columns(typed[n] for n in unwritable)
     if any(c.severity == "abort" and c.mask.any() for c in cast_checks):
-        return typed, df, cast_checks  # fmt: skip  # abort-mode cast errors skip not_null and unique
+        return typed, df, [*read, *cast_checks]  # fmt: skip  # abort-mode cast errors skip not_null and unique
     required = [
         not_null_check(typed, n, rule_level(entity, "not_null", config[n]))
         for n in plan.required
@@ -307,7 +312,11 @@ def _typed(
         seed_from_history(plan.tracker, plan.history, typed, plan.out_map)
     values = value_checks(typed, config, entity)
     predicates = predicate_checks(typed, entity, {c.name: n for n, c in config.items()})
-    return typed, df, [*required, *cast_checks, *values, *predicates, *plan.tracker.check(typed)]  # fmt: skip
+    checks = [*read, *required, *cast_checks, *values, *predicates]
+    # a row these reject is not its key's first occurrence: the next valid one is (Series ops: no query plan per chunk)
+    rejecting = [c.mask.fill_null(False) for c in checks if c.severity != "warn" and c.mask.any()]  # fmt: skip
+    skip = reduce(lambda a, b: a | b, rejecting) if rejecting else None
+    return typed, df, [*checks, *plan.tracker.check(typed, skip)]
 
 
 def source_columns(plan: Plan, uri: str) -> list[pl.Expr]:
@@ -390,18 +399,8 @@ def run_file(plan: Plan, file: InputFile, path: Path, spill: Path) -> tuple[dict
     aborted = False
     try:
         for offset, raw_df, ragged in chain(first, chunks):
-            typed, pre_cast, checks = _typed(plan, raw_df, mismatch, derived)
-            if ragged is not None and ragged.any():
-                checks.insert(
-                    0,
-                    RowCheck(
-                        "csv_read_error",
-                        "",
-                        RAGGED_MESSAGE,
-                        ragged,
-                        rule_level(entity, "csv_read_error"),
-                    ),
-                )
+            read = [RowCheck("csv_read_error", "", RAGGED_MESSAGE, ragged, rule_level(entity, "csv_read_error"))] if ragged is not None and ragged.any() else []  # fmt: skip
+            typed, pre_cast, checks = _typed(plan, raw_df, mismatch, derived, read)
             good, bad, warned = split_rows(
                 typed, checks, plan.formatter, plan.sources, pre_cast, plan.out_map
             )
