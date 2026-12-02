@@ -9,19 +9,17 @@ from typing import NoReturn
 from floe import __version__, build_manifest
 from floe._cli_output import Console, run_output
 from floe.add_entity import add_entity
-from floe.config.parse import parse_config
 from floe.config.profile import (
     API_VERSION,
     KIND,
     ProfileConfig,
-    apply_profile,
+    load_config_with_profile,
     parse_profile,
     validate_runners,
 )
 from floe.config.project import RootConfig
 from floe.config.types import EntityConfig
 from floe.config.validate import REMOTE_URIS, validate_config
-from floe.config.vars import extract_config_env_vars, resolve_vars
 from floe.contract.importer import run_import
 from floe.errors import FloeConfigError, FloeError, FloeIoError
 from floe.lineage.observer import run_with_lineage
@@ -60,14 +58,7 @@ def _profile(location: str | None) -> ProfileConfig | None:
 def _load(
     path: Path, profile: ProfileConfig | None, *, check_runners: bool = True
 ) -> RootConfig:
-    variables = (
-        resolve_vars(profile.variables, {}, extract_config_env_vars(path))
-        if profile
-        else {}
-    )
-    root = parse_config(path, variables)
-    if profile:
-        root = apply_profile(root, profile)
+    root = load_config_with_profile(path, profile)
     if check_runners:
         validate_runners(root, profile)
     return root

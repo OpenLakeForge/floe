@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path, PureWindowsPath
 from typing import cast
 
+from floe.config.parse import parse_config
 from floe.config.project import LineageConfig, ReportConfig, RootConfig, parse_lineage
 from floe.config.storage import (
     CatalogsConfig,
@@ -15,7 +16,7 @@ from floe.config.storage import (
     parse_storages,
 )
 from floe.config.validate import REMOTE_URIS, check_lineage
-from floe.config.vars import string_map
+from floe.config.vars import extract_config_env_vars, resolve_vars, string_map
 from floe.config.yaml import (
     load_yaml,
     merge_yaml,
@@ -538,6 +539,15 @@ def apply_profile(config: RootConfig, profile: ProfileConfig) -> RootConfig:
         "report": profile.report and _report_under(config.report, profile.report),
     }
     return config.model_copy(update={k: v for k, v in blocks.items() if v is not None})
+
+
+def load_config_with_profile(path: Path, profile: ProfileConfig | None) -> RootConfig:
+    """The config as every entry point sees it: the profile's variables, with their `${VAR}` references
+    resolved against the config's own variables, fill its placeholders, then the profile's blocks apply."""
+    if profile is None:
+        return parse_config(path, {})
+    variables = resolve_vars(profile.variables, {}, extract_config_env_vars(path))
+    return apply_profile(parse_config(path, variables), profile)
 
 
 ENV_PREFIX = "env:"
