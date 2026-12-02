@@ -77,8 +77,15 @@ def follow_kubernetes_job(
         raise ValueError("kubernetes_job runner requires a non-empty 'namespace' field")
 
     job_name = _make_job_name(entity)
+    # read once: the Secret gets this text, so a profile removed after the Job is submitted cannot fail it
+    job_args, profile_text = _inline_profile(cmd_args[1:])
     job_spec = build_k8s_job_spec(
-        job_name, cmd_args, runner, dagster_run_id=dagster_run_id, dagster_job_name=dagster_job_name
+        job_name,
+        cmd_args[:1] + job_args,
+        runner,
+        dagster_run_id=dagster_run_id,
+        dagster_job_name=dagster_job_name,
+        profile_text=profile_text,
     )
 
     poll_interval = runner.poll_interval_seconds or _DEFAULT_POLL_INTERVAL_S
@@ -98,7 +105,6 @@ def follow_kubernetes_job(
     followed: set[str] = set()  # pods whose log ended cleanly; a retry's replacement pod is followed in turn
 
     try:
-        profile_text = _inline_profile(cmd_args[1:])[1]
         if profile_text is not None:
             # owned by the Job, so Kubernetes deletes it with the Job; the pod waits for it if it starts first
             owner = {
@@ -240,6 +246,7 @@ def build_k8s_job_spec(
     *,
     dagster_run_id: str | None = None,
     dagster_job_name: str | None = None,
+    profile_text: str | None = None,
 ) -> dict[str, Any]:
     if not runner.image:
         raise ValueError("kubernetes_job runner requires a non-empty 'image' field")
@@ -250,7 +257,8 @@ def build_k8s_job_spec(
     container_args: list[str] = list(cmd_args[1:]) if len(cmd_args) > 1 else []
     if runner.command is not None:
         container_cmd = runner.command
-    container_args, profile_text = _inline_profile(container_args)
+    if profile_text is None:  # else the caller already inlined the profile and holds its text
+        container_args, profile_text = _inline_profile(container_args)
     if runner.args is not None:  # a prefix: replacing the list would drop the entity selection
         container_args = runner.args + container_args
 

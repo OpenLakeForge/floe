@@ -683,6 +683,31 @@ def test_a_profile_secret_is_created_owned_by_the_job(tmp_path: Path) -> None:
     }
 
 
+def test_a_profile_removed_after_submission_still_fills_the_secret(tmp_path: Path) -> None:
+    jobs_api, core_api = MagicMock(), MagicMock()
+    profile = tmp_path / "profile.yml"
+    profile.write_text("password: hunter2\n", encoding="utf-8")
+
+    def create_job(**_: object) -> dict:
+        profile.unlink()
+        return {"metadata": {"uid": "job-uid-1"}}
+
+    jobs_api.create_namespaced_job.side_effect = create_job
+    jobs_api.read_namespaced_job.return_value = _job(succeeded=1, conditions=[{"type": "Complete", "status": "True"}])
+    core_api.list_namespaced_pod.return_value = MagicMock(items=[])
+    run_kubernetes_job(
+        ["floe", "run", "-c", "cfg.yml", "-p", str(profile)],
+        entity="orders",
+        runner=_runner(),
+        jobs_api=jobs_api,
+        core_api=core_api,
+    )
+    assert core_api.create_namespaced_secret.call_args.kwargs["body"]["stringData"] == {
+        "profile.yml": "password: hunter2\n"
+    }
+    jobs_api.delete_namespaced_job.assert_not_called()
+
+
 def test_a_failed_profile_secret_deletes_the_job(tmp_path: Path) -> None:
     jobs_api, core_api = MagicMock(), MagicMock()
     core_api.create_namespaced_secret.side_effect = RuntimeError("secrets is forbidden")
