@@ -848,7 +848,7 @@ class OperatorKubernetesRoutingTests(unittest.TestCase):
         jobs_api.read_namespaced_job.assert_not_called()
         jobs_api.delete_namespaced_job.assert_called_once()
 
-    def test_a_kill_while_polling_logs_the_pod_output_before_deleting_the_job(self) -> None:
+    def test_a_kill_while_polling_deletes_the_job_before_reading_the_pod(self) -> None:
         import functools
         import tempfile
 
@@ -858,9 +858,8 @@ class OperatorKubernetesRoutingTests(unittest.TestCase):
         )
         jobs_api.delete_namespaced_job.side_effect = lambda *a, **k: order.append("delete")
         core_api = _make_mock_core_api()
-        core_api.read_namespaced_pod_log.side_effect = lambda **k: (
-            order.append("logs") or _run_finished_line()
-        )
+        # a stalled API: the diagnostic reads must not stand in front of the delete
+        core_api.list_namespaced_pod.side_effect = lambda **k: order.append("pods") or []
         with tempfile.TemporaryDirectory() as tmp:
             operator = self._k8s_operator(Path(tmp))
             with (
@@ -872,7 +871,7 @@ class OperatorKubernetesRoutingTests(unittest.TestCase):
             ):
                 operator.execute({})
 
-        self.assertEqual(order[:2], ["logs", "delete"])
+        self.assertEqual(order[0], "delete")
 
     def test_a_kill_after_the_job_finished_leaves_it(self) -> None:
         import functools

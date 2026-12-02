@@ -31,7 +31,7 @@ _log = logging.getLogger(__name__)
 
 _DEFAULT_POLL_INTERVAL_S = 10
 _DEFAULT_TIMEOUT_S = 3600
-# each API call on the way to deleting a running Job (three reads, the delete) is bounded, so they
+# each API call on the way to deleting a running Job (the reads, the delete) is bounded, so they
 # stay inside Airflow's SIGTERM-to-SIGKILL delay (5 s at least) and a stalled API cannot block cleanup
 _DIAGNOSTIC_TIMEOUT_S = 1
 _DIAGNOSTIC_TAIL_LINES = 200
@@ -206,8 +206,10 @@ def run_kubernetes_job(
     logs: str | None = None
 
     def delete_unless_final() -> None:  # a kill after the Job finished keeps it, as the poll does
+        # delete first, no diagnostics: stalled reads (the client retries each) could outlast
+        # Airflow's SIGTERM-to-SIGKILL delay and the delete would never be sent
         if not reached_final_state:
-            _delete_job_keeping_its_log(core_api, jobs_api, job_name, namespace)
+            _delete_job(jobs_api, job_name, namespace)
 
     jobs_api.create_namespaced_job(namespace=namespace, body=job_spec)
     if on_created is not None:
