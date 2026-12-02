@@ -343,6 +343,9 @@ def _run_entity(
         plan.merge_key = (
             pk[0] if len(pk) == 1 else f"[{','.join(pk)}]"
         )  # the tracker's check name
+        # a `nullable: false` key column keeps the Iceberg writer's refusal of its null, rather than dropping the row
+        plan.merge_columns = [n for n, c in zip(names, columns, strict=True) if n in pk and c.nullable is not False]  # fmt: skip
+        plan.required_columns = [n for n, c in zip(names, columns, strict=True) if c.nullable is False]  # fmt: skip
     accepted_client = storage_client(accepted)
     if sink.write_mode == "append" and target is not None:
         from floe.iceberg.sink import existing_table

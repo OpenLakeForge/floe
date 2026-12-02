@@ -4,6 +4,7 @@ All notable changes to Floe are documented in this file.
 
 ## Unreleased
 
+- **Breaking (row routing):** in `merge_scd1` and `merge_scd2`, a row with a null in a `schema.primary_key` column is no longer merged when its `not_null` check resolves to `warn` (#1533). A null key never matches in the `MERGE`, so every rerun of the same file inserted the row again. It is now forced out like a merge-key duplicate under `warn`: counted in `rejected_count`, the file stays `success`, and the `not_null` warning stays in the report.
 - **airflow-floe:** a `kubernetes_job` run deletes its Job (with its pods) when the poll times out, polling fails or
   the task is killed (#1518). The Job used to keep running and writing after the task failed, and an Airflow retry
   started a second Job on the same tables. `FloeRunOperator.on_kill` now deletes the running Job; a Job that finished
