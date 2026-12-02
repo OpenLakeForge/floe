@@ -475,6 +475,14 @@ def test_a_merge_forces_out_a_null_key_under_warn(tmp_path: Path, catalog: Local
     assert [(r["rule"], r["severity"], r["violations"]) for r in f["validation"]["rules"]] == [("not_null", "warn", 1)]  # fmt: skip
 
 
+def test_a_merge_keeps_failing_on_a_null_key_declared_nullable_false(tmp_path: Path, catalog: LocalCatalog, merges: Merges) -> None:  # fmt: skip
+    """Under warn the Iceberg writer refuses the null of a `nullable: false` column; the key's null is left to it, not dropped."""
+    with pytest.raises(FloeRunError) as err:
+        run(tmp_path, "id,name\n,a\n1,b\n", mode="merge_scd1", severity="warn")
+    assert str(err.value) == "iceberg write rejected nulls for non-nullable column id"
+    assert merges == []
+
+
 def test_merge_keeps_the_key_of_the_latest_pending_file(tmp_path: Path, catalog: LocalCatalog, merges: Merges) -> None:  # fmt: skip
     """#1090: a key repeated across pending files resolves to the latest file; within a file the first row wins."""
     (tmp_path / "in").mkdir()
