@@ -6,7 +6,7 @@ import shutil
 import tempfile
 import time
 from collections.abc import Generator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from pathlib import Path
 
 from floe.errors import FloeStorageError
@@ -116,7 +116,10 @@ class LocalClient:
             os.replace(tmp, dst)
         except OSError as e:
             if tmp is not None:
-                Path(tmp).unlink(missing_ok=True)
+                with suppress(
+                    OSError
+                ):  # best effort: the copy's error is the one to report
+                    Path(tmp).unlink(missing_ok=True)
             raise FloeStorageError(
                 f"local copy failed from {src} to {dst}: {e}", code="storage_error"
             ) from e

@@ -252,3 +252,22 @@ def test_a_failed_copy_leaves_the_destination_as_it_was(tmp_path: Path, monkeypa
         LocalClient().copy(str(src), str(dst))
     assert dst.read_bytes() == b"old"
     assert [p.name for p in dst.parent.iterdir()] == [dst.name]
+
+
+def test_a_failed_copy_whose_cleanup_fails_too_raises_the_copy_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+    src, dst = tmp_path / "s", tmp_path / "out" / "part-00000.parquet"
+    src.write_bytes(b"new")
+    unlink = Path.unlink
+
+    def copy_fails(*_: Any) -> None:
+        raise OSError("disk full")
+
+    def cleanup_fails(self: Path, missing_ok: bool = False) -> None:
+        if self.name.startswith(".floe-copy-"):
+            raise OSError("read-only file system")
+        unlink(self, missing_ok)
+
+    monkeypatch.setattr(local.shutil, "copyfileobj", copy_fails)
+    monkeypatch.setattr(Path, "unlink", cleanup_fails)
+    with pytest.raises(FloeStorageError, match="disk full"):
+        LocalClient().copy(str(src), str(dst))
