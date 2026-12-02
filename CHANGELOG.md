@@ -13,7 +13,14 @@ All notable changes to Floe are documented in this file.
   connection) is retried at the next poll until the poll deadline, with a warning in the log (#1528). One such error
   used to fail the step and delete a Job that was still running. Any other error, or a transient one at the deadline,
   still fails the step and deletes the Job.
+- **dagster-floe:** each per-entity asset runs Floe with its own run id, `<Dagster run id>_<16 hex digits of the op
+  name>`, on the local and Databricks runners (#1525). Entities of one domain materialized in one Dagster run used to
+  share the Dagster run id, so they wrote the same `run.summary.json`, and an asset could read another entity's
+  summary and report its own entity as not run. The report directory of such a run is now
+  `run_<Dagster run id>_<digest>`. A per-entity `kubernetes_job` is unchanged: its Job keeps the Dagster run id as
+  `DAGSTER_RUN_ID` and label, and picks its own Floe run id unless the manifest renders `{run_id}`.
 - **Breaking (value change in a frozen field):** a check's `column` in the run report (`validation.rules[].columns[].column`) and in `__floe_errors` is now the entity's output column name, as `docs/reference/report.md` and `docs/reference/rejected.md` always stated, instead of the file's header (#1509). For a column with `source: qty` named `quantity`, an error used to read `"column": "qty", "source": "qty"` and now reads `"column": "quantity", "source": "qty"`; JSON selector sources (`totals.amount`) now report the output name too. A composite unique key reads `[a,b]` with output names, and a rule's columns are sorted by output name. Columns without `source` or `normalize_columns` are unchanged. A reader that matched `column` against file headers should match `source` instead where it is present; an entry without `source` (a column with no `source:`, or a composite key `[a,b]`) maps to its file columns through the entity's `schema.columns`.
+- **Breaking (manifest runs fail closed):** `floe run --manifest` and `floe.run_manifest()` now refuse a manifest whose `pii` block does not validate, or whose `write_mode` (entity or sink), `policy_severity` or `incremental_mode` is not one of its values, exactly as written (an explicit `null` included) (#1519). These used to fall back silently: an unknown PII strategy (`hashed`) dropped masking and wrote the raw column, `Append` or `upsert` became `overwrite`, `Abort` became `warn` and `File` became `none`. The run now fails before reading any input, with exit 1 and a `FloeConfigError` (`config_invalid_value`) such as `manifest entity.name=sales.orders: unsupported value at write_mode: Append (allowed: overwrite, append, merge_scd1, merge_scd2)`. Manifests written by `floe manifest generate` are unaffected; an omitted field keeps its default. A malformed `pii` block is reported by field and message only, never with its values, since a column may carry its hash key.
 
 ## v1.1.0
 
