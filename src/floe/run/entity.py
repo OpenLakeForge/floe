@@ -485,6 +485,7 @@ def _run_entity(
             )
             sink_started = time.monotonic()
             plan.sinks["accepted"] = "unknown"
+            inc.writing = True
             if delta:
                 from floe.delta.sink import write_delta
 
