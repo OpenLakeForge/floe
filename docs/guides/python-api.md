@@ -160,7 +160,10 @@ floe.validate("orders.yml", profile_vars={"report_root": "/tmp"})
 # Note: load_config() is profile-unaware — it takes only config_path
 ```
 
-`profile_vars` and `profile_path` can be combined — inline vars take precedence over the file. See [docs/profiles.md](profiles.md) for the full profile format.
+`profile_vars` and `profile_path` can be combined — inline vars take precedence over the file. `validate`, `run`
+and `maintain` load the config exactly as the CLI does: `${VAR}` references inside variable values are
+resolved first, against the other variables and the config's `env.vars`, and an undefined or circular
+reference raises `FloeConfigError`. See [docs/profiles.md](profiles.md) for the full profile format.
 
 ---
 

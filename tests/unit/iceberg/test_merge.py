@@ -67,6 +67,7 @@ def test_ignored_columns_keep_target_values(
 
 
 def test_null_keys_never_match(con: duckdb.DuckDBPyConnection, tmp_path: Path) -> None:
+    """Why the run forces a null merge key out before the merge, even under warn: here it is inserted again."""
     con.execute("INSERT INTO t VALUES (NULL, 'x', 1.0, NULL)")
     con.execute(f"COPY (SELECT * FROM t WHERE id IS NULL) TO '{tmp_path / 'batch.parquet'}'")  # fmt: skip
     assert merge(con, tmp_path) == (1, 0)

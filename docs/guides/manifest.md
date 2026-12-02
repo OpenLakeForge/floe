@@ -400,4 +400,7 @@ If the diff is non-empty, the committed manifest is stale. Commit manifests in t
 
 - PII `hash` keys must be `${ENV_VAR}` references: a manifest never stores secrets, so
   `manifest generate` refuses a literal key (#1006).
+- The same holds for `lineage.api_key`, a Unity catalog `token` and the secret of a REST catalog
+  `credential` (its last `:` part, as in `client_credentials:<id>:${SECRET}`): `manifest generate` refuses
+  a literal value, including one a `{{VAR}}` placeholder filled in from a profile variable (#1521).
 

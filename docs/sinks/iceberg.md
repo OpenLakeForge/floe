@@ -158,6 +158,9 @@ Current scope:
   that snapshot; `append` adds files; `merge_scd1` runs a DuckDB `MERGE INTO` (merge-on-read).
 - `append` snapshots carry `floe.run_id` and `floe.input_hash`, so a retry finds a batch a dead
   run already committed and skips it (`skip_reason: already_committed`).
+- `policy.severity: abort` (or any `rule_severity` of `abort`) with an `append` is refused at run
+  time (`run_not_supported`): an aborted file commits only the files before it, a smaller batch
+  than the one the retry guard looks for.
 - Unique checks on `append` read the table's existing keys, and a commit conflict re-checks the
   keys of concurrently added files.
 - `sink.accepted.options.compression` and `row_group_size` shape the Parquet data files of
@@ -167,7 +170,7 @@ Current scope:
   `merge_scd2` write through DuckDB and ignore both options.
 - `schema.schema_evolution.mode: add_columns` adds new columns as nullable (D13)
 - Unsigned integer columns are widened (`uint8`/`uint16` → `int`, `uint32` → `long`); Iceberg
-  has no unsigned types
+  has no unsigned types. A `uint64` column is refused (`run_not_supported`), before the table is created.
 - Run report `accepted_output` includes:
   - `table_root_uri`, `write_mode`, `files_written`, `parts_written`
   - `table_version` (Iceberg metadata version, when available)
