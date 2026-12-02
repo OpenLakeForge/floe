@@ -51,8 +51,8 @@ Resolution order:
 
 1. An explicit `lineage.api_key` is used: a `${VAR}` reference is read from the
    environment (unset or empty: no key, and steps 2-3 are skipped), anything else
-   (including a `{{VAR}}` placeholder resolved during config templating) is used
-   as-is.
+   is used as-is, except an unresolved `{{VAR}}` placeholder, which counts as
+   absent and falls through to step 2.
 2. Otherwise, `OPENLINEAGE_API_KEY` from the process environment is used.
 3. If neither is present, events are sent unauthenticated.
 
