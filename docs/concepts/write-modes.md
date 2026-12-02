@@ -34,7 +34,8 @@ Each entity's accepted rows land in one Iceberg catalog commit.
   In `policy.severity=warn`, duplicate merge-key rows are rejected before merge so only unambiguous rows are merged.
   A row with a null in a merge key column is rejected the same way, even when `not_null` resolves to `warn`: a null
   key never matches the table, so the merge would insert it again on every run. A key column declared
-  `nullable: false` keeps failing the run on a null instead.
+  `nullable: false` keeps failing the run on a null instead, as does any other `nullable: false` column, even when the row
+  also has a null in a nullable key column.
   A key repeated across the run's input files keeps the row from the latest file (in file order);
   the older rows are rejected as duplicates. Within one file the first row wins. The same holds
   for `merge_scd2`. Under `policy.severity: abort` a repeated key aborts the later file instead.

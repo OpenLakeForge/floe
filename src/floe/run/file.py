@@ -222,6 +222,7 @@ class Plan:
         None  # the merge key's unique check; its duplicates are rejected even under warn
     )
     merge_columns: list[str] = field(default_factory=list[str])  # its columns; a NULL there is rejected even under warn  # fmt: skip
+    required_columns: list[str] = field(default_factory=list[str])  # every `nullable: false` column, key or not; a NULL there is the writer's to refuse  # fmt: skip
     derived: dict[str, list[pl.Expr]] = field(default_factory=dict[str, list[pl.Expr]])  # D28: by input URI  # fmt: skip
     root: str | None = None  # D29: the source root, when `source.partitioning` is set
     rejected_table: "IcebergTarget | None" = None  # an Iceberg `sink.rejected`
@@ -417,7 +418,10 @@ def run_file(plan: Plan, file: InputFile, path: Path, spill: Path) -> tuple[dict
             forced = pl.select(pl.any_horizontal(ambiguous)).to_series() if ambiguous else None  # fmt: skip
             if forced is not None:
                 # aligned with `good`: the rows no reject-level check removed
-                forced = forced.fill_null(False).filter(~reject_mask(checks, typed.height))  # fmt: skip
+                forced = forced.fill_null(False)
+                if plan.required_columns:  # a null in one of these must reach the writer, whatever else the row holds
+                    forced &= ~pl.select(pl.any_horizontal(typed[c].is_null() for c in plan.required_columns)).to_series()  # fmt: skip
+                forced = forced.filter(~reject_mask(checks, typed.height))
                 forced_total += int(forced.sum())
                 good = good.filter(~forced)
             if accepted:

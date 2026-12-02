@@ -483,6 +483,48 @@ def test_a_merge_keeps_failing_on_a_null_key_declared_nullable_false(tmp_path: P
     assert merges == []
 
 
+def test_a_composite_key_row_null_in_a_nullable_false_column_is_not_forced_out(tmp_path: Path, catalog: LocalCatalog, merges: Merges) -> None:  # fmt: skip
+    """The combined mask of a composite key must not hide a `nullable: false` column's null from the writer."""
+    (tmp_path / "in").mkdir()
+    (tmp_path / "in" / "orders.csv").write_text("id,name\n,\n1,b\n")
+    config(tmp_path, mode="merge_scd1", severity="warn")
+    path = tmp_path / "config.yml"
+    path.write_text(
+        path.read_text().replace("primary_key: [id]", "primary_key: [id, name]")
+    )
+    root = parse_config(path)
+    with pytest.raises(FloeRunError) as err:
+        run_entity(
+            root.entities[0],
+            tmp_path,
+            "0.3",
+            storages=root.storages,
+            catalogs=root.catalogs,
+        )
+    assert str(err.value) == "iceberg write rejected nulls for non-nullable column id"
+    assert merges == []
+
+
+def test_a_null_key_row_with_a_null_in_a_nullable_false_non_key_column_is_not_forced_out(tmp_path: Path, catalog: LocalCatalog, merges: Merges) -> None:  # fmt: skip
+    """The writer's refusal of a `nullable: false` column is kept when the same row also has a warned null key."""
+    (tmp_path / "in").mkdir()
+    (tmp_path / "in" / "orders.csv").write_text("id,name\n,\n1,b\n")
+    config(tmp_path, mode="merge_scd1", severity="warn")
+    path = tmp_path / "config.yml"
+    path.write_text(path.read_text().replace("{name: id, type: int64, nullable: false}", "{name: id, type: int64}").replace("{name: name, type: string}", "{name: name, type: string, nullable: false}"))  # fmt: skip
+    root = parse_config(path)
+    with pytest.raises(FloeRunError) as err:
+        run_entity(
+            root.entities[0],
+            tmp_path,
+            "0.3",
+            storages=root.storages,
+            catalogs=root.catalogs,
+        )
+    assert str(err.value) == "iceberg write rejected nulls for non-nullable column name"
+    assert merges == []
+
+
 def test_merge_keeps_the_key_of_the_latest_pending_file(tmp_path: Path, catalog: LocalCatalog, merges: Merges) -> None:  # fmt: skip
     """#1090: a key repeated across pending files resolves to the latest file; within a file the first row wins."""
     (tmp_path / "in").mkdir()
