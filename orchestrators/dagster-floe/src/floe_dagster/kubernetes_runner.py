@@ -26,6 +26,7 @@ from .runner import RunResult, drain
 _log = logging.getLogger(__name__)
 
 _PROFILE_ENV = "FLOE_PROFILE_CONTENT"
+_PROFILE_KEY = "profile.yml"
 _DEFAULT_POLL_INTERVAL_S = 10
 _DEFAULT_TIMEOUT_S = 3600
 _RUN_ID_LABEL = "dagster/run-id"
@@ -88,7 +89,7 @@ def follow_kubernetes_job(
     if core_api is None:
         core_api = _make_core_client(jobs_api)
 
-    jobs_api.create_namespaced_job(namespace=namespace, body=job_spec)
+    created = jobs_api.create_namespaced_job(namespace=namespace, body=job_spec)
 
     deadline = time.monotonic() + timeout
     status = STATUS_SUBMITTED
@@ -97,8 +98,37 @@ def follow_kubernetes_job(
     followed: set[str] = set()  # pods whose log ended cleanly; a retry's replacement pod is followed in turn
 
     try:
+        profile_text = _inline_profile(cmd_args[1:])[1]
+        if profile_text is not None:
+            # owned by the Job, so Kubernetes deletes it with the Job; the pod waits for it if it starts first
+            owner = {
+                "apiVersion": "batch/v1",
+                "kind": "Job",
+                "name": job_name,
+                "uid": _read(_read(created, "metadata", {}), "uid"),
+            }
+            secret = {
+                "apiVersion": "v1",
+                "kind": "Secret",
+                "metadata": {
+                    "name": f"{job_name}-profile",
+                    "namespace": namespace,
+                    "labels": {"app": "floe-runner"},
+                    "ownerReferences": [owner],
+                },
+                "stringData": {_PROFILE_KEY: profile_text},
+            }
+            core_api.create_namespaced_secret(namespace=namespace, body=secret)
         while True:
-            last_job = jobs_api.read_namespaced_job(name=job_name, namespace=namespace)
+            try:
+                last_job = jobs_api.read_namespaced_job(name=job_name, namespace=namespace)
+            except Exception as exc:
+                # one failed read says nothing about the Job: deleting it would kill a healthy run
+                if not _is_transient(exc) or time.monotonic() >= deadline:
+                    raise
+                _log.warning("retrying the status read of %s/%s: %s", namespace, job_name, exc)
+                time.sleep(poll_interval)
+                continue
             status = map_k8s_job_status(last_job)
             if status in (STATUS_SUCCEEDED, STATUS_FAILED, STATUS_TIMEOUT, STATUS_CANCELED):
                 reached_final_state = True
@@ -183,6 +213,18 @@ def _follow_pod_events(
     return True
 
 
+def _is_transient(exc: Exception) -> bool:
+    """A 429 or 5xx answer (`ApiException.status`), or a dropped connection (urllib3, under the client)."""
+    status = getattr(exc, "status", None)
+    if isinstance(status, int) and status:  # 0: the client wraps an SSL or request-body error, not an answer
+        return status == 429 or status >= 500
+    try:
+        from urllib3.exceptions import HTTPError
+    except ImportError:  # no kubernetes client installed, so no urllib3 error either
+        return isinstance(exc, ConnectionError)
+    return isinstance(exc, (ConnectionError, HTTPError))
+
+
 def _delete_job(jobs_api: Any, job_name: str, namespace: str) -> None:
     """Best effort, with its pods: a failure is logged and must not mask the error being raised."""
     try:
@@ -236,8 +278,10 @@ def build_k8s_job_spec(
     if dagster_job_name:
         env_vars.append({"name": "DAGSTER_JOB_NAME", "value": dagster_job_name})
 
+    # anyone who can `get jobs` reads the spec: the profile text, literal values included, stays in the Job's Secret
     if profile_text is not None:
-        env_vars.append({"name": _PROFILE_ENV, "value": profile_text})
+        secret_ref = {"name": f"{job_name}-profile", "key": _PROFILE_KEY}
+        env_vars.append({"name": _PROFILE_ENV, "valueFrom": {"secretKeyRef": secret_ref}})
 
     container: dict[str, Any] = {"name": "floe-runner", "image": runner.image}
     if container_cmd:
@@ -295,7 +339,7 @@ def build_k8s_job_spec(
 
 
 def _inline_profile(args: list[str]) -> tuple[list[str], str | None]:
-    """A profile path only exists on the run pod's disk: the Job gets its text (`${VAR}` unexpanded) instead."""
+    """A profile path only exists on the run pod's disk: the Job gets its text (`${VAR}` unexpanded) from a Secret."""
     for i, arg in enumerate(args[:-1]):
         if arg in ("-p", "--profile"):
             path = args[i + 1]

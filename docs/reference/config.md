@@ -710,6 +710,7 @@ ignored):
   A bare `decimal` is rejected: Float64 cannot hold exact values, so use `decimal(p,s)` or `float64`.
   In `cast_mode: strict` exponent notation (`1e-3`) and a value with more digits than the scale (non-zero digits dropped) or the
   precision is a `cast_error`; in `coerce` it is rounded half-even to the scale (out of precision stays an error).
+  A native float or decimal (Parquet, ORC, Avro) that the scale would round is a `cast_error` in `strict` too.
   JSON numbers keep their written digits for `decimal(p,s)` columns.
 - `float32`: `float32`
 - `date`: `date`

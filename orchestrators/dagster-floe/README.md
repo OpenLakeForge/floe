@@ -63,8 +63,11 @@ failed or aborted entity is reported at run end as before.
 
 With the `kubernetes_job` runner, a run that has a profile (config mode, `profile_path=`) reads the profile in the
 run pod and hands its text to the Job as the `FLOE_PROFILE_CONTENT` env var, with `-p env:FLOE_PROFILE_CONTENT`
-in place of the pod-local path. `${VAR}` references stay unexpanded: the Job expands them. The Job image needs
-Floe 0.8.3 or newer for these runs. A profile that is already a URI such as `s3://...` is passed as is.
+in place of the pod-local path. The text goes in a Secret `<job name>-profile` (key `profile.yml`) that the Job
+owns, so Kubernetes deletes it with the Job; the Job spec only references it, so `get jobs` does not show the
+profile's values. The Dagster service account needs `create` on `secrets` in the Job's namespace for these runs.
+`${VAR}` references stay unexpanded: the Job expands them. The Job image needs Floe 0.8.3 or newer for these runs.
+A profile that is already a URI such as `s3://...` is passed as is.
 
 ## Development install (from this repo)
 
