@@ -167,7 +167,12 @@ At the start of an entity run, Floe:
 
 When the entity finishes successfully, Floe promotes this run's claims into the
 `files` map with observed size and mtime. If the entity fails, Floe releases
-this run's claims so the same files can be retried later. If a file aborts the
+this run's claims so the same files can be retried later. If it fails after the
+accepted write started, but before the write settled (a commit whose outcome is
+unknown, or a failure after the commit), the claims stay as expired claims instead,
+as a dead run's would: the next run checks them as described in
+[Retries Of An Append](#retries-of-an-append), so it skips files that were
+committed and reads the others again. If a file aborts the
 entity, the files before it are still written. With `append` and the merge
 modes, Floe promotes those and releases only the aborted file and the files
 after it: once the aborted file is fixed, a rerun writes it without writing the

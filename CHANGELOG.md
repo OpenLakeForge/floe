@@ -4,6 +4,7 @@ All notable changes to Floe are documented in this file.
 
 ## Unreleased
 
+- `incremental_mode: file`: an entity that fails after the accepted write started (an Iceberg commit whose outcome is unknown, or a failure after the commit such as Delta's Unity registration) no longer deletes its claims, which let the rerun append the batch again. The claims stay expired, as a dead run's, so the rerun's retry guard finds the commit and skips those files as `already_committed`, or reads them again if nothing was committed (#1526).
 - **dagster-floe:** a local profile handed to a `kubernetes_job` (config mode, `profile_path=`) now reaches the Job
   through a Secret `<job name>-profile` that the Job owns, referenced by `FLOE_PROFILE_CONTENT` (#1534). The whole
   profile text, literal values included, used to sit in the Job spec as a plain env value, readable by anyone with
