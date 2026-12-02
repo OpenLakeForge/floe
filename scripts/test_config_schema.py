@@ -1303,6 +1303,8 @@ class ConfigSchemaTest(unittest.TestCase):
             "S32 memory_mb": runner(type="local", resources={"memory_mb": too_big}),
             "#1065 unknown key on local": runner(type="local", priority_class_name="p"),
             "#1065 unknown key on databricks_job": runner(**databricks, priority_class_name="p"),
+            "unknown key on kubernetes_job": runner(**k8s, priority_class_name="p"),
+            "mistyped pod option on kubernetes_job": runner(**k8s, nodeSelectr={"pool": "x"}),
             "#1237 report without storage": profile(report={"prefix": "p"}),
             "#1237 report unknown key": profile(report={"storage": "ops", "path": "p"}),
         }
@@ -1316,7 +1318,6 @@ class ConfigSchemaTest(unittest.TestCase):
             "cross-reference": profile(variables={"B": "x", "A": "${B}/y", "C": "$${B} $ {"}),
             "i64 maximum": runner(type="local", timeout_seconds=9223372036854775807, resources={"memory_mb": 9223372036854775807}),
             "image on local runner": runner(type="local", image="x"),
-            "#1065 pod option on kubernetes_job": runner(**k8s, priority_class_name="p"),
             "#1065 legacy pod key on local": runner(type="local", labels={"team": "x"}),
             "#1065 legacy pod key on databricks_job": runner(**databricks, labels={"team": "x"}),
             "#1237 report": profile(report={"storage": "ops", "prefix": "activations/uat"}),
