@@ -457,6 +457,28 @@ class RunKubernetesJobTests(unittest.TestCase):
             name, "data", propagation_policy="Background", _request_timeout=1
         )
 
+    def test_timeout_logs_the_collected_log_tail_before_the_job_is_deleted(self) -> None:
+        runner = self._runner(timeout_seconds=1, poll_interval_seconds=1)
+        jobs_api = _make_mock_jobs_api(poll_responses=[_make_job_status(active=1)] * 10)
+        core_api = _make_mock_core_api(logs="last words of the pod")
+
+        with (
+            patch("time.sleep"),
+            patch("time.monotonic", side_effect=[0.0, 0.0, 2.0]),
+            self.assertLogs("airflow_floe.kubernetes_runner", level="WARNING") as captured,
+        ):
+            run_kubernetes_job(
+                ["floe", "run"],
+                "/cfg.yml",
+                ["orders"],
+                runner=runner,
+                jobs_api=jobs_api,
+                core_api=core_api,
+            )
+
+        self.assertIn("last words of the pod", "\n".join(captured.output))
+        core_api.read_namespaced_pod_log.assert_called_once()  # not read a second time
+
     def test_an_error_while_polling_deletes_the_job_and_propagates(self) -> None:
         jobs_api = _make_mock_jobs_api(poll_responses=[])
         jobs_api.read_namespaced_job.side_effect = KeyboardInterrupt

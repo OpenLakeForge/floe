@@ -204,6 +204,7 @@ def run_kubernetes_job(
 
     reached_final_state = False
     logs: str | None = None
+    pod_ctx: dict[str, Any] = {}
 
     def delete_unless_final() -> None:  # a kill after the Job finished keeps it, as the poll does
         # delete first, no diagnostics: stalled reads (the client retries each) could outlast
@@ -246,7 +247,8 @@ def run_kubernetes_job(
         if not reached_final_state:
             if logs is None:  # an error left the poll: keep what the pod said before it goes
                 _delete_job_keeping_its_log(core_api, jobs_api, job_name, namespace)
-            else:
+            else:  # the diagnostics were read before the delete: log them, the pod goes with it
+                _log_stopped_job(namespace, job_name, pod_ctx, logs)
                 _delete_job(jobs_api, job_name, namespace)
 
     # Parse Floe run_finished event from container stdout logs.
@@ -336,8 +338,7 @@ def _delete_job_keeping_its_log(
 ) -> None:
     """Log the pod's state and log tail (best effort, short timeouts), then delete the Job anyway."""
     try:
-        _log.warning(
-            "Kubernetes Job %s/%s stopped without a final state; pod %s; log tail:\n%s",
+        _log_stopped_job(
             namespace,
             job_name,
             _collect_pod_context(core_api, job_name, namespace, timeout=_DIAGNOSTIC_TIMEOUT_S),
@@ -351,6 +352,16 @@ def _delete_job_keeping_its_log(
         )
     finally:
         _delete_job(jobs_api, job_name, namespace)
+
+
+def _log_stopped_job(namespace: str, job_name: str, pod_ctx: dict[str, Any], logs: str) -> None:
+    _log.warning(
+        "Kubernetes Job %s/%s stopped without a final state; pod %s; log tail:\n%s",
+        namespace,
+        job_name,
+        pod_ctx,
+        logs,
+    )
 
 
 def _make_batch_client() -> Any:
