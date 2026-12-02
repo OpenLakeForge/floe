@@ -31,7 +31,8 @@ _log = logging.getLogger(__name__)
 
 _DEFAULT_POLL_INTERVAL_S = 10
 _DEFAULT_TIMEOUT_S = 3600
-# reads before a kill's deletion must stay well inside Airflow's SIGTERM-to-SIGKILL delay (5 s at least)
+# each API call on the way to deleting a running Job (three reads, the delete) is bounded, so they
+# stay inside Airflow's SIGTERM-to-SIGKILL delay (5 s at least) and a stalled API cannot block cleanup
 _DIAGNOSTIC_TIMEOUT_S = 1
 _DIAGNOSTIC_TAIL_LINES = 200
 
@@ -231,9 +232,12 @@ def run_kubernetes_job(
 
             time.sleep(poll_interval)
 
-        # before any deletion: with background propagation the pod would be gone
-        logs = _collect_job_logs(core_api, job_name, namespace)
-        pod_ctx = _collect_pod_context(core_api, job_name, namespace)
+        # before any deletion: with background propagation the pod would be gone. A Job still
+        # running (poll timeout) is about to be deleted, so its reads are bounded too.
+        read_timeout = None if reached_final_state else _DIAGNOSTIC_TIMEOUT_S
+        tail_lines = None if reached_final_state else _DIAGNOSTIC_TAIL_LINES
+        logs = _collect_job_logs(core_api, job_name, namespace, read_timeout, tail_lines)
+        pod_ctx = _collect_pod_context(core_api, job_name, namespace, read_timeout)
     finally:
         # a poll timeout or an error leaves a Job nobody watches: it would keep writing, and an
         # Airflow retry would start a second one on the same tables
@@ -315,7 +319,12 @@ def _make_job_name(entities: list[str] | None) -> str:
 def _delete_job(jobs_api: Any, job_name: str, namespace: str) -> None:
     """Best effort, with its pods: a failure is logged and must not mask the error being raised."""
     try:
-        jobs_api.delete_namespaced_job(job_name, namespace, propagation_policy="Background")
+        jobs_api.delete_namespaced_job(
+            job_name,
+            namespace,
+            propagation_policy="Background",
+            _request_timeout=_DIAGNOSTIC_TIMEOUT_S,
+        )
     except Exception:
         _log.warning("could not delete Kubernetes Job %s/%s", namespace, job_name, exc_info=True)
 

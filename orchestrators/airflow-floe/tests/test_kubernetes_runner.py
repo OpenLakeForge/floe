@@ -447,9 +447,14 @@ class RunKubernetesJobTests(unittest.TestCase):
         self.assertEqual(payload["backend_type"], "kubernetes")
         self.assertEqual(payload["backend_status"], STATUS_TIMEOUT)
         self.assertIn("failure_reason", payload)
+        # the Job still runs: a stalled read must not hold up its deletion
+        for call in core_api.list_namespaced_pod.call_args_list:
+            self.assertEqual(call.kwargs["_request_timeout"], 1)
+        self.assertEqual(core_api.read_namespaced_pod_log.call_args.kwargs["_request_timeout"], 1)
+        self.assertEqual(core_api.read_namespaced_pod_log.call_args.kwargs["tail_lines"], 200)
         name = jobs_api.create_namespaced_job.call_args.kwargs["body"]["metadata"]["name"]
         jobs_api.delete_namespaced_job.assert_called_once_with(
-            name, "data", propagation_policy="Background"
+            name, "data", propagation_policy="Background", _request_timeout=1
         )
 
     def test_an_error_while_polling_deletes_the_job_and_propagates(self) -> None:
@@ -467,7 +472,7 @@ class RunKubernetesJobTests(unittest.TestCase):
             )
         name = jobs_api.create_namespaced_job.call_args.kwargs["body"]["metadata"]["name"]
         jobs_api.delete_namespaced_job.assert_called_once_with(
-            name, "data", propagation_policy="Background"
+            name, "data", propagation_policy="Background", _request_timeout=1
         )
 
     def test_an_error_while_polling_logs_the_pod_output_before_deleting_the_job(self) -> None:
@@ -803,7 +808,7 @@ class OperatorKubernetesRoutingTests(unittest.TestCase):
 
         name = jobs_api.create_namespaced_job.call_args.kwargs["body"]["metadata"]["name"]
         jobs_api.delete_namespaced_job.assert_called_once_with(
-            name, "data", propagation_policy="Background"
+            name, "data", propagation_policy="Background", _request_timeout=1
         )
 
     def _k8s_operator(self, base: Path) -> Any:
