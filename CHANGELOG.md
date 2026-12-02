@@ -4,6 +4,10 @@ All notable changes to Floe are documented in this file.
 
 ## Unreleased
 
+- **dagster-floe:** a transient error while polling a `kubernetes_job` (an API answer 429 or 5xx, a dropped or reset
+  connection) is retried at the next poll until the poll deadline, with a warning in the log (#1528). One such error
+  used to fail the step and delete a Job that was still running. Any other error, or a transient one at the deadline,
+  still fails the step and deletes the Job.
 - **dagster-floe:** each per-entity asset runs Floe with its own run id, `<Dagster run id>_<16 hex digits of the op
   name>`, on the local and Databricks runners (#1525). Entities of one domain materialized in one Dagster run used to
   share the Dagster run id, so they wrote the same `run.summary.json`, and an asset could read another entity's
