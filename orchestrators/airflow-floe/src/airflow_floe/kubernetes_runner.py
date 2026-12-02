@@ -181,7 +181,7 @@ def run_kubernetes_job(
         jobs_api: Injectable BatchV1Api client for tests; auto-created if None.
         core_api: Injectable CoreV1Api client for log collection; derived from
             jobs_api if None.
-        on_created: Receives a callable that deletes the Job, once it exists.
+        on_created: Receives a callable that deletes the Job; called before and after the create.
 
     Returns:
         Normalized run payload dict with schema=floe.airflow.run.v1 and
@@ -212,6 +212,10 @@ def run_kubernetes_job(
         if not reached_final_state:
             _delete_job(jobs_api, job_name, namespace)
 
+    # registered before the create (the name is known) so a kill while the request is in flight
+    # deletes whatever the server accepts, and again after it for a kill that landed in between
+    if on_created is not None:
+        on_created(delete_unless_final)
     jobs_api.create_namespaced_job(namespace=namespace, body=job_spec)
     if on_created is not None:
         on_created(delete_unless_final)
@@ -329,7 +333,9 @@ def _delete_job(jobs_api: Any, job_name: str, namespace: str) -> None:
             propagation_policy="Background",
             _request_timeout=_DIAGNOSTIC_TIMEOUT_S,
         )
-    except Exception:
+    except Exception as exc:
+        if getattr(exc, "status", None) == 404:  # never created, or already gone
+            return
         _log.warning("could not delete Kubernetes Job %s/%s", namespace, job_name, exc_info=True)
 
 

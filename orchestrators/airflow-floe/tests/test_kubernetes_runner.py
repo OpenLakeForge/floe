@@ -868,7 +868,33 @@ class OperatorKubernetesRoutingTests(unittest.TestCase):
                 operator.execute({})
 
         jobs_api.read_namespaced_job.assert_not_called()
-        jobs_api.delete_namespaced_job.assert_called_once()
+        self.assertEqual(jobs_api.delete_namespaced_job.call_count, 2)
+
+    def test_a_kill_while_the_create_request_is_in_flight_deletes_the_job_by_name(self) -> None:
+        import functools
+        import tempfile
+
+        jobs_api = _make_mock_jobs_api(poll_responses=[_make_job_status(active=1)])
+        core_api = _make_mock_core_api()
+        deleted_during_create: list[int] = []
+
+        def create(**_: Any) -> None:  # SIGTERM, then SIGKILL: the call never returns
+            operator.on_kill()
+            deleted_during_create.append(jobs_api.delete_namespaced_job.call_count)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            operator = self._k8s_operator(Path(tmp))
+            jobs_api.create_namespaced_job.side_effect = create
+            with (
+                patch(
+                    "airflow_floe.operators.run_kubernetes_job",
+                    functools.partial(run_kubernetes_job, jobs_api=jobs_api, core_api=core_api),
+                ),
+                self.assertRaises(RuntimeError),
+            ):
+                operator.execute({})
+
+        self.assertEqual(deleted_during_create, [1])
 
     def test_a_kill_while_polling_deletes_the_job_before_reading_the_pod(self) -> None:
         import functools
