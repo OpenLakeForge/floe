@@ -533,7 +533,7 @@ def add_entity(
         if _matches_domain_include(config, docs[0], output):
             raise FloeConfigError(f"entity file {output} would also match an include.domains pattern and load as a domain; use --output or a different name", code="config_conflict")  # fmt: skip
         if isinstance(defaults, dict):
-            # first drop `name`, `schema.columns` and `primary_key` from the defaults; validation rejects those in defaults
+            # drop from the entity every field the defaults set (nested maps key by key), so the defaults supply them
             _strip_defaults(entity, cast(Hash, defaults))
             entity.pop("domain", None)
         rendered = _render(entity)

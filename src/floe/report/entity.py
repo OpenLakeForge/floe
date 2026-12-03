@@ -1,4 +1,4 @@
-"""Entity `run.json`. Dicts in the report's field order, serialised as sorted-key JSON."""
+"""Entity `run.json`. Dicts in the report's field order, serialised in that order; only the echoed maps are key-sorted."""
 
 import json
 from collections.abc import Mapping, Sequence
