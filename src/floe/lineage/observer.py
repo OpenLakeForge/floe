@@ -111,12 +111,15 @@ class _Redirect(urllib.request.HTTPRedirectHandler):
         return new
 
 
-def _is_cleartext_remote(url: str) -> bool:
+def _may_carry_key(url: str) -> bool:
+    """https, or http to loopback, as urllib will send it (it unwraps `URL:` and `<...>`); anything else fails closed."""
     try:
-        u = urlsplit(url)
-        return u.scheme == "http" and u.hostname not in LOOPBACK_HOSTS
-    except ValueError:  # unparsable: the key is not worth the risk
-        return True
+        u = urlsplit(urllib.request.Request(url).full_url)
+        return u.scheme == "https" or (
+            u.scheme == "http" and u.hostname in LOOPBACK_HOSTS
+        )
+    except ValueError:
+        return False
 
 
 def _warn(message: str) -> None:
@@ -143,12 +146,12 @@ class OpenLineageObserver:
             self.api_key = resolve_api_key(
                 secret, os.environ.get("OPENLINEAGE_API_KEY")
             )
-        if self.api_key and _is_cleartext_remote(self.url):
-            _warn("api_key is not sent over plain http to a non-loopback host; use an https url. Events are sent without a key")  # fmt: skip
-            self.api_key = None
         self.disabled = bool(self.api_key and ("\r" in self.api_key or "\n" in self.api_key))  # fmt: skip
         if self.disabled:
             _warn("api_key contains a line break; events are not sent")
+        if self.api_key and not _may_carry_key(self.url):
+            _warn("api_key is not sent over plain http to a non-loopback host; use an https url. Events are sent without a key")  # fmt: skip
+            self.api_key = None
         self.entity_run_ids: dict[str, str] = {}
         self.run_uuid: str | None = None
         self.consecutive_failures = 0

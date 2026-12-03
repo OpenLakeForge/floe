@@ -307,13 +307,19 @@ def test_api_key_is_not_sent_to_a_non_loopback_http_url(
     assert OpenLineageObserver(config("http://localhost:5000", api_key=key), [], "").api_key == "cfg-token"  # fmt: skip
 
 
-def test_a_malformed_url_never_raises_at_construction(
-    capsys: pytest.CaptureFixture[str],
+@pytest.mark.parametrize("url", ["http://[::1", "URL:http://marquez:5000", " <http://marquez:5000>", "ftp://marquez"])  # fmt: skip
+def test_an_unsafe_or_unparsable_url_drops_the_key_and_never_raises(
+    url: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    assert OpenLineageObserver(config("http://[::1"), [], "").api_key is None
-    keyed = OpenLineageObserver(config("http://[::1", api_key=SecretStr("k")), [], "")
+    assert OpenLineageObserver(config(url), [], "").api_key is None
+    keyed = OpenLineageObserver(config(url, api_key=SecretStr("k")), [], "")
     assert keyed.api_key is None
     assert "api_key is not sent over plain http" in capsys.readouterr().err
+
+
+def test_a_key_with_a_line_break_still_disables_lineage_over_plain_http() -> None:
+    cfg = config("http://marquez:5000", api_key=SecretStr("tok\nsecret"))
+    assert OpenLineageObserver(cfg, [], "").disabled
 
 
 def test_bearer_token_is_dropped_on_cross_origin_redirect_only(

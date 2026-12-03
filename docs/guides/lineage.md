@@ -10,7 +10,7 @@ Add a `lineage` block at the root of your config file:
 
 ```yaml
 lineage:
-  url: "http://marquez:5000"
+  url: "https://marquez:5000"
   endpoint: "api/v1/lineage"         # optional, default shown
   namespace: "my-floe-namespace"
   dataset_namespace: "my-floe-namespace"  # optional, defaults to namespace
