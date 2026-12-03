@@ -196,7 +196,7 @@ def test_domain_scope_a_group_short_of_the_whole_domain_keeps_the_entity_list(tm
 
 
 def test_domain_scope_failed_entity_fails_alone_and_the_ones_before_it_materialize(tmp_path: Path) -> None:
-    """`floe run` stops at the first abort: entities after it never ran, so they are not failed."""
+    """The supplied summary omits refunds, so refunds is reported as not run rather than failed."""
     result, jobs_api = _run(tmp_path, {"orders": "success", "returns": "aborted"}, exit_code=2)
 
     assert not result.success
