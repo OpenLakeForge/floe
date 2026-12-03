@@ -1,4 +1,4 @@
-"""#1063: a 4M-row CSV to Parquet run stays under a generous peak-RSS ceiling (a regression guard, not a proof of bounded memory).
+"""A 4M-row CSV to Parquet run stays under a generous peak-RSS ceiling (a regression guard, not a proof of bounded memory).
 
 Run with `pytest -m perf` (nightly, `.github/workflows/python-integration.yml`); excluded from `pytest` by default.
 The run is a child process so the peak RSS (`ru_maxrss`, KiB on Linux) is the run's own, not pytest's.
@@ -19,7 +19,7 @@ pytestmark = [
 ]
 
 ROWS = 4_000_000
-# ponytail: a fixed ceiling, ~1.7x the measured 720 MiB peak (RSS grows with rows in Polars' CSV read, not the sink: 308 MiB at 1M, 1022 MiB at 8M, #1199); revisit if Polars bounds it
+# ponytail: a fixed ceiling, ~1.7x the measured 720 MiB peak (RSS grows with rows in Polars' CSV read, not the sink: 308 MiB at 1M, 1022 MiB at 8M); revisit if Polars bounds it
 MAX_RSS_MIB = 1200
 
 CONFIG = """\

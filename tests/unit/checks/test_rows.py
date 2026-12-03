@@ -3,8 +3,8 @@
 Parity with Rust 0.7: the conformance cases `casts`, `example/standalone`, `mismatch` and
 `unique_pii` are run through the casts, not_null and the split, and the `__floe_row_index` and
 `__floe_errors` they produce are compared with the recorded `expected/rejected/*.csv`. The
-cases join the Python pass-list when the run pipeline (#655) lands. Unique checks are a separate
-task (#642), so rows with a unique error are left out of the comparison.
+cases join the Python pass-list when the run pipeline lands. Unique checks are a separate
+task, so rows with a unique error are left out of the comparison.
 """
 
 import json
@@ -215,7 +215,7 @@ def test_cast_error_entry_matches_rust_json() -> None:
 
 
 def test_error_entry_escapes_every_control_character() -> None:
-    """#983: \\b, \\f and U+0001 in a column name must not make `__floe_errors` invalid JSON."""
+    """\\b, \\f and U+0001 in a column name must not make `__floe_errors` invalid JSON."""
     entry = error_entry("cast_error", "a\b\f\x01\t\ré", CAST_ERROR_MESSAGE)
     assert json.loads(entry)["column"] == "a\b\f\x01\t\ré"
     assert "é" in entry  # non-ASCII stays raw, as before

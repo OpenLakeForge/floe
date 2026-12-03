@@ -225,7 +225,7 @@ def test_copy_keeps_restrictive_mode(tmp_path: Path) -> None:
 
 
 def test_copy_over_an_existing_file_keeps_restrictive_mode(tmp_path: Path) -> None:
-    """#779: `os.open`'s mode only applies on create; an existing 0644 destination must not stay world-readable."""
+    """`os.open`'s mode only applies on create; an existing 0644 destination must not stay world-readable."""
     src, dst = tmp_path / "s", tmp_path / "d"
     src.write_text("secret")
     src.chmod(0o600)

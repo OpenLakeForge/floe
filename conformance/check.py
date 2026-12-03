@@ -2,7 +2,7 @@
 
 Usage: uv run --group conformance python conformance/check.py [--case NAME]
 
-Exits 1 on any difference. Writer byte metrics are ignored on compare (G5 ruling on #594).
+Exits 1 on any difference. Writer byte metrics are ignored on compare (maintainer ruling).
 """
 
 # pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportUnknownParameterType=false, reportMissingTypeStubs=false

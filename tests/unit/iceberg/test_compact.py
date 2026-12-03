@@ -1,4 +1,4 @@
-"""#952: experimental compaction folds the MERGE position deletes in one REPLACE commit.
+"""Experimental compaction folds the MERGE position deletes in one REPLACE commit.
 
 DuckDB and PyIceberg talk to the in-process REST catalog of `test_merge_commit_retry.py`.
 """
@@ -136,7 +136,7 @@ def test_compaction_of_an_empty_table_commits_nothing(
 def test_compaction_drops_all_deleted_manifests(
     server: tuple[RestCatalog, CatalogDefinition],  # noqa: F811 -- the imported fixture
 ) -> None:
-    """#1136: each compaction used to leave one more dead manifest in the manifest list."""
+    """Each compaction used to leave one more dead manifest in the manifest list."""
     _, definition = server
     table = merged(definition)
     with open_duckdb(definition) as con:

@@ -1,4 +1,4 @@
-"""#546: kill an entity run at each failpoint, rerun the same entity from what is persisted, and compare rows and state.
+"""Kill an entity run at each failpoint, rerun the same entity from what is persisted, and compare rows and state.
 
 The kill is a `Crash` (a `BaseException`, so no `except Exception` turns it into an ordinary failure) raised at an
 existing seam. Like a dead process, it runs no cleanup: `Incremental.release` and `finish` only stop the heartbeat, so
@@ -270,7 +270,7 @@ def test_parquet_converges_after_a_crash_except_an_append_between_the_write_and_
 
 @pytest.mark.parametrize("point", sorted(COMMITTED - PROMOTED))
 def test_parquet_append_has_weaker_guarantees_a_retry_after_the_write_and_before_promote_duplicates_the_rows(tmp_path: Path, lake: LocalCatalog, monkeypatch: pytest.MonkeyPatch, point: str) -> None:  # fmt: skip
-    """Parquet parts have no snapshot to carry `floe.input_hash`, so the guard (#545) cannot see the dead run's rows: at-least-once."""
+    """Parquet parts have no snapshot to carry `floe.input_hash`, so the guard cannot see the dead run's rows: at-least-once."""
     p, held = crashed(tmp_path, lake, monkeypatch, "parquet", "append", point)
     assert_died_there(p, lake, point, "append", held)
     p.expire_claims()
@@ -418,7 +418,7 @@ def test_parquet_append_with_a_primary_key_does_not_reject_the_dead_runs_rows_on
 
 
 def test_iceberg_append_replays_an_input_replaced_after_the_dead_runs_commit(tmp_path: Path, lake: LocalCatalog, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
-    """#1427: the dead batch is still found by the claims' size and mtime, but only its unchanged input is skipped."""
+    """The dead batch is still found by the claims' size and mtime, but only its unchanged input is skipped."""
     p = Pipeline(tmp_path, "iceberg", "append")
     (tmp_path / "in/old.csv").write_text(OLD)
     p.run("seed")
@@ -437,7 +437,7 @@ def test_iceberg_append_replays_an_input_replaced_after_the_dead_runs_commit(tmp
     assert ({Path(u).name for u in state["files"]}, state["claims"]) == ({"old.csv", "keep.csv", "new.csv"}, {})  # fmt: skip
 
 
-# #1203: a unique-key Parquet append retry skips the inputs whose marker part the dead run published, and replays the rest
+# a unique-key Parquet append retry skips the inputs whose marker part the dead run published, and replays the rest
 
 
 def configure(
@@ -548,7 +548,7 @@ def test_parquet_append_with_a_primary_key_replays_a_replaced_input_against_its_
 
 
 def crash_mid_publish(p: Pipeline, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The dead run dies after publishing one of its two single-part files: `z.csv`, written last and published first (#1423)."""
+    """The dead run dies after publishing one of its two single-part files: `z.csv`, written last and published first."""
     copy, copies = LocalClient.copy, list[str]()
 
     def second_copy_dies(self: LocalClient, src: str, dst: str) -> None:

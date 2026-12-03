@@ -24,7 +24,7 @@ _ENCODINGS: dict[str, Literal["utf8", "utf8-lossy"]] = {
 class CsvChunk:
     """`offset` is the whole-file index of the chunk's first data row (add it to the row index).
 
-    `ragged` marks rows with more fields than the header (decision D3, #603): their values are
+    `ragged` marks rows with more fields than the header: their values are
     truncated and the caller rejects just those rows with `RAGGED_MESSAGE`.
     """
 
@@ -84,7 +84,7 @@ def _columns(path: Path, args: _Args, declared: Sequence[str]) -> list[str]:
     try:
         if args.has_header:  # the schema is the header: no plan to run
             return args.scan(path, n_rows=0).collect_schema().names()
-        # `n_rows=1` still parses ~64 KiB: truncate, so a ragged row there is left to D3 (#1242)
+        # `n_rows=1` still parses ~64 KiB: truncate, so a ragged row there is left to the ragged-row rule
         width = args.scan(path, n_rows=1, ragged_from=0).collect().width
     except (pl.exceptions.PolarsError, OSError) as err:
         # The message keeps the error kind: `no data: empty CSV`

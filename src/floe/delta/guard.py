@@ -1,4 +1,4 @@
-"""The retry guard of a Delta append (#1340): the `txn` action `floe:<input_hash>` stamped on the commit, and its lookup."""
+"""The retry guard of a Delta append: the `txn` action `floe:<input_hash>` stamped on the commit, and its lookup."""
 
 # pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportMissingTypeStubs=false
 # ^ deltalake ships no usable type stubs
@@ -14,7 +14,7 @@ _RETENTION = "delta.setTransactionRetentionDuration"
 _MICROS = {"nanosecond": 1e-3, "microsecond": 1, "millisecond": 1e3, "second": 1e6, "minute": 60e6, "hour": 3600e6, "day": 86400e6, "week": 604800e6}  # fmt: skip
 
 
-_LEGACY = 1  # the constant `txn` version before #1354
+_LEGACY = 1  # the constant `txn` version before the `txn` carried the claim time
 
 
 def _ms(at: datetime) -> int:
@@ -26,7 +26,7 @@ def stamp(
 ) -> CommitProperties:
     """`floe.run_id` always; with a hash also `floe.input_hash` and the `txn` (always with `last_updated`, or delta-rs never expires it).
 
-    The `txn` version is the claim's `acquired_at` in epoch ms (#1354), so `committed` can tell this run's commit from an
+    The `txn` version is the claim's `acquired_at` in epoch ms, so `committed` can tell this run's commit from an
     older one of the same batch; no claim (a non-`file` mode) stamps now.
     """
     meta = {"floe.run_id": run_id}
@@ -53,14 +53,14 @@ def committed(
 ) -> bool | None:
     """Whether the table holds the `txn` of `input_hash`; it is read from the table state, not the history.
 
-    With `since`, only a `txn` stamped at or after it counts: an older one is an earlier load of the same batch (#1354).
-    A pre-#1354 `txn` (version 1) still counts, as it did.
+    With `since`, only a `txn` stamped at or after it counts: an older one is an earlier load of the same batch.
+    A `txn` from before that (version 1) still counts, as it did.
 
     None when `since`, the claim's `acquired_at`, is older than the table's transaction retention, or the retention
     is set but unreadable: the `txn` may have been expired, so the answer is unknown.
     """
     found = table.transaction_version(f"floe:{input_hash}")
-    # a `txn` stamped before #1354 has version 1 and no time: it keeps the old meaning (any match), so a run that
+    # a `txn` stamped before the claim time was used has version 1 and no time: it keeps the old meaning (any match), so a run that
     # committed and died across the upgrade is not appended twice
     if found is not None and (since is None or found == _LEGACY or found >= _ms(since)):
         return True

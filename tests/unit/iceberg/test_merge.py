@@ -19,7 +19,7 @@ from pyiceberg.types import LongType, NestedField
 from floe.iceberg.merge import SCD2_COLUMNS, run_merge, scd1_sql, scd2_sql, stage_batch
 
 COLUMNS = ["id", "name", "amount", "tier"]
-# #598's golden fixture, without the date and region columns that only serve partitioning
+# the golden fixture, without the date and region columns that only serve partitioning
 TARGET = [(1, "a", 10.0, None), (2, "b", 20.0, None), (3, "c", 30.0, None), (4, "d", 40.0, None), (6, "f", None, None), (7, "g", None, None)]  # fmt: skip
 BATCH = [(2, "b2", 20.0, None), (3, "c", 30.0, None), (4, "d", 40.0, "gold"), (5, "e", 50.0, "silver"), (6, "f", None, None), (7, "g", 70.0, None)]  # fmt: skip
 EXPECTED = [(1, "a", 10.0, None), (2, "b2", 20.0, None), (3, "c", 30.0, None), (4, "d", 40.0, "gold"), (5, "e", 50.0, "silver"), (6, "f", None, None), (7, "g", 70.0, None)]  # fmt: skip
@@ -74,7 +74,7 @@ def test_null_keys_never_match(con: duckdb.DuckDBPyConnection, tmp_path: Path) -
     assert len(rows(con)) == len(TARGET) + 2
 
 
-# SCD2: #598's golden fixture, with a closed historical version of key 1 that must never match
+# SCD2: the golden fixture, with a closed historical version of key 1 that must never match
 SCD2_TABLE = "CREATE TABLE t2 (id BIGINT, name VARCHAR, amount DOUBLE, tier VARCHAR, __floe_is_current BOOLEAN, __floe_valid_from TIMESTAMP, __floe_valid_to TIMESTAMP)"  # fmt: skip
 T0, T_HIST, T = dt.datetime(2026, 1, 1), dt.datetime(2025, 12, 1), dt.datetime(2026, 2, 1, 12, 30, 0, 123456)  # fmt: skip
 SCD2_TARGET = [(*r, True, T0, None) for r in TARGET] + [(1, "a-old", 1.0, None, False, T_HIST, T0)]  # fmt: skip

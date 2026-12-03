@@ -43,8 +43,8 @@ class EntityState:
     updated_at: str | None
     files: dict[str, FileState]
     claims: dict[str, Claim]
-    watermark: str | None = None  # D30: the latest partition date ingested (ISO)
-    # #949: `files` holds no entry dated before it (ISO); only a full refresh lists before it
+    watermark: str | None = None  # the latest partition date ingested (ISO)
+    # `files` holds no entry dated before it (ISO); only a full refresh lists before it
     pruned_before: str | None = None
 
 
@@ -58,7 +58,7 @@ class ClaimOutcome(NamedTuple):
     claimed: Loaded | None
     active_claims: list[str]
     already_processed: list[tuple[InputFile, FileState]]
-    expired: dict[str, Claim]  # dropped claims of dead runs, by URI (#545 retry guard)
+    expired: dict[str, Claim]  # dead runs' dropped claims, by URI
 
 
 def _now(offset_s: int = 0) -> str:
@@ -74,9 +74,9 @@ def dump_state(state: EntityState) -> bytes:
         "files": {k: asdict(v) for k, v in sorted(state.files.items())},
         "claims": {k: asdict(v) for k, v in sorted(state.claims.items())},
     }
-    if state.watermark:  # D30: additive, absent without partitioning
+    if state.watermark:  # additive, absent without partitioning
         doc["watermark"] = state.watermark
-    if state.pruned_before:  # #949: additive too
+    if state.pruned_before:  # additive too
         doc["pruned_before"] = state.pruned_before
     return json.dumps(doc, indent=2, ensure_ascii=False).encode()
 
@@ -104,7 +104,7 @@ def parse_state(entity: str, body: bytes) -> EntityState:
             f"entity.name={entity} state schema mismatch: expected {SCHEMA_V1} or {SCHEMA_V2}, got {schema}",
             code="config_invalid_value",
         )
-    if state.pruned_before is not None:  # #949: compared as an ISO date string
+    if state.pruned_before is not None:  # compared as an ISO date string
         try:
             date.fromisoformat(state.pruned_before)
         except (ValueError, TypeError) as e:
@@ -163,9 +163,9 @@ def claim_inputs(
     barrier: bool = False,
     dated: Callable[[str], date | None] | None = None,
 ) -> ClaimOutcome:
-    """`barrier` (merge modes, #545 S7): while another run's claim is live, every input waits as `active_claim`.
+    """`barrier` (merge modes): while another run's claim is live, every input waits as `active_claim`.
 
-    `dated` (#949): an input's partition date; an unclaimed one dated before `pruned_before` is dropped, as a later
+    `dated`: an input's partition date; an unclaimed one dated before `pruned_before` is dropped, as a later
     window would not list it (a run that listed before another pruned would re-ingest it).
     """
     if not inputs:
@@ -194,7 +194,7 @@ def claim_inputs(
             elif blocked or f.source_uri in state.claims:
                 active.append(f.source_uri)
             else:
-                # a dead run's batch can't have committed before its first claim (#545): keep that bound
+                # a dead run's batch can't have committed before its first claim: keep that bound
                 was = expired.get(f.source_uri)
                 since = was.acquired_at if was else acquired_at
                 state.claims[f.source_uri] = Claim(
@@ -222,7 +222,7 @@ def claim_all(
 ) -> tuple[Loaded, dict[str, Claim]]:
     """Full refresh: claim every input, dropping other claims.
 
-    Also the claims it replaced, by URI, for `release` to restore if the refresh fails (#949).
+    Also the claims it replaced, by URI, for `release` to restore if the refresh fails.
     """
     for attempt in range(CAS_RETRIES):
         if attempt:
@@ -233,7 +233,7 @@ def claim_all(
             f.source_uri: Claim(run_id, acquired_at, expires_at, f.source_size, f.source_mtime)
             for f in inputs
         }  # fmt: skip
-        # D30: no watermark until the refresh promotes; #949: `pruned_before` stays, so after a failed one the next run
+        # no watermark until the refresh promotes; `pruned_before` stays, so after a failed one the next run
         # lists from it, never the pruned days
         fresh = Loaded(EntityState(entity, acquired_at, loaded.state.files, claims, None, loaded.state.pruned_before), loaded.version)  # fmt: skip
         version = _persist(client, uri, fresh)
@@ -282,7 +282,7 @@ def promote(
 ) -> None:
     """A full refresh replaces `files` with this run's; `only` limits the URIs.
 
-    `advance` (D30) gets the promoted URIs, in the same state write.
+    `advance` gets the promoted URIs, in the same state write.
     """
 
     def apply(state: EntityState, ours: set[str]) -> None:
@@ -304,16 +304,16 @@ def promote(
 
 
 def release(client: StorageClient, uri: str, run_id: str, claimed: Loaded, restore: dict[str, Claim] | None = None, expire: bool = False) -> None:  # fmt: skip
-    """`restore`: the dead runs' expired claims this run took over, put back as they were (#545).
+    """`restore`: the dead runs' expired claims this run took over, put back as they were.
 
-    `expire` (D30): this run's other claims stay, expired, so they hold the listing window open until a run claims the files again.
+    `expire`: this run's other claims stay, expired, so they hold the listing window open until a run claims the files again.
     """
 
     def apply(state: EntityState, ours: set[str]) -> None:
         mine = {u: c for u, c in state.claims.items() if c.run_id == run_id and u in ours}  # fmt: skip
         state.claims = {u: c for u, c in state.claims.items() if u not in mine}
         for u, c in (restore or {}).items():
-            if u in mine:  # not one it promoted: D30 may have pruned it
+            if u in mine:  # not one it promoted: pruning may have dropped it
                 state.claims.setdefault(u, c)
         for u, c in mine.items() if expire else ():
             c.expires_at = c.acquired_at

@@ -1,4 +1,4 @@
-"""CSV reader: the conformance inputs, source options and the D3 ragged-row rule (#603)."""
+"""CSV reader: the conformance inputs, source options and the ragged-row rule."""
 
 import csv
 from pathlib import Path
@@ -120,7 +120,7 @@ def test_chunks_carry_whole_file_offsets(tmp_path: Path) -> None:
 
 
 def test_d3_ragged_row_rejects_only_that_row(tmp_path: Path) -> None:
-    # Rust 0.7 fails the whole file with csv_read_error (#603); only row 12 is flagged here.
+    # Rust 0.7 fails the whole file with csv_read_error; only row 12 is flagged here.
     body = b"".join(b"%d,x\n" % i for i in range(12)) + b'12,x,"y,z"\n13,x\n'
     path = write(tmp_path, b"a,b\n" + body)
     chunks = list(read_csv(path, opts(separator=","), chunk_rows=5))
@@ -132,7 +132,7 @@ def test_d3_ragged_row_rejects_only_that_row(tmp_path: Path) -> None:
 
 
 def test_d3_headless_ragged_row_in_probe_window(tmp_path: Path) -> None:
-    # The headless width probe reads ~64 KiB: a ragged row there is still rejected alone (#1242).
+    # The headless width probe reads ~64 KiB: a ragged row there is still rejected alone.
     path = write(tmp_path, b"a,b\nc,d,e\nf,g\n")
     [chunk] = read_csv(path, opts(header=False, separator=","), ["x", "y"])
     assert chunk.df.columns == ["x", "y"]

@@ -41,7 +41,7 @@ class RunOutcome:
     summary: dict[str, Any]
     dry_run: dict[str, list[str]] | None  # entity id -> scanned files
     report_base_path: str
-    run_dir: str  # D37: `<report>/<domain>/run_<id>` for a single-domain run
+    run_dir: str  # `<report>/<domain>/run_<id>` for a single-domain run
     entity_reports: list[dict[str, Any]]
 
 
@@ -97,7 +97,7 @@ def _refresh(entity: EntityConfig) -> EntityConfig:
 
 
 def _error_code(err: BaseException | None) -> dict[str, str]:
-    """`error_code` for an event, only when the error carries a typed `code` (#1060)."""
+    """`error_code` for an event, only when the error carries a typed `code`."""
     code = getattr(err, "code", None)
     return {"error_code": code} if code else {}
 
@@ -154,7 +154,7 @@ def run(
     domain = run_domain(selected)
     run_path = run_dir(report_path, run_id, domain)
 
-    listing_ms: dict[str, int] = {}  # #1156: entity id -> its listing, for `timings_ms`
+    listing_ms: dict[str, int] = {}  # entity id -> its listing, for `timings_ms`
 
     def inputs(e: EntityConfig) -> ResolvedInputs:
         listing = time.monotonic()
@@ -182,7 +182,7 @@ def run(
     states = dict.fromkeys((e.id for e in selected), "not_started")
     sinks = {
         e.id: {"rejected": "not_started", "accepted": "not_started"} for e in selected
-    }  # #1155
+    }
 
     def one(entity: EntityConfig) -> EntityRun:
         emit("entity_started", name=entity.id)
@@ -203,7 +203,7 @@ def run(
         report = one(e).report
         if (
             e.id in listing_ms
-        ):  # listed ahead of the entity (#864); else `run_entity` timed its own listing
+        ):  # listed ahead of the entity; else `run_entity` timed its own listing
             report["timings_ms"]["list_ms"] = listing_ms[e.id]
         write_entity_report(run_path, id_path(e), report, client)
         states[e.id] = "completed"
@@ -211,10 +211,10 @@ def run(
         return report
 
     emit("run_started", config=config, report_base=report_path, **dagster_parent())
-    # D36: a policy abort fails only its entity; a FloeError still stops the run
+    # a policy abort fails only its entity; a FloeError still stops the run
     try:
-        # every entity's inputs are resolved before the first entity_started (#864); run_entity reuses them
-        # D24: a full refresh may rebuild from the archive alone, so run_entity decides
+        # every entity's inputs are resolved before the first entity_started; run_entity reuses them
+        # a full refresh may rebuild from the archive alone, so run_entity decides
         to_list = [e for e in selected if not (full_refresh and e.sink.archive and e.incremental_mode in ("none", "archive"))]  # fmt: skip
         # `map` yields in config order, so the first failure in config order is raised
         if workers > 1 and len(to_list) > 1:

@@ -1,4 +1,4 @@
-"""`-p abfss://...`, `manifest generate -o abfss://...` and `run --manifest abfss://...` on Azurite (#1389).
+"""`-p abfss://...`, `manifest generate -o abfss://...` and `run --manifest abfss://...` on Azurite.
 
 Skipped unless `FLOE_AZURITE_ENDPOINT` is set, e.g. `http://localhost:10000/devstoreaccount1`. A bare `abfss://` URI has no
 storage definition, so the endpoint comes from obstore's `AZURE_STORAGE_ENDPOINT`; `AZURE_STORAGE_ACCOUNT_KEY` comes from

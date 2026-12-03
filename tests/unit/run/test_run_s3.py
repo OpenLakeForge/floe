@@ -36,7 +36,7 @@ class MemS3:
         self.mtimes: dict[str, str] = {}
         self.meta: dict[
             str, str | None
-        ] = {}  # the legacy (#939) `floe-source-mtime` of a copy made before the run index
+        ] = {}  # the legacy `floe-source-mtime` of a copy made before the run index
 
     def resolve_uri(self, path: str) -> str:
         return f"s3://b/{path.lstrip('/')}"
@@ -118,7 +118,7 @@ def go(tmp_path: Path, config: str = CONFIG) -> Any:
 
 def test_an_s3_source_is_ingested_and_the_reports_land_on_s3(tmp_path: Path, s3: MemS3) -> None:  # fmt: skip
     s3.write("s3://b/in/a.csv", b"id\n1\n2\n")
-    s3.write("s3://b/in/.floe/x.csv", b"id\n9\n")  # D23
+    s3.write("s3://b/in/.floe/x.csv", b"id\n9\n")  # `.floe` is not input
     out = go(tmp_path)
     assert out.report_base_path == "s3://b/runs"
     assert pl.read_parquet(tmp_path / "out/accepted").height == 2
@@ -218,7 +218,7 @@ def test_full_refresh_reads_the_s3_archive_then_the_source(tmp_path: Path, s3: M
 
 
 def test_full_refresh_fails_on_a_source_listing_error(tmp_path: Path, s3: MemS3) -> None:  # fmt: skip
-    """#828: only "no inputs matched" means empty; never rebuild from the archive alone on another error."""
+    """Only "no inputs matched" means empty; never rebuild from the archive alone on another error."""
     s3.write("s3://b/archive/orders/old.csv", b"id\n1\n")
     with pytest.raises(FloeRunError, match="non-empty literal prefix"):
         full_refresh(tmp_path, ARCHIVE.replace("path: in/,", "path: '*.csv',"))
@@ -254,7 +254,7 @@ def test_full_refresh_reads_an_archive_nested_in_the_source_once(tmp_path: Path,
 
 @pytest.mark.parametrize("mode", ["archive", "none"])
 def test_d31_a_normal_run_never_lists_a_nested_s3_archive(tmp_path: Path, s3: MemS3, mode: str) -> None:  # fmt: skip
-    """D31: the source prefix also lists `in/archive/`; those objects are not input again."""
+    """The source prefix also lists `in/archive/`; those objects are not input again."""
     config = ARCHIVE.replace("path: archive/,", "path: in/archive/,").replace("incremental_mode: archive", f"incremental_mode: {mode}")  # fmt: skip
     config = config.replace("    sink:\n", "    sink:\n      write_mode: append\n")
     s3.write("s3://b/in/a.csv", b"id\n1\n")
@@ -287,7 +287,7 @@ def test_inspect_entity_state_reads_the_s3_state(tmp_path: Path, s3: MemS3) -> N
 
 
 def test_the_s3_source_is_listed_once_per_run(tmp_path: Path, s3: MemS3, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
-    """#864: the pre-check lists the inputs before the first entity_started; run_entity reuses them."""
+    """The pre-check lists the inputs before the first entity_started; run_entity reuses them."""
     s3.write("s3://b/in/a.csv", b"id\n1\n")
     prefixes: list[str] = []
     real = s3.list
@@ -314,7 +314,7 @@ def test_d28_a_partitioned_s3_source_loads_by_date_with_derived_columns(tmp_path
 
 @pytest.mark.parametrize(("sink_endpoint", "refused"), [("http://a", True), ("http://b", False)])  # fmt: skip
 def test_a_sink_over_an_s3_source_is_refused_only_on_the_same_endpoint(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, sink_endpoint: str, refused: bool) -> None:  # fmt: skip
-    """#931 (D34): `s3://b/in` on two endpoints is two stores."""
+    """`s3://b/in` on two endpoints is two stores."""
     stores: dict[str, MemS3] = {}
 
     def client(_bucket: str, _region: str, endpoint: str, *_: object) -> MemS3:
@@ -355,7 +355,7 @@ def test_d29_the_s3_archive_keeps_the_partition_path_for_a_full_refresh(tmp_path
 
 
 def test_939_a_full_refresh_replays_same_second_s3_archive_copies_in_load_order(tmp_path: Path, s3: MemS3) -> None:  # fmt: skip
-    """D28 loads batch `ff00` (older) before `a1b2`; their archive copies share one second, so only the kept source time orders them (#1271: from the run index)."""
+    """Partition order loads batch `ff00` (older) before `a1b2`; their archive copies share one second, so only the kept source time orders them (from the run index)."""
     config = ARCHIVE.replace('separator: ","}}', 'separator: ","}, partitioning: {pattern: "{yyyy}/{MM}/{dd}/{batch}", date_column: day}}')  # fmt: skip
     config = config.replace("      columns:\n        - {name: id, type: int64}\n", "      unique_keys: [[id]]\n      columns:\n        - {name: id, type: int64}\n        - {name: v, type: string}\n")  # fmt: skip
     s3.now = "2026-10-24T10:00:00Z"

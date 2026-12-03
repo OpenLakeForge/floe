@@ -216,11 +216,11 @@ def test_claim_removes_expired_claims_before_acquiring(tmp_path: Path) -> None:
     state = read_state(client, uri, "sales")
     assert state is not None
     assert [c.run_id for c in state.claims.values()] == ["run-b"]
-    # a retry killed now must leave the dead run's bound for the next one (#545)
+    # a retry killed now must leave the dead run's bound for the next one
     assert state.claims[f.source_uri].acquired_at == "2000-01-01T00:00:00Z"
     assert (
         outcome.claimed is not None
-    )  # #545: a fail-closed run puts the dead run's claim back
+    )  # a fail-closed run puts the dead run's claim back
     release(client, uri, "run-b", outcome.claimed, outcome.expired)
     restored = read_state(client, uri, "sales")
     assert restored is not None and restored.claims == old.claims
@@ -267,7 +267,7 @@ def test_promote_moves_own_claims_to_files(tmp_path: Path) -> None:
 
 
 def test_promote_only_some_keeps_the_other_claims(tmp_path: Path) -> None:
-    """#545: a retry promotes a dead run's committed batch first; its other inputs stay claimed."""
+    """A retry promotes a dead run's committed batch first; its other inputs stay claimed."""
     uri, client = str(tmp_path / "state.json"), LocalClient()
     outcome = claim_inputs(client, uri, "sales", "run-a", [_input("a"), _input("b")])
     assert outcome.claimed is not None
@@ -307,13 +307,13 @@ def test_d30_release_restores_dead_claims_and_keeps_its_own_expired(tmp_path: Pa
     release(client, uri, "run-b", outcome.claimed, outcome.expired, expire=True)
     state = read_state(client, uri, "sales")
     assert state is not None
-    assert state.claims["f"] == old.claims["f"]  # the dead run's, as it was (#545)
+    assert state.claims["f"] == old.claims["f"]  # the dead run's, as it was
     assert state.claims["g"].run_id == "run-b"
     assert state.claims["g"].expires_at == state.claims["g"].acquired_at  # expired
 
 
 def test_d30_release_never_restores_a_claim_this_run_promoted_and_pruned(tmp_path: Path) -> None:  # fmt: skip
-    """#545: the guard promotes a dead run's batch (10-10, 10-24); if 10-10 later leaves `files` (pruning, #949),
+    """The guard promotes a dead run's batch (10-10, 10-24); if 10-10 later leaves `files` (pruning),
     a failure must not put its dead claim back, or the next retry's batch is 10-10 alone and re-appends it.
     """
     uri, client = str(tmp_path / "state.json"), LocalClient()

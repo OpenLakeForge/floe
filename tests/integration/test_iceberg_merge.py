@@ -1,4 +1,4 @@
-"""#598's SCD1 golden fixture against a real Polaris, on every partition layout it lists.
+"""The SCD1 golden fixture against a real Polaris, on every partition layout it lists.
 
 Skipped unless `FLOE_POLARIS_URI` is set (harness: see `test_iceberg_catalog.py`).
 """
@@ -214,7 +214,7 @@ def test_ignored_columns_keep_target_values(catalog: Catalog, table: Table) -> N
 
 
 def test_a_full_refresh_replaces_a_merged_table(catalog: Catalog, table: Table) -> None:
-    """#1091: a `merge_scd1` full refresh writes as `overwrite` over a merge-on-read table, in one commit."""
+    """A `merge_scd1` full refresh writes as `overwrite` over a merge-on-read table, in one commit."""
     con = open_duckdb(CATALOG, STORAGE)
     merge_scd1(con, table, arrow(ARROW, [(1, "a2", 11.0, D(2026, 1, 1), "eu")]).to_reader(), ["id"])  # fmt: skip
     commits = len(table.metadata.metadata_log)
@@ -228,7 +228,7 @@ def test_a_full_refresh_replaces_a_merged_table(catalog: Catalog, table: Table) 
     assert_files_hold_their_partition(table)
 
 
-# SCD2: #598's golden fixture; the target also holds a closed historical version of key 1
+# SCD2: the golden fixture; the target also holds a closed historical version of key 1
 SYSTEM = [
     NestedField(6, "__floe_is_current", BooleanType(), required=True),
     NestedField(7, "__floe_valid_from", TimestampType(), required=True),

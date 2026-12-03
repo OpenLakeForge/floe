@@ -39,7 +39,7 @@ class PolicyConfig(_Model):
 
 
 _LEVELS: tuple[PolicySeverity, ...] = ("warn", "reject", "abort")
-# #1252: every built-in rule name, which a `schema.checks` name may not take; a new built-in rule appends here
+# every built-in rule name, which a `schema.checks` name may not take; a new built-in rule appends here
 BUILTIN_RULES = (
     "not_null", "cast_error", "out_of_range", "not_allowed", "pattern_mismatch", "length", "unique",
     "schema_mismatch", "schema_error", "csv_read_error", "unreadable_file", "min_rows", "min_rows_per_file",
@@ -99,7 +99,7 @@ class ColumnConfig(_Model):
     column_type: str
     nullable: bool | None
     rule_severity: dict[str, PolicySeverity] | None = None
-    # #1251: the raw YAML literals; `floe.checks.values.literal` converts them per column type
+    # the raw YAML literals; `floe.checks.values.literal` converts them per column type
     min: int | float | str | None = None
     max: int | float | str | None = None
     allowed_values: list[int] | list[str] | None = None
@@ -115,7 +115,7 @@ class PredicateCondition(_Model):
     left: str
     op: PredicateOp
     right: str | None = None
-    # #1252: the raw literal; `floe.checks.values.literal` converts it with the type of `left`
+    # the raw literal; `floe.checks.values.literal` converts it with the type of `left`
     value: int | float | str | None = None
 
 
@@ -151,11 +151,11 @@ class SourceOptions(_Model):
     value_tag: str | None = None
 
 
-class SourcePartitioning(_Model):  # D28
+class SourcePartitioning(_Model):
     pattern: str
     date_column: str
     batch_column: str | None
-    lookback_days: int = 1  # D30: file mode lists from the watermark minus these days
+    lookback_days: int = 1  # file mode lists from the watermark minus these days
 
 
 class SourceConfig(_Model):
@@ -265,7 +265,7 @@ class EntityConfig(_Model):
 
 
 def with_partition_columns(entity: EntityConfig) -> EntityConfig:
-    """D28: the columns `source.partitioning` derives count as schema columns."""
+    """The columns `source.partitioning` derives count as schema columns."""
     p = entity.source.partitioning
     if p is None:
         return entity

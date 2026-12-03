@@ -1,4 +1,4 @@
-"""#920: a commit conflict refreshes the table and recommits the data files already written."""
+"""A commit conflict refreshes the table and recommits the data files already written."""
 
 # pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportUnknownParameterType=false, reportMissingTypeStubs=false
 # ^ pyarrow ships no type stubs
@@ -131,7 +131,7 @@ def test_a_commit_between_load_and_commit_is_retried_on_the_fresh_table(catalog:
 
 
 def test_the_input_hash_is_asked_for_once_the_stream_was_read(catalog: SharedCatalog) -> None:  # fmt: skip
-    """#1056: the files read in full are known only when the last chunk was pulled."""
+    """The files read in full are known only when the last chunk was pulled."""
     read: list[int] = []
     schema = pa.schema([pa.field("id", pa.int64(), nullable=True)])
 
@@ -177,7 +177,7 @@ def test_a_reload_of_an_old_batch_is_not_mistaken_for_a_rival_s_copy(catalog: Sh
 
 
 def test_two_writers_with_one_key_on_one_base_commit_one_row(catalog: SharedCatalog) -> None:  # fmt: skip
-    """#549: both validated `unique` against the same snapshot; the one that loses the commit fails closed."""
+    """Both validated `unique` against the same snapshot; the one that loses the commit fails closed."""
     mine = catalog.load_table(IDENTIFIER)
     catalog.rivals, catalog.rival_id = 1, 7
     with pytest.raises(FloeRunError, match=r"unique key \(id\) already committed"):
@@ -211,7 +211,7 @@ def test_float_keys_compare_by_bits_as_the_tracker_does(catalog: SharedCatalog, 
 
 
 def test_sink_compression_and_row_group_size_shape_the_data_file_only(catalog: SharedCatalog) -> None:  # fmt: skip
-    """#1009: `options.compression` / `row_group_size` reach the Parquet file, not the table's properties."""
+    """`options.compression` / `row_group_size` reach the Parquet file, not the table's properties."""
     table = catalog.load_table(IDENTIFIER)
     parquet = parquet_properties("gzip", 4)
     write_table(table, reader(list(range(10))), "append", "run", "h", parquet=parquet)
@@ -224,7 +224,7 @@ def test_sink_compression_and_row_group_size_shape_the_data_file_only(catalog: S
 
 
 def test_overwrites_keep_the_manifest_list_bounded(catalog: SharedCatalog) -> None:
-    """#1132: PyIceberg kept every earlier overwrite's all-DELETED manifest, so each commit read one more."""
+    """PyIceberg kept every earlier overwrite's all-DELETED manifest, so each commit read one more."""
     for n in range(10):
         write_table(catalog.load_table(IDENTIFIER), reader([n]), "overwrite", f"run-{n}", "h")  # fmt: skip
     table = catalog.load_table(IDENTIFIER)

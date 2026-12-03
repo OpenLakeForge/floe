@@ -35,7 +35,7 @@ _REMOTE = ("s3://", "gs://", "gcs://", "abfs://", "abfss://", "az://")
 
 
 def _sorted(value: object) -> Any:
-    """`serde_json::to_value`: objects come out key-sorted."""
+    """`value` as plain JSON data with every object key-sorted, so a manifest is byte-stable."""
     if isinstance(value, BaseModel):
         value = value.model_dump(mode="json")
     if isinstance(value, dict):
@@ -142,8 +142,8 @@ class _Target:
 
 
 def _pii_key(entity: EntityConfig, column: PiiColumn) -> str | None:
-    """Only an exact `${VAR}` reference reaches a manifest (D20: no secrets). A literal hash key is
-    refused, not dropped: dropping it makes a manifest run hash with unsalted SHA-256 (#1006)."""
+    """Only an exact `${VAR}` reference reaches a manifest (no secrets). A literal hash key is
+    refused, not dropped: dropping it makes a manifest run hash with unsalted SHA-256."""
     key = column.key
     if key is None or re.fullmatch(r"\$\{[^{}]+\}", key):
         return key
@@ -160,7 +160,7 @@ def _pii_key(entity: EntityConfig, column: PiiColumn) -> str | None:
 def _secret(
     field: str, secret: SecretStr | None, pattern: str = _ENV_REF, target: str = "it"
 ) -> str | None:
-    """D20, as `_pii_key`: a secret reaches a manifest only as `${VAR}` references, which the run
+    """As `_pii_key`: a secret reaches a manifest only as `${VAR}` references, which the run
     expands. After `{{VAR}}` templating a field may hold a profile variable's literal value."""
     value = None if secret is None else secret.get_secret_value()
     if value is None or re.fullmatch(pattern, value):
@@ -177,7 +177,7 @@ def _sink(ctx: _Context, target: SinkTarget) -> Json:
         _Target(ctx, target).json(target.format),
         options=_sorted(target.options),
         partition_by=target.partition_by,
-        partition_spec=_sorted(target.partition_spec),  # #911
+        partition_spec=_sorted(target.partition_spec),
         merge=_sorted(target.merge),
         iceberg=_sorted(target.iceberg),
         delta=target.delta
@@ -239,7 +239,7 @@ def _entity(entity: EntityConfig, ctx: _Context, default_domain: str | None) -> 
                     "cast_mode": entity.source.cast_mode,
                     "options": _sorted(entity.source.options),
                 },
-                partitioning=_sorted(entity.source.partitioning),  # D28
+                partitioning=_sorted(entity.source.partitioning),
             ),
             "sinks": {
                 "accepted": _sink(ctx, sink.accepted),
@@ -350,7 +350,7 @@ def _runner_definition(definition: dict[str, object]) -> Json:
             v = dict(sorted(cast(dict[str, str], v).items()))
         runner[k] = v
     if kind == "kubernetes_job":
-        # `job_scope`, `domain_resources` and the pod options (#1065), only when set
+        # `job_scope`, `domain_resources` and the pod options, only when set
         runner |= {
             k: v for k, v in definition.items() if k not in runner and v is not None
         }
@@ -465,7 +465,7 @@ def _blocks(root: RootConfig) -> Json:
 
 
 def _sources(entities: list[Json]) -> list[Json] | None:
-    """D20: the named sources' index, derived from the entities that use them."""
+    """The named sources' index, derived from the entities that use them."""
     index: dict[str, Json] = {}
     for entity in entities:
         source = entity["source"]
@@ -524,7 +524,7 @@ def build_manifest(
         work_root = (work_root if work_root.strip() else _WORK_ROOT).replace("\\", "/")
     config_uri = _config_uri(options.config_arg, config_path, work_root)
     ctx = _Context(
-        # D20: in `image` runtime local paths resolve beside `config_uri`, never on the host
+        # in `image` runtime local paths resolve beside `config_uri`, never on the host
         Path(config_uri.removeprefix("local://")).parent
         if work_root is not None
         else normalize_local_path(config_path.parent),
@@ -557,7 +557,7 @@ def build_manifest(
         {
             "generated_at_ts_ms": 0,
             "floe_version": __version__,
-            "spec_version": f"{FLOE_VERSION[0]}.{FLOE_VERSION[1]}",  # D22
+            "spec_version": f"{FLOE_VERSION[0]}.{FLOE_VERSION[1]}",
         },
         manifest_name=options.manifest_name,
     )

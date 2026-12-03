@@ -76,7 +76,7 @@ def timed(spent: dict[str, float], phase: str) -> Generator[None]:
 
 @contextmanager
 def sink_write(plan: "Plan", sink: str, phase: str) -> Generator[None]:
-    """`timed`, and the sink's commit state for `run.failure.json`: unknown once the write starts, committed only once it returned (#1155)."""
+    """`timed`, and the sink's commit state for `run.failure.json`: unknown once the write starts, committed only once it returned."""
     plan.sinks[sink] = "unknown"
     with timed(plan.spent, phase):
         yield
@@ -105,7 +105,7 @@ def _chunks(entity: EntityConfig, path: Path, names: list[str], head: list[tuple
         case "xml":
             for x in read_xml(path, src.options, entity.schema_.columns[: len(names)]):
                 yield x.offset, x.df, None
-        case "json":  # #998
+        case "json":
             for j in read_json(path, src.options, entity.schema_.columns[: len(names)], src.cast_mode, JSON_CHUNK_ROWS, head):  # fmt: skip
                 yield j.offset, j.df, None
         case other:
@@ -202,7 +202,7 @@ class Plan:
     required: list[str]
     tracker: UniqueTracker
     pii_map: dict[str, str]
-    sinks: dict[str, str] = field(default_factory=lambda: {"rejected": "not_started", "accepted": "not_started"})  # fmt: skip  # #1155: `run()` passes its own, to report a failure
+    sinks: dict[str, str] = field(default_factory=lambda: {"rejected": "not_started", "accepted": "not_started"})  # fmt: skip  # `run()` passes its own, to report a failure
     spent: dict[str, float] = field(
         default_factory=dict[str, float]
     )  # seconds per phase, see PHASES
@@ -210,22 +210,22 @@ class Plan:
         default_factory=set[str]
     )  # files the precheck settles (unreadable header, rejected or aborted mismatch); they are settled before any file is read
     archive: tuple[str, StorageClient] | None = None
-    to_archive: list[InputFile] = field(default_factory=list[InputFile])  # fmt: skip  # moved after the sink commit (#914)
+    to_archive: list[InputFile] = field(default_factory=list[InputFile])  # fmt: skip  # moved after the sink commit
     run_id: str = ""
     rejected: tuple[str, StorageClient] | None = None  # `sink.rejected` URI and client
     table: "Table | None" = (
         None  # the Iceberg target whose keys seed the tracker (append)
     )
     history: pl.LazyFrame | None = (
-        None  # the target's key columns, cached on local disk (append, #1057)
+        None  # the target's key columns, cached on local disk (append)
     )
     merge_key: str | None = (
         None  # the merge key's unique check; its duplicates are rejected even under warn
     )
     merge_columns: list[str] = field(default_factory=list[str])  # its columns; a NULL there is rejected even under warn  # fmt: skip
     required_columns: list[str] = field(default_factory=list[str])  # every `nullable: false` column, key or not; a NULL there is the writer's to refuse  # fmt: skip
-    derived: dict[str, list[pl.Expr]] = field(default_factory=dict[str, list[pl.Expr]])  # D28: by input URI  # fmt: skip
-    root: str | None = None  # D29: the source root, when `source.partitioning` is set
+    derived: dict[str, list[pl.Expr]] = field(default_factory=dict[str, list[pl.Expr]])  # by input URI  # fmt: skip
+    root: str | None = None  # the source root, when `source.partitioning` is set
     rejected_table: "IcebergTarget | None" = None  # an Iceberg `sink.rejected`
     rejected_spills: list[tuple[Path, str]] = field(default_factory=list[tuple[Path, str]])  # fmt: skip  # its spilled chunks with their source file; one commit writes them all
 
@@ -267,7 +267,7 @@ def _typed(
 ) -> tuple[pl.DataFrame, pl.DataFrame, list[RowCheck]]:
     """The typed frame, the same rows before the casts (what the rejected sink holds) and the row checks, the reader's `read` first."""
     entity, src = plan.entity, plan.entity.source
-    # D28 (#913): the derived columns join after the file's own columns are normalised and matched
+    # the derived columns join after the file's own columns are normalised and matched
     df = apply_mismatch(normalize_columns(raw, plan.strategy), mismatch)
     if derived:
         df = df.with_columns(derived)
@@ -343,7 +343,7 @@ def run_file(plan: Plan, file: InputFile, path: Path, spill: Path) -> tuple[dict
     """
     entity, uri = plan.entity, file.source_uri
     derived = plan.derived.get(uri, [])
-    # D28: the derived columns come last in the schema and are not in the file
+    # the derived columns come last in the schema and are not in the file
     file_names = plan.names[: len(plan.names) - len(derived)]
     derived = [e.alias(n) for e, n in zip(derived, plan.names[len(file_names) :], strict=True)]  # fmt: skip
     declared = [n for n in declared_names(entity) if n not in plan.names[len(file_names) :]]  # fmt: skip
@@ -368,7 +368,7 @@ def run_file(plan: Plan, file: InputFile, path: Path, spill: Path) -> tuple[dict
         if entity.source.format == "xml":
             first, probe = [], xml_columns(path, entity.source.options)
         elif entity.source.format == "json":
-            # D40: every record's top-level keys; D41: only a file without records has nothing to compare
+            # every record's top-level keys; only a file without records has nothing to compare
             # a file listed as small is parsed once: the read reuses the probe's records (limit 0 keeps none)
             json_keys, head = json_probe(path, entity.source.options.json_mode or "array", JSON_CHUNK_ROWS if file.source_size is not None and file.source_size <= JSON_SINGLE_PASS_BYTES else 0)  # fmt: skip
             chunks = _chunks(entity, path, file_names, head)
@@ -380,7 +380,7 @@ def run_file(plan: Plan, file: InputFile, path: Path, spill: Path) -> tuple[dict
         plan.prechecked.add(uri)  # an unreadable header is settled too
         return failed(err, None)
     mismatch = plan_mismatch(entity, declared, probe)
-    # D28: the derived columns are declared (through partitioning), not input columns
+    # the derived columns are declared (through partitioning), not input columns
     mismatch.report["declared_columns_count"] += len(derived)
     if mismatch.rejected or mismatch.aborted:
         plan.prechecked.add(uri)
@@ -458,14 +458,14 @@ def run_file(plan: Plan, file: InputFile, path: Path, spill: Path) -> tuple[dict
         target, client = _rejected(plan, "reject")
         key = input_hash(
             entity, [file]
-        )  # per file, so a retry that claims a larger set overwrites the dead run's parts (#1197)
+        )  # per file, so a retry that claims a larger set overwrites the dead run's parts
         with sink_write(plan, "rejected", "rejected_write_ms"):
             if _parquet_rejected(plan):
                 frames = (output(plan, unspill(p)).with_columns(source_columns(plan, uri)) for p in spilled_rejected)  # fmt: skip
                 written = f"{target.rstrip('/')}/rows"  # apart from the raw copies in the rejected directory; a file can have many parts  # fmt: skip
                 write_rejected_parquet(
                     frames, client, written, "append", key
-                )  # always append, whatever the write_mode (#1254)
+                )  # always append, whatever the write_mode
             else:
                 written = write_rejected(output(plan, pl.concat(rejected)).with_columns(source_columns(plan, uri)), client, target, "append", key)  # fmt: skip
         rejected_path = written.removeprefix("local://")

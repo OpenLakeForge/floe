@@ -42,8 +42,8 @@ def archive_location(entity: EntityConfig, config_dir: Path, storages: StoragesC
 def list_source(entity: EntityConfig, config_dir: Path, storages: StoragesConfig | None, uri: str, client: StorageClient, full_refresh: bool = False) -> ResolvedInputs:  # fmt: skip
     """The source inputs; a local path keeps its globs relative to the config.
 
-    D31: the archive is never listed as source input; only a full refresh reads it, explicitly (D24).
-    D30: `file` mode with partitioning lists only from the state's window.
+    The archive is never listed as source input; only a full refresh reads it, explicitly.
+    `file` mode with partitioning lists only from the state's window.
     """
     src, archive = entity.source, archive_location(entity, config_dir, storages)
     p, root, state = src.partitioning, source_root(uri), None
@@ -58,11 +58,11 @@ def list_source(entity: EntityConfig, config_dir: Path, storages: StoragesConfig
             inputs = resolve_inputs(
                 config_dir, src.path if uri.startswith("local://") else uri, src.format, entity.name,
                 src.storage or "local", client, glob_override=src.options.glob, exclude=archive and archive[0],
-                recursive=bool(src.options.recursive) or p is not None,  # D28: partitioning lists recursively
+                recursive=bool(src.options.recursive) or p is not None,  # partitioning lists recursively
                 after=f"{root}/{after}" if after else "",
             )  # fmt: skip
         except NoInputsError:
-            # #1139: an empty incremental source has nothing pending; a full refresh still fails (a broken extraction)
+            # an empty incremental source has nothing pending; a full refresh still fails (a broken extraction)
             if entity.incremental_mode != "file" or full_refresh:
                 raise
             return ResolvedInputs([], [], "directory")
@@ -80,7 +80,7 @@ def list_source(entity: EntityConfig, config_dir: Path, storages: StoragesConfig
 
 
 def _with_archived(e: EntityConfig, archive: tuple[str, StorageClient], source: Callable[[], ResolvedInputs]) -> ResolvedInputs:  # fmt: skip
-    """D24: a full refresh reads `<archive>/<entity>/` first (by name; D29: in load order), then the source inputs; either may be empty, not both.
+    """A full refresh reads `<archive>/<entity>/` first (by name, in load order), then the source inputs; either may be empty, not both.
 
     Only "no inputs matched" counts as empty: any other listing error fails the refresh rather than rebuild from part of the inputs.
     """
@@ -93,8 +93,8 @@ def _with_archived(e: EntityConfig, archive: tuple[str, StorageClient], source: 
         return (
             source()
         )  # nothing archived: the source's "no input files matched" stands
-    if p is not None:  # D29: the archive keeps the partition sub-paths
-        # #939: D28 orders a day's batches by the source's modification time, which the copy's own does not keep
+    if p is not None:  # the archive keeps the partition sub-paths
+        # partitioning orders a day's batches by the source's modification time, which the copy's own does not keep
         index = read_source_mtime_index(client, f"{base}/{e.name}")
         kept = [replace(f, source_mtime=index.get(f.source_uri.removeprefix(f"{base}/{e.name}/")) or client.source_mtime(f.source_uri) or f.source_mtime) for f in old.files]  # fmt: skip
         old = in_load_order(

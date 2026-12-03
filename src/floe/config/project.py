@@ -41,7 +41,7 @@ ROOT_KEYS = (
 )
 SOURCE_KEYS = (
     *("format", "path", "storage", "filesystem", "options", "cast_mode"),
-    "partitioning",  # D28
+    "partitioning",
 )
 
 
@@ -79,7 +79,7 @@ class DomainConfig(BaseModel):
     name: str
     incoming_dir: str | None
     runner: str | None = None
-    defaults: Hash | None  # raw; `validate_domains` rejects the keys D7 forbids
+    defaults: Hash | None  # raw; `validate_domains` rejects the keys it may not set
     resolved_incoming_dir: str | None = None  # set by the template pass
 
 
@@ -431,7 +431,7 @@ def parse_root(doc: object, origins: IncludeOrigins) -> RootConfig:
 
 
 def validate_domains(config: RootConfig) -> None:
-    """D7 (#584 S6, S7): these are rejected at validate time."""
+    """These are rejected at validate time."""
     qualified = config_version(config.version) >= V0_3
     used = {e.domain for e in config.entities}  # the entity check reports a used domain
     for domain in config.domains:

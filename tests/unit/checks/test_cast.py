@@ -2,7 +2,7 @@
 
 Expected values come from the Rust 0.7 conformance cases `casts`, `casts_date`, `casts_datetime` and
 `casts_coerce`, except the `D9_*` tables: inputs where Rust 0.7 misreads the value and Floe Python
-deliberately differs (intentional delta D9, master issue #619).
+deliberately differs (an intentional difference).
 """
 
 import math
@@ -65,7 +65,7 @@ DATE_REJECTED = [
     "２０２４-01-01",
 ]  # fmt: skip
 
-# D9: Rust accepts these (years <= 0 stored one day late, spaces inside the value).
+# Rust accepts these (years <= 0 stored one day late, spaces inside the value).
 D9_DATE_REJECTED = [
     "2024- 01-01", "2024-01- 01", "2024 -01-01", "-2024-01-01", "-0001-01-01", "0000-01-01",
     "+10000-01-01",
@@ -107,7 +107,7 @@ DATETIME_OK = [
     ("24-01-01T10:00:00", at(10, d=(24, 1, 1))),
 ]
 
-# D9: Rust ignores the offset; Floe converts to UTC.
+# Rust ignores the offset; Floe converts to UTC.
 D9_DATETIME_OFFSETS = [
     ("2024-01-01T10:00:00+02:00", at(8)),
     ("2024-01-01T10:00:00-05:30", at(15, 30)),
@@ -136,7 +136,7 @@ DATETIME_REJECTED = [
     "1700000000", "abc", "2024-01-01T10:00:٣", "2024-01-01T10-00-00", "2024/01/01 10:00:00", "20240101T100000",
 ]  # fmt: skip
 
-# D9: Rust accepts these (second 61 dropped, trailing characters ignored, space accepted
+# Rust accepts these (second 61 dropped, trailing characters ignored, space accepted
 # before an offset or after the T, years <= 0 one day late, offset ignored).
 D9_DATETIME_REJECTED = [
     "2024-01-01T10:00:61", "2024-01-01T10:00:00garbage", "2024-01-01T10:00:00.5garbage",

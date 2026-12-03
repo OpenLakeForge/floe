@@ -96,7 +96,7 @@ def test_hash_matches_rust_recorded_output() -> None:
     recorded = {
         *accepted.drop_nulls(),
         *rejected.drop_nulls(),
-    }  # Rust masks rejected rows too (#604)
+    }  # Rust masks rejected rows too
     assert len(recorded) >= 10
     assert recorded <= mine
 

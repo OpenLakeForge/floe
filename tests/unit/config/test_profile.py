@@ -1,4 +1,4 @@
-"""Profile keys that were parsed and never applied are refused (#1009)."""
+"""Profile keys that were parsed and never applied are refused."""
 
 from pathlib import Path
 

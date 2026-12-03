@@ -255,7 +255,7 @@ def test_an_aborted_overwrite_that_accepted_no_rows_keeps_the_table(tmp_path: Pa
 
 @pytest.mark.parametrize("mode", ["overwrite", "append"])
 def test_a_failed_commit_leaves_the_input_unarchived(tmp_path: Path, catalog: LocalCatalog, monkeypatch: pytest.MonkeyPatch, mode: str) -> None:  # fmt: skip
-    """#914: archiving waits for the Iceberg commit, so a failed commit loses no rows."""
+    """Archiving waits for the Iceberg commit, so a failed commit loses no rows."""
     (tmp_path / "in").mkdir()
     (tmp_path / "in" / "orders.csv").write_text("id,name\n1,a\n")
     config(tmp_path, mode=mode)
@@ -285,7 +285,7 @@ def test_append_rejects_keys_already_in_the_table(tmp_path: Path, catalog: Local
 
 
 def test_append_scans_the_table_once_however_many_chunks_the_batch_has(tmp_path: Path, catalog: LocalCatalog, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
-    """#1057: the history was scanned once per chunk."""
+    """The history was scanned once per chunk."""
     run(tmp_path, "id,name\n1,a\n3,c\n", mode="append")
     monkeypatch.setattr(file_module, "read_csv", partial(read_csv, chunk_rows=2))
     scans: list[Table] = []
@@ -321,7 +321,7 @@ def test_add_columns_evolves_the_table(tmp_path: Path, catalog: LocalCatalog) ->
 
 
 def test_add_columns_reports_and_emits_the_columns_it_added(tmp_path: Path, catalog: LocalCatalog) -> None:  # fmt: skip
-    """#994"""
+    """`schema_evolution: add_columns` reports and emits the columns it added."""
     seen: list[dict[str, Any]] = []
     emit = Emitter(seen.append, "r")
     evolution = "schema_evolution: {mode: add_columns}"
@@ -364,7 +364,7 @@ def test_nulls_in_a_required_column_fail_the_write(tmp_path: Path, catalog: Loca
 
 @pytest.mark.parametrize("mode", ["overwrite", "append"])
 def test_an_entity_of_many_chunks_lands_as_one_snapshot(tmp_path: Path, catalog: LocalCatalog, monkeypatch: pytest.MonkeyPatch, mode: str) -> None:  # fmt: skip
-    """#1056: chunks are written as they are read, still in one commit."""
+    """Chunks are written as they are read, still in one commit."""
     monkeypatch.setattr(file_module, "read_csv", partial(read_csv, chunk_rows=3))
     (tmp_path / "in").mkdir()
     (tmp_path / "in" / "a.csv").write_text("id,name\n" + "".join(f"{i},n{i}\n" for i in range(20)))  # fmt: skip
@@ -422,7 +422,7 @@ def merges(monkeypatch: pytest.MonkeyPatch) -> Merges:
 
 
 def test_a_merge_without_the_merge_extra_names_it(tmp_path: Path, catalog: LocalCatalog, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
-    """Codex P1 on #1175: a manifest run skips validation, so the merge path itself names the missing extra."""
+    """A manifest run skips validation, so the merge path itself names the missing extra."""
     monkeypatch.setitem(sys.modules, "duckdb", None)
     monkeypatch.delitem(sys.modules, "floe.iceberg.merge", raising=False)
     with pytest.raises(FloeConfigError) as err:
@@ -431,7 +431,7 @@ def test_a_merge_without_the_merge_extra_names_it(tmp_path: Path, catalog: Local
 
 
 def test_an_iceberg_run_without_the_iceberg_extra_names_it(tmp_path: Path, catalog: LocalCatalog, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
-    """A manifest run skips validation, so the run itself names the missing extra (the #1175 gap)."""
+    """A manifest run skips validation, so the run itself names the missing extra."""
     monkeypatch.setitem(sys.modules, "pyiceberg", None)
     with pytest.raises(FloeConfigError) as err:
         run(tmp_path, "id,name\n1,a\n")
@@ -535,7 +535,7 @@ def test_a_null_key_row_with_a_null_in_a_nullable_false_non_key_column_is_not_fo
 
 
 def test_merge_keeps_the_key_of_the_latest_pending_file(tmp_path: Path, catalog: LocalCatalog, merges: Merges) -> None:  # fmt: skip
-    """#1090: a key repeated across pending files resolves to the latest file; within a file the first row wins."""
+    """A key repeated across pending files resolves to the latest file; within a file the first row wins."""
     (tmp_path / "in").mkdir()
     (tmp_path / "in" / "a.csv").write_text("id,name\n1,old\n2,b\n")
     (tmp_path / "in" / "b.csv").write_text("id,name\n1,new\n1,newer\n")
@@ -547,7 +547,7 @@ def test_merge_keeps_the_key_of_the_latest_pending_file(tmp_path: Path, catalog:
 
 
 def test_merge_archives_the_inputs_oldest_first(tmp_path: Path, catalog: LocalCatalog, merges: Merges, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
-    """#1090: a partial archive must leave the newest batch pending, never only an older one a retry would merge over it."""
+    """A partial archive must leave the newest batch pending, never only an older one a retry would merge over it."""
     (tmp_path / "in").mkdir()
     (tmp_path / "in" / "a.csv").write_text("id,name\n1,old\n")
     (tmp_path / "in" / "b.csv").write_text("id,name\n1,new\n")
@@ -564,7 +564,7 @@ def test_merge_archives_the_inputs_oldest_first(tmp_path: Path, catalog: LocalCa
 
 
 def test_merge_under_abort_keeps_the_file_order(tmp_path: Path, catalog: LocalCatalog, merges: Merges) -> None:  # fmt: skip
-    """#1090: abort commits the files before the aborted one, so the older file goes first and a retry never merges it over a newer one."""
+    """Abort commits the files before the aborted one, so the older file goes first and a retry never merges it over a newer one."""
     (tmp_path / "in").mkdir()
     (tmp_path / "in" / "a.csv").write_text("id,name\n1,old\n")
     (tmp_path / "in" / "b.csv").write_text("id,name\n1,new\n")
@@ -579,7 +579,7 @@ def test_merge_scd2_closes_the_changed_row_and_reports_the_counts(
     server: tuple[RestCatalog, CatalogDefinition],  # noqa: F811 -- the imported fixture
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """#997: the real DuckDB MERGE, on the in-process REST catalog of `test_merge_commit_retry.py`."""
+    """The real DuckDB MERGE, on the in-process REST catalog of `test_merge_commit_retry.py`."""
     _, definition = server
     monkeypatch.setattr(sink_module, "open_catalog", lambda *_: open_catalog(definition))  # pyright: ignore[reportUnknownLambdaType] -- stub  # fmt: skip
     monkeypatch.setattr(sink_module, "open_duckdb", lambda *_: open_duckdb(definition))  # pyright: ignore[reportUnknownLambdaType] -- stub
@@ -611,7 +611,7 @@ def test_full_refresh_with_merge_scd2_is_a_config_error(tmp_path: Path, catalog:
 
 
 def test_full_refresh_with_merge_scd1_rebuilds_the_table_from_the_inputs(tmp_path: Path, catalog: LocalCatalog, merges: Merges) -> None:  # fmt: skip
-    """#1091: a row gone from the inputs leaves the table; a key in two files keeps the latest (#1090)."""
+    """A row gone from the inputs leaves the table; a key in two files keeps the latest."""
     run(tmp_path, "id,name\n1,a\n2,b\n9,gone\n", mode="merge_scd1")
     (tmp_path / "in" / "orders.csv").write_text("id,name\n1,old\n2,b\n")
     (tmp_path / "in" / "zz.csv").write_text("id,name\n1,new\n")
@@ -656,7 +656,7 @@ def test_a_merge_key_column_cannot_be_added_by_evolution(tmp_path: Path, catalog
     with pytest.raises(FloeRunError, match="iceberg schema evolution failed: merge key columns cannot be added: qty$"):  # fmt: skip
         run_entity(root.entities[0], tmp_path, "0.3", storages=root.storages, emit=NO_EVENTS, catalogs=root.catalogs)  # fmt: skip
     assert rows(catalog) == [(1, "a")]
-    # #1091: a refresh keeps the guard
+    # a refresh keeps the guard
     with pytest.raises(FloeRunError, match="merge key columns cannot be added: qty$"):
         run_project(tmp_path / "config.yml", root, full_refresh=True)
     assert rows(catalog) == [(1, "a")]
@@ -676,7 +676,7 @@ def test_d28_partition_spec_on_the_derived_date(tmp_path: Path, catalog: LocalCa
 
 
 def test_a_manifest_run_keeps_the_partition_spec(tmp_path: Path, catalog: LocalCatalog, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
-    """#911: `run --manifest` creates the table with the config's spec (D28 derived column, D12 bucket)."""
+    """`run --manifest` creates the table with the config's spec (derived partition column, bucket)."""
     (tmp_path / "in/2026/10/24/a1").mkdir(parents=True)
     (tmp_path / "in/2026/10/24/a1/orders.csv").write_text("id,name\n1,a\n")
     config(tmp_path, partition="partition_spec: [{column: ingest_date, transform: day}, {column: id, transform: bucket, num_buckets: 4}]")  # fmt: skip
@@ -698,7 +698,7 @@ def test_a_manifest_run_keeps_the_partition_spec(tmp_path: Path, catalog: LocalC
 
 
 def dead_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, **values: str) -> tuple[Callable[[str], dict[str, Any]], Path]:  # fmt: skip
-    """#545: an append in `file` mode commits, dies before promote, and its claims expire; returns a runner and the state."""
+    """An append in `file` mode commits, dies before promote, and its claims expire; returns a runner and the state."""
     (tmp_path / "in").mkdir()
     (tmp_path / "in" / "orders.csv").write_text("id,name\n1,a\n2,b\n")
     config(tmp_path, **({"mode": "append"} | values))
@@ -726,7 +726,7 @@ def dead_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, **values: str) -> 
 
 
 def test_a_retry_skips_the_batch_a_dead_run_committed(tmp_path: Path, catalog: LocalCatalog, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
-    """#545 S3: the run died after its commit, before promote; once its claim expires, the retry reads nothing."""
+    """The run died after its commit, before promote; once its claim expires, the retry reads nothing."""
     go, state = dead_run(tmp_path, monkeypatch)
 
     def broken(*_: object) -> None:
@@ -745,7 +745,7 @@ def test_a_retry_skips_the_batch_a_dead_run_committed(tmp_path: Path, catalog: L
 
 
 def test_a_retry_with_a_new_input_skips_only_the_dead_runs_batch(tmp_path: Path, catalog: LocalCatalog, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
-    """#545 S4: file B arrived before the retry; the dead run's batch is re-derived from its expired claims."""
+    """File B arrived before the retry; the dead run's batch is re-derived from its expired claims."""
     go, state = dead_run(tmp_path, monkeypatch)
     (tmp_path / "in" / "b.csv").write_text("id,name\n3,c\n")
     report = go("retry")
@@ -793,7 +793,7 @@ def test_find_committed_walks_back_to_the_claim(tmp_path: Path, catalog: LocalCa
 
 
 def test_a_commit_conflict_that_finds_the_batch_committed_reports_the_files_skipped(tmp_path: Path, catalog: LocalCatalog, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
-    """#920: `write_table` says another run committed the batch; the files are reported like the guard does."""
+    """`write_table` says another run committed the batch; the files are reported like the guard does."""
     real = sink_module.write_iceberg
 
     def conflicted(*args: Any) -> Any:
@@ -810,7 +810,7 @@ def test_a_run_opens_the_catalog_once_and_the_next_run_opens_it_again(
     server: tuple[RestCatalog, CatalogDefinition],  # noqa: F811 -- the imported fixture
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """#1101: two entities on one catalog share its init (`/v1/config`, the OAuth token); a new run starts clean."""
+    """Two entities on one catalog share its init (`/v1/config`, the OAuth token); a new run starts clean."""
     _, definition = server
     (tmp_path / "in").mkdir()
     (tmp_path / "in" / "orders.csv").write_text("id,name\n1,a\n")
@@ -865,7 +865,7 @@ def test_rejected_iceberg_keeps_the_raw_values_as_strings(tmp_path: Path, catalo
 
 
 def test_rejected_iceberg_is_at_least_once_a_retry_appends_its_rows_again(tmp_path: Path, catalog: LocalCatalog, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
-    """#1158: the quarantine commit lands before the accepted one; a retry appends, so no newly rejected row is lost."""
+    """The quarantine commit lands before the accepted one; a retry appends, so no newly rejected row is lost."""
     commit = catalog.commit_table
 
     def accepted_fails(table: Table, *args: Any) -> Any:

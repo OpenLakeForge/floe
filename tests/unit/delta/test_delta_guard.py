@@ -1,4 +1,4 @@
-"""#1340: the retry guard of a Delta append (the `txn` action)."""
+"""The retry guard of a Delta append (the `txn` action)."""
 
 # pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportMissingTypeStubs=false
 # ^ deltalake and pyarrow ship no type stubs
@@ -85,7 +85,7 @@ def test_a_retry_after_a_commit_that_was_not_promoted_adds_no_rows(tmp_path: Pat
 
 
 def test_a_retry_replays_an_input_replaced_after_the_dead_runs_commit(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
-    """#1427: the dead batch is still found by the claims' size and mtime, but only its unchanged input is skipped."""
+    """The dead batch is still found by the claims' size and mtime, but only its unchanged input is skipped."""
     entity = project(tmp_path, "incremental_mode: file")
     (tmp_path / "in" / "more.csv").write_text("id,name\n4,d\n")
     die_after_commit(entity, tmp_path, monkeypatch)
@@ -302,7 +302,7 @@ def test_concurrent_runs_of_one_batch_commit_it_once(tmp_path: Path, monkeypatch
 
 
 def test_a_commit_from_before_the_dead_runs_claim_is_not_its_commit(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
-    """#1354: run 1 commits, the state is reset, run 2 dies after its claim and before its commit; run 3 reloads the batch."""
+    """Run 1 commits, the state is reset, run 2 dies after its claim and before its commit; run 3 reloads the batch."""
     entity = project(tmp_path, "incremental_mode: file")
     run_entity(entity, tmp_path, "0.3")
     assert reset_entity_state(str(tmp_path / "config.yml"), "orders")
@@ -329,13 +329,15 @@ def test_a_commit_from_before_the_dead_runs_claim_is_not_its_commit(tmp_path: Pa
 
 
 def test_a_dead_runs_commit_stamped_before_the_fix_is_still_its_commit(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
-    """#1354: a run that committed with the old constant `txn` version 1 and died across the upgrade is not appended twice."""
+    """A run that committed with the old constant `txn` version 1 and died across the upgrade is not appended twice."""
     entity = project(tmp_path, "incremental_mode: file")
 
     def legacy(
         run_id: str, h: str | None, _claimed: int | None = None
     ) -> CommitProperties:
-        return stamp(run_id, h, 1)  # the constant version every `txn` had before #1354
+        return stamp(
+            run_id, h, 1
+        )  # the version every `txn` had before it carried the claim time
 
     monkeypatch.setattr(write_module, "stamp", legacy)
     die_after_commit(entity, tmp_path, monkeypatch)

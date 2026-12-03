@@ -1,4 +1,4 @@
-"""`floe maintain`: Iceberg table maintenance for the entities' accepted sinks (#618, Python only)."""
+"""`floe maintain`: Iceberg table maintenance for the entities' accepted sinks (Python only)."""
 
 # pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false
 # ^ pyarrow ships no type stubs
@@ -23,7 +23,7 @@ from floe.storage.s3 import S3Client
 if TYPE_CHECKING:
     from pyiceberg.table import Table
 
-# the retention floor (#545 decision 4): the retry guard reads snapshot summaries this recent
+# the retention floor (the retry guard's window): the retry guard reads snapshot summaries this recent
 FLOOR_DAYS, FLOOR_SNAPSHOTS = 7, 10
 # an orphan younger than the delay may be a file an in-flight `floe run` has not committed yet
 ORPHAN_DELAY_DAYS, ORPHAN_FLOOR_DAYS = 3, 1

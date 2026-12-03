@@ -432,7 +432,7 @@ def test_cli_failed_run_emits_fail(
 ) -> None:
     assert cli_run(tmp_path, monkeypatch, server.url, "missing.csv") == 1
     types = [b["eventType"] for b in server.bodies]
-    assert types == ["START", "FAIL"]  # no entity starts on unresolved inputs (#864)
+    assert types == ["START", "FAIL"]  # no entity starts on unresolved inputs
 
 
 def test_cli_config_failing_validation_emits_start_then_fail(
@@ -509,7 +509,7 @@ def test_api_run_posts_the_same_lineage_as_the_cli(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """#989: in-process `floe.run` posts what `floe run -c` posts."""
+    """In-process `floe.run` posts what `floe run -c` posts."""
     import floe
 
     assert cli_run(tmp_path, monkeypatch, server.url, file) == code
@@ -549,7 +549,7 @@ def test_lineage_error_on_the_failure_path_does_not_mask_the_run_error(
 
 
 def test_a_cancelled_attempt_counts_as_failed_even_if_its_worker_reports_success(monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
-    """#886: a socket shut down mid-headers can read as a 200; a cancelled attempt must still fail."""
+    """A socket shut down mid-headers can read as a 200; a cancelled attempt must still fail."""
     reported = threading.Event()
 
     def send(self: OpenLineageObserver, data: bytes, timeout: float, attempt: Any) -> None:  # fmt: skip

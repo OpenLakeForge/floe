@@ -1,4 +1,4 @@
-"""Classify the change between two business-owned entity projections (#1472)."""
+"""Classify the change between two business-owned entity projections."""
 
 from __future__ import annotations
 

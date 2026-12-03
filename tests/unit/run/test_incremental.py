@@ -89,7 +89,7 @@ def test_failed_run_releases_its_claims(tmp_path: Path, monkeypatch: pytest.Monk
 
 
 def test_a_failure_after_the_sink_commit_promotes_the_written_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
-    """#915: once the rows are in the sink, a later failure must not release the claims (a rerun would append them again)."""
+    """Once the rows are in the sink, a later failure must not release the claims (a rerun would append them again)."""
     setup(tmp_path)
     config = tmp_path / "config.yml"
     config.write_text(config.read_text().replace("    sink:", "    sink:\n      write_mode: append"))  # fmt: skip
@@ -123,7 +123,7 @@ def test_aborted_run_releases_its_claims(tmp_path: Path) -> None:
 def test_an_abort_promotes_the_files_written_before_it(
     tmp_path: Path, mode: str
 ) -> None:
-    """#918 (#545 S5): a's rows are written before b aborts; once b is fixed, the rerun holds a's rows once.
+    """a's rows are written before b aborts; once b is fixed, the rerun holds a's rows once.
 
     `append` promotes a, so the rerun skips it; `overwrite` releases a, so the rerun rebuilds from both.
     """
@@ -201,7 +201,7 @@ def test_claims_are_renewed_while_the_entity_runs(tmp_path: Path, monkeypatch: p
 def test_state_files_are_never_inputs_on_a_repeated_recursive_run(
     tmp_path: Path,
 ) -> None:
-    """D23: with a recursive `*` the default state under `.floe/` must not be read as an input."""
+    """With a recursive `*` the default state under `.floe/` must not be read as an input."""
     entity = setup(tmp_path, src="./in/**/*")
     (tmp_path / "in/orders.csv").write_text("id\n1\n")
     go(entity, tmp_path, "r1")
@@ -232,7 +232,7 @@ def test_glob_with_a_parent_directory_component_resolves(tmp_path: Path) -> None
 
 @pytest.mark.parametrize(("mode", "moved"), [("archive", True), ("none", True), ("file", False)])  # fmt: skip
 def test_archive_follows_rust_archive_enabled(tmp_path: Path, mode: str, moved: bool) -> None:  # fmt: skip
-    """#824: only `archive`, or `none` with `sink.archive`, moves the source (Rust `archive_enabled()`)."""
+    """Only `archive`, or `none` with `sink.archive`, moves the source (Rust `archive_enabled()`)."""
     setup(tmp_path, mode=mode)
     config = tmp_path / "config.yml"
     config.write_text(config.read_text().replace("      rejected:", "      archive: {path: ./arch}\n      rejected:"))  # fmt: skip
@@ -246,7 +246,7 @@ def test_archive_follows_rust_archive_enabled(tmp_path: Path, mode: str, moved: 
 
 
 def test_a_failed_parquet_write_leaves_the_input_unarchived(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
-    """#914: archiving waits for the sink commit, so a failed write loses no rows."""
+    """Archiving waits for the sink commit, so a failed write loses no rows."""
     setup(tmp_path, mode="archive")
     config = tmp_path / "config.yml"
     config.write_text(config.read_text().replace("      rejected:", "      archive: {path: ./arch}\n      rejected:"))  # fmt: skip
@@ -262,7 +262,7 @@ def test_a_failed_parquet_write_leaves_the_input_unarchived(tmp_path: Path, monk
 
 
 def test_bare_source_filename_roots_the_state_in_the_config_dir(tmp_path: Path) -> None:
-    """#813: `orders.csv` gets the same default state as `./orders.csv`, not one under the file."""
+    """`orders.csv` gets the same default state as `./orders.csv`, not one under the file."""
     entity = setup(tmp_path, src="orders.csv")
     (tmp_path / "orders.csv").write_text("id\n1\n")
     go(entity, tmp_path, "r1")
@@ -286,7 +286,7 @@ def _overlap(tmp_path: Path, sink: str) -> Any:
 
 
 def test_a_sink_over_the_source_fails_before_any_write(tmp_path: Path) -> None:
-    """#931 (D34): the input stays put, with its bytes, and nothing is archived or written."""
+    """The input stays put, with its bytes, and nothing is archived or written."""
     entity = _overlap(tmp_path, "./in")
     with pytest.raises(FloeConfigError, match="lies under sink.accepted.path"):
         go(entity, tmp_path, "r1")
@@ -327,7 +327,7 @@ def test_merge_modes_skip_the_entity_while_another_run_holds_a_live_claim(
 
 
 def test_overlap_is_judged_by_where_a_symlink_lands(tmp_path: Path) -> None:
-    """#931: `out/link/../x` resolves beside `deep`, not under `out`; a link into the sink is under it."""
+    """`out/link/../x` resolves beside `deep`, not under `out`; a link into the sink is under it."""
     sink = tmp_path / "out"
     (tmp_path / "other/deep").mkdir(parents=True)
     sink.mkdir()

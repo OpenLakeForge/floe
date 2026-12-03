@@ -51,7 +51,7 @@ class CatalogDefinition(_Model):
     scope: str | None = None
     warehouse_storage: str | None
     warehouse_prefix: str | None
-    # Glue only; `allow_takeover` is accepted and ignored (D42)
+    # Glue only; `allow_takeover` is accepted and ignored
     region: str | None = None
     database: str | None = None
     create_database_if_missing: bool = True

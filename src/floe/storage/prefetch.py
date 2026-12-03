@@ -1,4 +1,4 @@
-"""Download the inputs of one entity a few files ahead of the one being read (#1102)."""
+"""Download the inputs of one entity a few files ahead of the one being read."""
 
 from collections import deque
 from collections.abc import Generator, Iterable

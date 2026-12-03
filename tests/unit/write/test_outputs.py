@@ -106,7 +106,7 @@ def check(case: str, base: Path, entities: list[str]) -> None:
             actual[f"rejected/{e}/part-UUID" + (f"-{i + 1}" if i else "") + ".csv"] = text  # fmt: skip
     assert sorted(actual) == sorted(expected)
     for name, value in expected.items():
-        if name.endswith(".csv"):  # the writer gets no `__floe_run_id`, `__floe_source_uri` (#1384): the run adds them, so drop them from the golden  # fmt: skip
+        if name.endswith(".csv"):  # the writer gets no `__floe_run_id`, `__floe_source_uri`: the run adds them, so drop them from the golden  # fmt: skip
             got, golden = (list(csv.reader(io.StringIO(str(t)))) for t in (actual[name], value))  # fmt: skip
             assert got == [r[:-2] for r in golden], name
             continue
@@ -229,7 +229,7 @@ def test_overwrite_replaces_a_symlinked_part_without_touching_its_target(tmp_pat
 
 
 def test_overwrite_failing_on_part_two_keeps_the_previous_parts(tmp_path: Path) -> None:
-    """#1054: the old parts are deleted only after every new part was written."""
+    """The old parts are deleted only after every new part was written."""
     base = f"local://{tmp_path}"
     old = pl.DataFrame({"a": [1, 2, 3]})
     write_accepted([old], LOCAL, base, "overwrite")
@@ -277,7 +277,7 @@ def test_splits_at_max_size_per_file_and_writes_an_empty_part(tmp_path: Path) ->
 
 
 def test_frames_are_regrouped_into_parts_as_they_arrive(tmp_path: Path) -> None:
-    """#1056: the stream is pooled up to a part, never collected whole."""
+    """The stream is pooled up to a part, never collected whole."""
     options = SinkOptions(compression="snappy", row_group_size=10, max_size_per_file=8 * 40)  # fmt: skip
     pulled: list[int] = []
 
@@ -307,7 +307,7 @@ def test_append_failing_on_part_two_deletes_the_part_it_wrote(tmp_path: Path) ->
 
 
 def test_a_failed_publish_never_shows_part_zero_without_the_higher_parts(tmp_path: Path) -> None:  # fmt: skip
-    """#1423: parts are published last to first, so a visible part 0 means every part is visible."""
+    """Parts are published last to first, so a visible part 0 means every part is visible."""
 
     class FailingCopy(LocalClient):
         copies = 0
@@ -355,7 +355,7 @@ def test_append_ignores_staged_leftovers_of_a_killed_run(tmp_path: Path) -> None
 
 
 def test_file_end_splits_the_parts_per_input_file(tmp_path: Path) -> None:
-    """#1424: a file still splits at `max_size_per_file`; one that filled its parts exactly gets no extra part, one with no frame gets `file_end`."""
+    """A file still splits at `max_size_per_file`; one that filled its parts exactly gets no extra part, one with no frame gets `file_end`."""
     options = SinkOptions(compression="snappy", row_group_size=10, max_size_per_file=8 * 40)  # fmt: skip
     end = pl.DataFrame(schema={"a": pl.Int64})
     frames = [pl.DataFrame({"a": list(range(80))}), end, pl.DataFrame({"a": list(range(80, 110))}), end, end]  # fmt: skip
@@ -383,7 +383,7 @@ def write_one_accepted(df: pl.DataFrame, client: StorageClient, base: str) -> ob
 def test_write_oserror_is_a_floe_error(
     tmp_path: Path, write: Callable[..., object]
 ) -> None:
-    """#878: a sink whose parent is a file fails like Rust's `io::Error`, not with a traceback."""
+    """A sink whose parent is a file fails like Rust's `io::Error`, not with a traceback."""
     (tmp_path / "file").write_text("x")
     with pytest.raises(FloeError, match=r"^Not a directory \(os error 20\)$"):
         write(

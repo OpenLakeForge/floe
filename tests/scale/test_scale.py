@@ -1,4 +1,4 @@
-"""#558: a generated 200-entity project through validate, manifest generate and runs, with runtime and peak RSS printed.
+"""A generated 200-entity project through validate, manifest generate and runs, with runtime and peak RSS printed.
 
 Run with `pytest -m scale tests/scale -rP` (nightly, `.github/workflows/python-integration.yml`); excluded from
 `pytest` by default. `FLOE_SCALE_ENTITIES` changes N. Every `floe` call is a child process, so the peak RSS

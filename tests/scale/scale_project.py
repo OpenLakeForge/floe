@@ -1,4 +1,4 @@
-"""#558: a generated Floe project of N small entities, so the scale suite commits a script and not hundreds of YAML files.
+"""A generated Floe project of N small entities, so the scale suite commits a script and not hundreds of YAML files.
 
 The layout is the split project of `example/project/`: a root `config.yml`, `sources.yml` with three named sources,
 and one `domains/<domain>/_domain.yml` (defaults) plus one `<entity>.yml` per entity. The output is a pure function of

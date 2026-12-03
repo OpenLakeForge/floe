@@ -1,4 +1,4 @@
-"""Verification of an S3-compatible provider (#1269 Scaleway, #1270 OVHcloud): one command per provider.
+"""Verification of an S3-compatible provider (Scaleway, OVHcloud): one command per provider.
 
 Opt-in: skipped unless `FLOE_S3COMPAT_ENDPOINT` and `FLOE_S3COMPAT_BUCKET` are set. Credentials come from
 `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`, as Floe's own S3 client reads them. Optional:
@@ -42,7 +42,7 @@ pytestmark = [
     ),
 ]
 
-# the #1271 source mtime index is written for a partitioned archive only
+# the source mtime index is written for a partitioned archive only
 PARTITIONING = 'partitioning: {pattern: "{yyyy}/{MM}/{dd}/{batch}", date_column: day}, '
 
 CONFIG = """\

@@ -1,4 +1,4 @@
-"""D28: `source.partitioning`, the date and batch of each input from its directory, and the load order."""
+"""`source.partitioning`, the date and batch of each input from its directory, and the load order."""
 
 import re
 from datetime import date, datetime, timedelta
@@ -12,7 +12,7 @@ from floe.storage.inputs import InputFile, ResolvedInputs
 _TOKEN = re.compile(r"\{(yyyy|MM|dd|HH|batch)\}")  # validated: no other token
 _GROUP = {"yyyy": r"\d{4}", "MM": r"\d{2}", "dd": r"\d{2}", "HH": r"\d{2}", "batch": r"[^/]+"}  # fmt: skip
 _FRACTION = re.compile(r"(?:\.(\d+))?Z$")
-_ARCHIVED = re.compile(r"__run-(?!.*__run-).*__src-[0-9a-f]{16}(?=(?:\.[^.]*)?$)")  # D29 suffix  # fmt: skip
+_ARCHIVED = re.compile(r"__run-(?!.*__run-).*__src-[0-9a-f]{16}(?=(?:\.[^.]*)?$)")  # the archive suffix  # fmt: skip
 
 
 class Partition(NamedTuple):
@@ -53,8 +53,8 @@ def _mtime(file: InputFile) -> str:
 def in_load_order(p: SourcePartitioning, entity: str, root: str, inputs: ResolvedInputs, archived: bool = False, start: date | None = None) -> ResolvedInputs:  # fmt: skip
     """By date, then batch (earliest modification time, then name), then file name; hash batches don't sort by name.
 
-    D29: `archived` inputs sort by their original name, so a full refresh replays the files in their first order.
-    D30: a file dated before `start` is dropped, whatever the listing returned.
+    `archived` inputs sort by their original name, so a full refresh replays the files in their first order.
+    A file dated before `start` is dropped, whatever the listing returned.
     """
     of = {f.source_uri: partition_of(p, entity, root, f.source_uri) for f in inputs.files}  # fmt: skip
     if start is not None:
@@ -85,20 +85,20 @@ def partition_date(p: SourcePartitioning, entity: str, root: str, uri: str) -> d
 
 
 def window(p: SourcePartitioning, entity: str, root: str, state: EntityState | None) -> date | None:  # fmt: skip
-    """D30: the first date a file-mode run lists, the watermark minus `lookback_days`.
+    """The first date a file-mode run lists, the watermark minus `lookback_days`.
 
     An outstanding claim holds it back to the claim's date, so a crashed run's files stay listed until it is retried.
     """
     if state is None or not (state.watermark or state.pruned_before):
         return None
-    # #949: never before `pruned_before`, whatever `lookback_days` became
+    # never before `pruned_before`, whatever `lookback_days` became
     floor = date.fromisoformat(state.pruned_before or date.min.isoformat())
     start = max(floor, date.fromisoformat(state.watermark) - timedelta(days=p.lookback_days)) if state.watermark else floor  # fmt: skip
     return min([start, *(d for u in state.claims if (d := partition_date(p, entity, root, u)))])  # fmt: skip
 
 
 def listing_start(p: SourcePartitioning, start: date) -> str | None:
-    """D30: the pattern up to `{dd}` for the day before `start`, which `start` and every later day sort after; None when the date does not lead the pattern.
+    """The pattern up to `{dd}` for the day before `start`, which `start` and every later day sort after; None when the date does not lead the pattern.
 
     The day before, not `start`: SeaweedFS treats `StartAfter` as a directory marker and skips that whole directory.
     """
@@ -109,10 +109,10 @@ def listing_start(p: SourcePartitioning, start: date) -> str | None:
 
 
 def advance(p: SourcePartitioning, entity: str, root: str, state: EntityState, promoted: list[str]) -> None:  # fmt: skip
-    """D30, on promote: the watermark moves to the latest date promoted, never back.
+    """On promote: the watermark moves to the latest date promoted, never back.
 
     Without one (a first run, or after a failed full refresh), every file in the state counts.
-    #949: `pruned_before` moves to the window start, never back nor past a claim's date, and `files` drops the entries
+    `pruned_before` moves to the window start, never back nor past a claim's date, and `files` drops the entries
     dated before it, in the same state write.
     """
     known = promoted if state.watermark else [*promoted, *state.files]

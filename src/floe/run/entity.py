@@ -76,7 +76,7 @@ from floe.write.outputs import (
     write_accepted,
 )
 
-# #1156: the entity's cumulative wall-clock phases (`timings_ms` in run.json); a phase that did not run is null.
+# the entity's cumulative wall-clock phases (`timings_ms` in run.json); a phase that did not run is null.
 # ponytail: no commit_ms: `write_iceberg` commits inside PyIceberg's append, so `accepted_write_ms` includes the commit.
 PHASES = ("list_ms", "download_wait_ms", "read_validate_ms", "rejected_write_ms", "accepted_write_ms", "archive_ms")  # fmt: skip
 
@@ -113,7 +113,7 @@ def _real(uri: str) -> str:
 def _refuse_overlap(
     who: str, sink: str, inputs: list[InputFile], what: str = "sink.accepted.path"
 ) -> None:
-    """D34: an input under a Parquet sink (accepted, or a Parquet rejected sink) would be deleted or re-read as one of its parts."""
+    """An input under a Parquet sink (accepted, or a Parquet rejected sink) would be deleted or re-read as one of its parts."""
     root = _real(sink).rstrip("/") + "/"
     for f in inputs:
         if _real(f.source_uri).startswith(root):
@@ -125,7 +125,7 @@ def _subdir(plan: Plan, file: InputFile) -> str:
 
 
 def _write_mtime_index(plan: Plan) -> None:
-    """#1271: a full refresh of a partitioned archive orders a day's batches by these (see `write_source_mtime_index`)."""
+    """A full refresh of a partitioned archive orders a day's batches by these (see `write_source_mtime_index`)."""
     if plan.archive is None or plan.entity.source.partitioning is None:
         return
     base, client = plan.archive
@@ -137,20 +137,20 @@ def _write_mtime_index(plan: Plan) -> None:
 def _archive(plan: Plan, file: InputFile) -> str | None:
     """Move the source file to `<archive>/<entity>/<stem>__run-…__src-….<ext>`.
 
-    D29: with `source.partitioning`, its partition sub-path is kept: `<archive>/<entity>/yyyy/MM/dd/<batch>/<stem>__run-…`.
+    With `source.partitioning`, its partition sub-path is kept: `<archive>/<entity>/yyyy/MM/dd/<batch>/<stem>__run-…`.
     """
     if plan.archive is None:
         return None
     base, client = plan.archive
     if file.source_uri.startswith(f"{base}/"):
-        return None  # D24: an archived input stays put
+        return None  # an archived input stays put
     # copy, then delete the source; the report shows a local target as a path
     uri = archive_input_file(client, plan.run_id, plan.entity.name, lambda rel: f"{base}/{rel}", file, _subdir(plan, file))  # fmt: skip
     return uri.removeprefix("local://")
 
 
 def _key_cache(plan: Plan, client: StorageClient, base: str, temp: Path, parts: list[str] | None, delta: Any = False) -> pl.LazyFrame | None:  # fmt: skip
-    """Append mode: the key columns of the target's existing data, written once to local disk (#1057).
+    """Append mode: the key columns of the target's existing data, written once to local disk.
 
     Each chunk then joins its keys against this cache, so the target is read once per entity and
     memory follows the chunk, not the history. `parts`: the Parquet parts the retry guard listed, else they are listed here.
@@ -192,13 +192,13 @@ def _report_names(
 
 
 def _derived(entity: EntityConfig, source_uri: str, archive: str | None, files: list[InputFile]) -> dict[str, list[pl.Expr]]:  # fmt: skip
-    """D28: each input's date (and batch) column values, from its path."""
+    """Each input's date (and batch) column values, from its path."""
     p = entity.source.partitioning
     if p is None:
         return {}
     root, out = source_root(source_uri), dict[str, list[pl.Expr]]()
     for f in files:
-        archived = archive and f.source_uri.startswith(f"{archive}/")  # D29: a full refresh  # fmt: skip
+        archived = archive and f.source_uri.startswith(f"{archive}/")  # a full refresh  # fmt: skip
         part = partition_of(p, entity.name, f"{archive}/{entity.name}" if archived else root, f.source_uri)  # fmt: skip
         out[f.source_uri] = [pl.lit(part.when).alias(p.date_column)]
         if p.batch_column:
@@ -238,7 +238,7 @@ def run_entity(
     except BaseException:
         if inc.committed is None:
             inc.release()  # a failed entity leaves no claims behind
-        else:  # #915: the sink holds the rows, so a release would let a rerun write them again
+        else:  # the sink holds the rows, so a release would let a rerun write them again
             inc.finish(inc.committed)
         raise
     inc.finish(run.report["files"])
@@ -257,12 +257,10 @@ def _run_entity(
     listed: ResolvedInputs | None,
     sinks: dict[str, str] | None,
 ) -> EntityRun:
-    entity = with_partition_columns(
-        entity
-    )  # D28: the derived columns are schema columns
+    entity = with_partition_columns(entity)  # derived columns are schema columns
     merging = entity.sink.write_mode in ("merge_scd1", "merge_scd2")
     configured = entity  # the sink still checks a merge's key against the table
-    # #1091: a full refresh rebuilds a merge_scd1 table from every input in one commit
+    # a full refresh rebuilds a merge_scd1 table from every input in one commit
     if inc.full_refresh and entity.sink.write_mode == "merge_scd1":
         entity = entity.model_copy(update={"sink": entity.sink.model_copy(update={"write_mode": "overwrite"})})  # fmt: skip
     sink = entity.sink
@@ -353,7 +351,7 @@ def _run_entity(
         plan.table = existing_table(target)  # fmt: skip  # seeds the unique tracker, and the retry guard
 
     def source() -> ResolvedInputs:
-        # `listed`: the run's pre-check already listed the source (#864)
+        # `listed`: the run's pre-check already listed the source
         return (
             listed
             if listed is not None
@@ -364,7 +362,7 @@ def _run_entity(
 
     with timed(plan.spent, "list_ms") if listed is None else nullcontext():
         inputs = source()
-    if inputs.warning:  # D30
+    if inputs.warning:
         emit("log", log_level="warn", code=None, message=inputs.warning, entity=entity.name, input=None)  # fmt: skip
     if entity.source.partitioning and entity.incremental_mode == "file":
         dated = entity.source.partitioning, entity.name, source_root(source_uri)
@@ -372,7 +370,7 @@ def _run_entity(
         inc.dated = partial(partition_date, *dated)
     archive = plan.archive  # a full refresh lists it too
     plan.derived = _derived(entity, source_uri, archive and archive[0], inputs.files)
-    # D34 (#931): same store only (a bucket name repeats across endpoints); before the claim, so a refusal leaves nothing to release
+    # same store only (a bucket name repeats across endpoints); before the claim, so a refusal leaves nothing to release
     if target is None and client.endpoint == accepted_client.endpoint:  # fmt: skip
         _refuse_overlap(who, base, inputs.files)
     if plan.rejected and sink.rejected:
@@ -394,7 +392,7 @@ def _run_entity(
 
         guarded = delta_table(entity, base, accepted)
     keyed_parquet = target is None and not delta and sink.write_mode == "append" and plan.tracker.keys and entity.incremental_mode == "file"  # fmt: skip
-    # #1425: listed once, for the guard and the unique-key seed
+    # listed once, for the guard and the unique-key seed
     published = part_uris(accepted_client, base.rstrip("/"), "parquet") if keyed_parquet and pending and inc.expired and not inc.full_refresh else None  # fmt: skip
     if done := inc.skip_committed(guarded, pending, emit) if published is None else inc.skip_published(pending, published, emit):  # fmt: skip
         files += done
@@ -405,28 +403,28 @@ def _run_entity(
     if pending:
         plan.sinks["input_hash"] = input_hash(
             entity, pending
-        )  # #1155: `run.failure.json` names the claim
-    # #545: the snapshot's fingerprint names only the files it holds in full, never an aborted batch
+        )  # `run.failure.json` names the claim
+    # the snapshot's fingerprint names only the files it holds in full, never an aborted batch
     complete: list[InputFile] = []
     skipped = len(files)
     downloader = (
         client if isinstance(client, Downloader) else None
     )  # a local client downloads nothing
     failure: list[Exception] = []
-    # #1090: a merge keeps a key's latest version, so the newest file is checked first; the first row of a file still wins.
+    # a merge keeps a key's latest version, so the newest file is checked first; the first row of a file still wins.
     # Not under abort: a duplicate aborts there anyway, and newer files committed ahead of a pending older one would let it merge stale rows later
     latest_first = merging and max_level(entity) != "abort"
     empty = pl.DataFrame(schema=dict.fromkeys(names, pl.String)).select(
         cast_column(n, c.column_type)[0] for n, c in zip(names, columns, strict=True)
     )
-    # #1424: ends each input file's accepted frames, so a unique-key file-mode Parquet append part holds one file's rows
+    # ends each input file's accepted frames, so a unique-key file-mode Parquet append part holds one file's rows
     file_end = output(plan, empty) if keyed_parquet else None
 
     def accepted_frames() -> Generator[pl.DataFrame]:
-        """Files are read as the sink pulls (#1056); `files` and `complete` are final once it is exhausted."""
+        """Files are read as the sink pulls; `files` and `complete` are final once it is exhausted."""
         try:
             queue = pending[::-1] if latest_first else pending
-            # a remote input is read from a local copy; #1102: downloaded ahead, and closed before the temp dir goes
+            # a remote input is read from a local copy: downloaded ahead, and closed before the temp dir goes
             with (
                 tempfile.TemporaryDirectory(prefix="floe-") as temp_dir,
                 closing(localized_inputs(queue, downloader, Path(temp_dir))) as inputs,
@@ -479,7 +477,7 @@ def _run_entity(
             peeked.append(frame)
             if frame.height:
                 break
-        # an aborted run that accepted no rows leaves the existing output as it is (#1496)
+        # an aborted run that accepted no rows leaves the existing output as it is
         aborted_empty = not (peeked and peeked[-1].height) and any(r["status"] == "aborted" for r in files)  # fmt: skip
         if pending and (peeked or sink.write_mode == "overwrite") and not aborted_empty:  # fmt: skip
             frames = chain(
@@ -498,7 +496,7 @@ def _run_entity(
 
                 stamp = input_hash(entity, pending) if sink.write_mode == "append" else None  # fmt: skip
                 write, table, raced = write_delta(entity, base, accepted, frames, [plan.out_map.get(n, n) for n in names], sink.write_mode, emit.run_id, stamp, guarded, inc.claimed_ms(pending))  # fmt: skip
-                if raced:  # #1341: a rival committed this batch after the guard looked; settle every input, the unread too
+                if raced:  # a rival committed this batch after the guard looked; settle every input, the unread too
                     done = {f.source_uri for f in pending}
                     files[:] = [r for r in files if r["input_file"] not in done] + [skipped_report(u, "already_committed") for u in sorted(done)]  # fmt: skip
                     queued = {f.source_uri for f in plan.to_archive}
@@ -516,7 +514,7 @@ def _run_entity(
                                       result.avg_file_size_mb, result.small_files_count)  # fmt: skip
                 if added:
                     emit("schema_evolution_applied", entity=entity.name, mode="add_columns", added_columns=added)  # fmt: skip
-                if result.already_committed:  # #920: the commit conflicted and the guard found this batch in the table
+                if result.already_committed:  # conflict: the guard found this batch
                     done = {f.source_uri for f in complete}
                     files[:] = [skipped_report(r["input_file"], "already_committed") if r["input_file"] in done else r for r in files]  # fmt: skip
             # the sink's time between pulls: the writes, and the Iceberg commit after the last one
@@ -539,16 +537,16 @@ def _run_entity(
         files[skipped:] = files[skipped:][::-1]
     files[skipped:] = sorted(files[skipped:], key=lambda r: r["input_file"] not in plan.prechecked)  # fmt: skip
     if not aborted_empty:  # nothing was written, so a full refresh's release restores the claims it replaced
-        inc.committed = files  # #915: from here on a failure promotes the written files
-    # #914: archive only once the sink committed, so a failed commit leaves the inputs in the source
+        inc.committed = files  # from here on a failure promotes the written files
+    # archive only once the sink committed, so a failed commit leaves the inputs in the source
     meta = {m.source_uri: m for m in inputs.files}
-    for r in files:  # #1362: the listed size and mtime, the values `input_hash` uses; null for an entry not listed
+    for r in files:  # the listed size and mtime, the values `input_hash` uses; null for an entry not listed
         m = meta.get(r["input_file"])
         r["input_size"], r["input_mtime"] = (m.source_size, m.source_mtime) if m else (None, None)  # fmt: skip
     by_uri = {r["input_file"]: r for r in files}
     order = {f.source_uri: i for i, f in enumerate(inputs.files)}
     _write_mtime_index(plan)
-    # #1090: oldest first, so a partial archive leaves the newest batch pending, never only an older one
+    # oldest first, so a partial archive leaves the newest batch pending, never only an older one
     for f in sorted(plan.to_archive, key=lambda f: order[f.source_uri]) if latest_first else plan.to_archive:  # fmt: skip
         with timed(plan.spent, "archive_ms") if plan.archive else nullcontext():
             by_uri[f.source_uri]["output"]["archived_path"] = _archive(plan, f)

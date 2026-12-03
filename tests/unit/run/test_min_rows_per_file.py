@@ -1,4 +1,4 @@
-"""#1410: `policy.min_rows_per_file` settles a short file whole, by its own severity."""
+"""`policy.min_rows_per_file` settles a short file whole, by its own severity."""
 
 import json
 import sys

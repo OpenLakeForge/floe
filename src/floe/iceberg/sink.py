@@ -143,7 +143,7 @@ def _reader(entity: EntityConfig, frames: Iterator[pl.DataFrame], names: list[st
 
 
 def partition_fields(entity: EntityConfig) -> PartitionFields | None:
-    """`partition_spec` as `ensure_table` takes it; a bucket is PyIceberg's `bucket[N]` (D12)."""
+    """`partition_spec` as `ensure_table` takes it; a bucket is PyIceberg's `bucket[N]`."""
     spec = entity.sink.accepted.partition_spec
     if spec is None:
         return None
@@ -177,7 +177,7 @@ def write_iceberg(
     primary_key = entity.schema_.primary_key or []  # validated non-empty for merges
     key = [output.get(k.strip(), k.strip()) for k in primary_key]
     identifier = (target.namespace, target.table)
-    # the configured mode: a refreshed merge writes as overwrite and keeps the key guard (#1091)
+    # the configured mode: a refreshed merge writes as overwrite and keeps the key guard
     if entity.sink.write_mode in ("merge_scd1", "merge_scd2"):
         with run_error("rest catalog load_table failed"):
             try:

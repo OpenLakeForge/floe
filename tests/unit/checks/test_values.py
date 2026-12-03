@@ -1,4 +1,4 @@
-"""Column value checks (#1404): masks, messages, severity and the `literal()` conversion."""
+"""Column value checks: masks, messages, severity and the `literal()` conversion."""
 
 from datetime import date, datetime
 from decimal import Decimal

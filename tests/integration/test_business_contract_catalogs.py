@@ -1,4 +1,4 @@
-"""An imported business-contract domain, end to end on a real Polaris catalog and a real S3 store (#1481).
+"""An imported business-contract domain, end to end on a real Polaris catalog and a real S3 store.
 
 `floe contract import` writes the entity, the engineer completes `_domain.yml` once, `floe run` ingests CSV
 that hits the business checks. Iceberg tests need `FLOE_POLARIS_URI` and `FLOE_S3_ENDPOINT` (`-m polaris`),

@@ -35,7 +35,7 @@ def decimal_type(column_type: str) -> pl.Decimal | None:
     return pl.Decimal(precision, scale)
 
 
-# Polars 2.0 has no string -> date/datetime cast, so both are parsed by regex (decision D9, #619):
+# Polars 2.0 has no string -> date/datetime cast, so both are parsed by regex:
 # groups 1-3 year/month/day, 4-7 hour/minute/second/fraction, 8-10 offset sign/hour/minute.
 _DATE = r"\+?([0-9]{1,4})-([0-9]{1,2})-([0-9]{1,2})"
 _TIME = r"T([0-9]{1,2}):([0-9]{1,2})(?::([0-9]{1,2})(?:\.([0-9]*))?)?"
@@ -109,12 +109,12 @@ def cast_column(
     A value that is present but does not parse becomes null; the mask (named `_e_cast_<name>`)
     flags it, except in `cast_mode: coerce` and for string columns.
 
-    `dtype` is the input column's dtype. Parquet, ORC and Avro keep native types (D15): anything
+    `dtype` is the input column's dtype. Parquet, ORC and Avro keep native types: anything
     but `pl.String` is cast natively. That is Polars'
     non-strict cast, so overflow, a float outside the integer range or NaN, and a date that does
     not fit become null (a `cast_error`), while 2.5 into an int truncates to 2 and an int into a
     bool is `!= 0`. A pair Polars cannot cast (date or datetime into bool, a list) raises, and
-    aborts the run. D17: a float with a fraction into an integer type is a
+    aborts the run. A float with a fraction into an integer type is a
     `cast_error` in strict mode (2.0 is accepted); in coerce mode it truncates.
     Timezone-aware datetimes lose the zone and keep their UTC value.
     """
@@ -140,7 +140,7 @@ def cast_column(
     elif kind in _DTYPES:
         typed = raw.cast(_DTYPES[kind], strict=False)
         if native and dtype.is_float() and _DTYPES[kind].is_integer():
-            # D17; NaN and inf are null already
+            # NaN and inf are null already
             fractional = (raw != raw.floor()).fill_null(False)
     elif kind in ("boolean", "bool"):
         typed = raw.cast(pl.Boolean, strict=False) if native else _boolean(raw)
@@ -160,5 +160,5 @@ def cast_column(
 
 
 def json_escape(value: str) -> str:
-    """The body of a JSON string: every control character escaped (#983), non-ASCII kept raw."""
+    """The body of a JSON string: every control character escaped, non-ASCII kept raw."""
     return json.dumps(value, ensure_ascii=False)[1:-1]

@@ -102,7 +102,7 @@ def test_event_order(tmp_path: Path) -> None:
 
 
 def test_unresolved_inputs_fail_before_any_entity_starts(tmp_path: Path) -> None:
-    """#864: Rust resolves every entity's inputs before the first `entity_started`."""
+    """Rust resolves every entity's inputs before the first `entity_started`."""
     path, root = setup(tmp_path, ["a", "b"])
     (tmp_path / "in/b.csv").unlink()
     events: list[dict[str, Any]] = []
@@ -174,7 +174,7 @@ def archived_once(tmp_path: Path, archive: str = "./arch", mode: str = "archive"
 
 
 def test_full_refresh_reingests_archived_files(tmp_path: Path) -> None:
-    """D24: archived files first (by name, not moved again), then the current sources."""
+    """Archived files first (by name, not moved again), then the current sources."""
     path = archived_once(tmp_path)
     (tmp_path / "in/b.csv").write_text("id\n3\n")
     out = run(path, parse_config(path, {}), full_refresh=True)
@@ -192,7 +192,7 @@ def test_full_refresh_reingests_archived_files(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("mode", ["archive", "none"])
 def test_d31_a_normal_run_never_lists_a_nested_archive(tmp_path: Path, mode: str) -> None:  # fmt: skip
-    """D31: an archive under a recursive source is not input again (it would duplicate `a.csv`'s rows)."""
+    """An archive under a recursive source is not input again (it would duplicate `a.csv`'s rows)."""
     path = archived_once(tmp_path, "./in/arch", mode)
     (tmp_path / "in/b.csv").write_text("id\n3\n")
     out = run(path, parse_config(path, {}))
@@ -212,7 +212,7 @@ def test_d31_full_refresh_reads_a_nested_archive_and_the_source_once(tmp_path: P
 
 @pytest.mark.parametrize("fresh", [True, False])
 def test_d31_a_full_refresh_dry_run_lists_a_nested_archive(tmp_path: Path, fresh: bool) -> None:  # fmt: skip
-    """The preview lists what the full refresh reads: the archive, then the source (D24)."""
+    """The preview lists what the full refresh reads: the archive, then the source."""
     path = archived_once(tmp_path, "./in/arch")
     if fresh:
         (tmp_path / "in/b.csv").write_text("id\n3\n")
@@ -223,7 +223,7 @@ def test_d31_a_full_refresh_dry_run_lists_a_nested_archive(tmp_path: Path, fresh
 
 
 def test_full_refresh_runs_from_the_archive_alone(tmp_path: Path) -> None:
-    """D24: no new source file still rebuilds from the archived files."""
+    """No new source file still rebuilds from the archived files."""
     path = archived_once(tmp_path)
     out = run(path, parse_config(path, {}), full_refresh=True)
     assert out.summary["run"]["status"] == "success"
@@ -285,7 +285,7 @@ def _fail_listing(monkeypatch: pytest.MonkeyPatch, **kw: ErrorCode) -> None:
 def test_dagster_parent_on_run_started_and_failure_report(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """#1156: the Dagster run and job ids from the runner's env; unset, the keys are absent."""
+    """The Dagster run and job ids from the runner's env; unset, the keys are absent."""
     path, root = setup(tmp_path, ["a"])
     _fail_listing(monkeypatch)
     for var in ("DAGSTER_RUN_ID", "DAGSTER_JOB_NAME"):
@@ -310,7 +310,7 @@ def test_dagster_parent_on_run_started_and_failure_report(
 def test_failure_events_carry_error_code(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """#1156: `error_code` on the failure-report log and the failed `entity_finished`, only when the error has a code."""
+    """`error_code` on the failure-report log and the failed `entity_finished`, only when the error has a code."""
     path, root = setup(tmp_path, ["a"])
     _fail_listing(monkeypatch, code="run_invalid_setup")
     events: list[dict[str, Any]] = []
@@ -344,7 +344,7 @@ def test_failure_events_carry_error_code(
 def test_entity_finished_carries_the_report_uri_of_run_finished(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, workers: int
 ) -> None:
-    """#1225: `entity_finished.report_uri` is `run_finished.entity_report_uris[name]`; a failed entity has none."""
+    """`entity_finished.report_uri` is `run_finished.entity_report_uris[name]`; a failed entity has none."""
     path, root = setup(tmp_path, ["a", "b"])
     events: list[dict[str, Any]] = []
     run(path, root, observer=events.append, workers=workers)
@@ -367,7 +367,7 @@ def test_entity_finished_carries_the_report_uri_of_run_finished(
 def test_a_header_only_csv_with_a_primary_key_runs_with_zero_rows(
     tmp_path: Path,
 ) -> None:
-    """#1415: an empty unique mask was a Null-dtype Series and crashed the split."""
+    """An empty unique mask was a Null-dtype Series and crashed the split."""
     path, _ = setup(tmp_path, ["a"])
     (tmp_path / "in/a.csv").write_text("id\n")
     text = path.read_text().replace(

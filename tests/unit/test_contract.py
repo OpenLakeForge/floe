@@ -1,4 +1,4 @@
-"""The 1.0 public contract, written out literally (#1368).
+"""The 1.0 public contract, written out literally.
 
 Every value below is a snapshot of what Floe 1.0 freezes: error codes, `floe.__all__`, the
 parameter names of the public functions, and the CLI commands and their flags. Nothing is

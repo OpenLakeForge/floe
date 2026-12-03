@@ -1,4 +1,4 @@
-"""#1363: a PII entity can archive; the archive is a move, so rejected rows stay masked and no raw copy is added."""
+"""A PII entity can archive; the archive is a move, so rejected rows stay masked and no raw copy is added."""
 
 from pathlib import Path
 

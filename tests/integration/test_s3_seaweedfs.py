@@ -1,4 +1,4 @@
-"""S3 client against the S3-compatible service of the #602 harness (SeaweedFS).
+"""S3 client against the S3-compatible service of the local test harness (SeaweedFS).
 
 Skipped unless `FLOE_S3_ENDPOINT` is set, e.g. `FLOE_S3_ENDPOINT=http://localhost:8333`.
 The bucket is `FLOE_S3_BUCKET` (default `warehouse`).

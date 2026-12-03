@@ -1,7 +1,7 @@
 """Entity `run.json` vs the recorded Rust 0.7 `expected/reports` (python overlay applied).
 
 Each case goes through the readers, mismatch plan, casts, row checks, split and writers directly
-(the pipeline is #655); `floe.report.entity` builds the report from those results and the
+(not the run pipeline); `floe.report.entity` builds the report from those results and the
 serialised text is compared with `conformance/check.py`'s helpers (writer byte metrics ignored).
 """
 
@@ -128,10 +128,10 @@ def run_entity(case: str, entity: EntityConfig, tmp: Path) -> tuple[str, str]:
             rejected_path = written.removeprefix("local://").replace(str(tmp), "<ROOT>")
             rejected_path = UUID_PART.sub("part-<uuid>", rejected_path)
         files.append(file_report(entity, uri, df.height, bad.height, checks, plan, rejected_path))  # fmt: skip
-    # #1362: `run_entity` stamps the listed size and mtime
+    # `run_entity` stamps the listed size and mtime
     for f, path in zip(files, paths, strict=True):
         f["input_size"], f["input_mtime"] = path.stat().st_size, "<volatile>"
-    # #1496: an aborted run that accepted no rows writes nothing
+    # an aborted run that accepted no rows writes nothing
     if any(f["status"] == "aborted" for f in files) and not any(a.height for a in accepted):  # fmt: skip
         write = AcceptedWrite(0, [], 0, 0.0, 0)
     else:
@@ -218,7 +218,7 @@ def test_accepted_path_only_when_parts_were_written() -> None:
 
 
 def test_schema_evolution_reports_the_mode_and_the_added_columns() -> None:
-    """#994"""
+    """`schema_evolution` reports the mode and whether columns were added."""
     entity = _entity()
     assert _build(entity, [])[1]["schema_evolution"] == {"enabled": False, "mode": "strict", "applied": False, "incompatible_changes_detected": False}  # fmt: skip
     schema = entity.schema_.model_copy(update={"schema_evolution": SchemaEvolutionConfig(mode="add_columns")})  # fmt: skip

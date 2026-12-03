@@ -1,4 +1,4 @@
-"""Entity `run.json`. Dicts in the report's field order, serialised like serde."""
+"""Entity `run.json`. Dicts in the report's field order, serialised in that order; only the echoed maps are key-sorted."""
 
 import json
 from collections.abc import Mapping, Sequence
@@ -19,7 +19,7 @@ from floe.write.outputs import AcceptedWrite
 
 MAX_RESOLVED_INPUTS = 50
 _RULES = ("not_null", "cast_error", "out_of_range", "not_allowed", "pattern_mismatch", "length", "unique", "min_rows_per_file", "schema_error")  # fmt: skip
-# `serde_json::Map` is a BTreeMap, so the echoed options and metadata come out key-sorted.
+# the echoed options and metadata come out key-sorted.
 _OPTION_KEYS = ("header", "separator", "encoding", "null_values", "recursive", "glob",
                 "json_mode", "row_tag", "namespace", "value_tag")  # fmt: skip
 _META_KEYS = ("data_product", "domain", "owner", "description", "tags")
@@ -31,7 +31,7 @@ _UNIQUE_EFFECT = {
 
 
 def serialize(report: dict[str, Any]) -> str:
-    """`serde_json::to_string_pretty`: two-space indent, raw UTF-8, no trailing newline."""
+    """The report as JSON: two-space indent, raw UTF-8, no trailing newline."""
     return json.dumps(report, indent=2, ensure_ascii=False)
 
 

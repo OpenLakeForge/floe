@@ -52,7 +52,7 @@ class ResolvedInputs:
     files: list[InputFile]
     listed: list[str]
     mode: Literal["file", "directory"]
-    warning: str | None = None  # D30: the listing window, logged once per run
+    warning: str | None = None  # the listing window, logged once per run
 
 
 def suffixes_for_format(fmt: str) -> list[str]:
@@ -85,7 +85,7 @@ def _glob_files(pattern: str) -> list[Path]:
 
 
 def _visible(files: list[Path], root: Path, exclude: Path | None) -> list[Path]:
-    """D23: drop anything under a `.floe` directory (the default state location), as the cloud listing does; D31: and under `exclude`."""
+    """Drop anything under a `.floe` directory (the default state location), as the cloud listing does; and under `exclude`."""
     root = normalize_local_path(
         root
     )  # the matches are normalised, so `..` in the root must be too
@@ -139,7 +139,7 @@ def _local_files(
         raise no_match(base, ",".join(globs))
     patterns = [
         os.path.join(d, "**", g) if recursive else os.path.join(d, g)
-        # D30: a glob override with a `/` keeps its meaning only from `base`, so it gets the after-listing filter alone
+        # a glob override with a `/` keeps its meaning only from `base`, so it gets the after-listing filter alone
         for d in (
             _window_dirs(base, after)
             if after and "/" not in (glob_override or "")
@@ -156,7 +156,7 @@ def _local_files(
 
 
 def _window_dirs(base: Path, after: str) -> list[Path]:
-    """D30: the directories at the depth of `after` (relative to `base`) that do not sort before it; older ones are never walked."""
+    """The directories at the depth of `after` (relative to `base`) that do not sort before it; older ones are never walked."""
     dirs = [base]
     for _ in after.split("/"):
         dirs = sorted(d for p in dirs for d in p.iterdir() if d.is_dir() and (r := d.relative_to(base).as_posix()) >= after[: len(r)])  # fmt: skip
@@ -244,9 +244,9 @@ def resolve_inputs(
     exclude: str | None = None,
     after: str = "",
 ) -> ResolvedInputs:
-    """`path` is the source path, or a full `s3://`, `abfss://` or `gs://` URI for a remote storage; nothing under the `exclude` URI is listed (D31).
+    """`path` is the source path, or a full `s3://`, `abfss://` or `gs://` URI for a remote storage; nothing under the `exclude` URI is listed.
 
-    D30: `after`, a URI, skips what sorts before it: S3 `StartAfter`, or local directories never walked.
+    `after`, a URI, skips what sorts before it: S3 `StartAfter`, or local directories never walked.
     """
     files: list[InputFile] = []
     if path.startswith(("s3://", "abfss://", "gs://")):

@@ -71,7 +71,7 @@ def test_overwrite_then_append_lands_in_the_glue_database(
     for mode, rows in (("overwrite", "1\n2\n"), ("append", "3\n4\n5\n")):
         source = (
             tmp_path / f"{mode}.csv"
-        )  # another file: the D5 retry guard skips a re-appended batch
+        )  # another file: the retry guard skips a re-appended batch
         source.write_text(f"id\n{rows}")
         config.write_text(CONFIG.format(bucket=BUCKET, s3=S3, database=database, prefix=prefix, source=source, mode=mode))  # fmt: skip
         run(config, parse_config(config), run_id=f"r-{mode}")

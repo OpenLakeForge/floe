@@ -89,7 +89,7 @@ def test_reject_splits_rows_and_numbers_them_by_file_position(tmp_path: Path) ->
 
 
 def test_csv_rejected_rows_carry_the_run_id_and_source_uri(tmp_path: Path) -> None:
-    """#1384: the CSV envelope matches Parquet's, after `__floe_errors`."""
+    """The CSV envelope matches Parquet's, after `__floe_errors`."""
     run(tmp_path, "reject", "id,name\n1,a\nx,b\n")
     (part,) = (tmp_path / "out" / "rejected").glob("*.csv")
     rejected = pl.read_csv(part)
@@ -228,7 +228,7 @@ def test_append_runs_reject_keys_already_in_the_sink(tmp_path: Path) -> None:
 def test_append_seeds_only_the_history_keys_a_chunk_holds(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """#1057: the tracker held every key of the sink's history."""
+    """The tracker held every key of the sink's history."""
     config = CONFIG.format(severity="reject", mismatch="").replace(
         "    sink:\n", "    sink:\n      write_mode: append\n"
     )
@@ -261,7 +261,7 @@ def test_append_seeds_only_the_history_keys_a_chunk_holds(
 
 
 def test_append_checks_history_for_a_unique_column_named_like_a_pattern(tmp_path: Path) -> None:  # fmt: skip
-    """#1057 review: `pl.col("*")` expanded every cached column; the name is selected literally."""
+    """`pl.col("*")` expanded every cached column; the name is selected literally."""
     config = CONFIG.format(severity="reject", mismatch="").replace("    sink:\n", "    sink:\n      write_mode: append\n")  # fmt: skip
     config = config.replace("{name: id, type: int64, nullable: false}", '{name: "*", source: id, type: int64}').replace("      columns:\n", '      unique_keys: [["*"]]\n      columns:\n')  # fmt: skip
     (tmp_path / "in").mkdir()
@@ -367,7 +367,7 @@ def test_a_prefixed_xml_selector_keeps_its_value(tmp_path: Path) -> None:
 
 
 def test_a_json_source_runs_end_to_end(tmp_path: Path) -> None:
-    """#998: `floe validate` accepts `source.format: json`, so the run must read it too."""
+    """`floe validate` accepts `source.format: json`, so the run must read it too."""
     config = CONFIG.format(severity="reject", mismatch="")
     config = config.replace(
         "format: csv\n      path: ./in", "format: json\n      path: ./in"
@@ -385,7 +385,7 @@ def test_a_json_source_runs_end_to_end(tmp_path: Path) -> None:
 def test_a_json_source_maps_nested_selectors_to_the_schema_names(
     tmp_path: Path,
 ) -> None:
-    """#998: every row is read and each selector's values land in its schema column, as Rust 0.7."""
+    """Every row is read and each selector's values land in its schema column, as Rust 0.7."""
     config = CONFIG.format(
         severity="reject",
         mismatch="normalize_columns: {enabled: true, strategy: snake_case}",
@@ -431,7 +431,7 @@ def test_a_json_source_maps_nested_selectors_to_the_schema_names(
 def test_an_unreadable_json_file_carries_the_rust_rule(
     tmp_path: Path, body: str, rule: str
 ) -> None:
-    """#998: Rust 0.7's `JsonReadError.rule`, not a generic `json_read_error`."""
+    """Rust 0.7's `JsonReadError.rule`, not a generic `json_read_error`."""
     config = CONFIG.format(severity="reject", mismatch="")
     config = config.replace(
         "format: csv\n      path: ./in", "format: json\n      path: ./in"
@@ -447,7 +447,7 @@ def test_an_unreadable_json_file_carries_the_rust_rule(
 
 
 def test_append_retry_overwrites_the_rejected_part(tmp_path: Path) -> None:
-    """S6 (#919): the same rejecting input run twice leaves one rejected file with the same rows."""
+    """S6: the same rejecting input run twice leaves one rejected file with the same rows."""
     config = CONFIG.format(severity="reject", mismatch="").replace(
         "    sink:\n", "    sink:\n      write_mode: append\n"
     )
@@ -492,7 +492,7 @@ def _json_run(
 def test_ndjson_probe_keeps_a_unicode_line_separator_inside_a_string(
     tmp_path: Path,
 ) -> None:
-    """Codex P1 on #1004: the probe must split records where the reader does (LF), not on U+2028."""
+    """The probe must split records where the reader does (LF), not on U+2028."""
     body = '{"id": 1, "name": "a\u2028b"}\n'  # the file's only record
     statuses, rows = _json_run(tmp_path, body, "{json_mode: ndjson}")
     assert statuses == ["success"]
@@ -500,7 +500,7 @@ def test_ndjson_probe_keeps_a_unicode_line_separator_inside_a_string(
 
 
 def test_ndjson_probe_trims_unicode_whitespace_like_the_reader(tmp_path: Path) -> None:
-    """Codex P1 on #1004: the reader strips Unicode whitespace around a record; the probe must too."""
+    """The reader strips Unicode whitespace around a record; the probe must too."""
     body = '\u3000{"id": 1, "name": "a"}\u00a0\n'  # the file's only record
     statuses, rows = _json_run(tmp_path, body, "{json_mode: ndjson}")
     assert statuses == ["success"]
@@ -508,7 +508,7 @@ def test_ndjson_probe_trims_unicode_whitespace_like_the_reader(tmp_path: Path) -
 
 
 def test_a_json_key_with_an_at_sign_stays_a_declared_column(tmp_path: Path) -> None:
-    """Codex P1 on #1004: `@` and `/` mark nested XML paths, not JSON keys."""
+    """`@` and `/` mark nested XML paths, not JSON keys."""
     statuses, rows = _json_run(
         tmp_path,
         '[{"@id": 1}, {"@id": 2}, {"@id": 3}]',
@@ -522,7 +522,7 @@ def test_a_json_key_with_an_at_sign_stays_a_declared_column(tmp_path: Path) -> N
 def test_an_unpaired_surrogate_key_rejects_the_file_with_a_report(
     tmp_path: Path,
 ) -> None:
-    """Codex P1 on #1004: the probe must reject it like the reader, not crash the report writer."""
+    """The probe must reject it like the reader, not crash the report writer."""
     (tmp_path / "in").mkdir()
     config = CONFIG.format(severity="reject", mismatch="")
     config = config.replace(
@@ -540,7 +540,7 @@ def test_an_unpaired_surrogate_key_rejects_the_file_with_a_report(
 
 
 def test_d40_the_json_mismatch_check_sees_every_record(tmp_path: Path) -> None:
-    """D40: a key that only a later record carries is still an extra column (Rust probed the first)."""
+    """A key that only a later record carries is still an extra column (Rust probed the first)."""
     statuses, rows = _json_run(
         tmp_path,
         '[{"id": 1, "name": "a"}, {"id": 2, "name": "b", "extra": 1}]',
@@ -551,7 +551,7 @@ def test_d40_the_json_mismatch_check_sees_every_record(tmp_path: Path) -> None:
 
 
 def test_d41_an_empty_json_array_is_zero_rows_not_a_parse_error(tmp_path: Path) -> None:
-    """D41: `[]` is a valid empty extract (Rust 0.7 rejected it as json_parse_error)."""
+    """`[]` is a valid empty extract (Rust 0.7 rejected it as json_parse_error)."""
     statuses, rows = _json_run(tmp_path, "[]")
     assert statuses == ["success"]
     assert rows is None or rows.height == 0
@@ -565,7 +565,7 @@ def test_d41_an_ndjson_file_without_records_is_zero_rows(tmp_path: Path) -> None
 def test_d41_records_without_keys_still_face_the_missing_columns_policy(
     tmp_path: Path,
 ) -> None:
-    """Codex P0 on #1004: only a file with no records is exempt; `[{}, {}]` is missing every column."""
+    """Only a file with no records is exempt; `[{}, {}]` is missing every column."""
     statuses, rows = _json_run(
         tmp_path,
         "[{}, {}]",
@@ -579,7 +579,7 @@ def test_d41_records_without_keys_still_face_the_missing_columns_policy(
 def test_clean_small_csv_stays_within_the_polars_plan_budget(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """#1104: every eager DataFrame op is a one-node query plan, so each costs about a millisecond."""
+    """Every eager DataFrame op is a one-node query plan, so each costs about a millisecond."""
     plans: list[str] = []
     for name in ("collect", "_collect_eager"):
         original = vars(pl.LazyFrame)[name]
@@ -616,7 +616,7 @@ def test_declared_column_named_like_an_internal_one_is_accepted(
 def test_json_file_is_parsed_once_up_to_the_single_pass_cap(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cap: int, passes: int
 ) -> None:
-    """#1115: the key probe and the read share one parse; a file over the byte cap parses twice."""
+    """The key probe and the read share one parse; a file over the byte cap parses twice."""
     monkeypatch.setattr(file_module, "JSON_SINGLE_PASS_BYTES", cap)
     parsed: list[str] = []
     real = json_module.json_loads
@@ -636,7 +636,7 @@ def test_json_file_is_parsed_once_up_to_the_single_pass_cap(
 def test_json_file_removed_after_listing_is_a_failed_file(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """#1115: the size comes from the listing, so a vanished file still fails as a read error."""
+    """The size comes from the listing, so a vanished file still fails as a read error."""
     real = sources_module.resolve_inputs
 
     def listed_then_removed(*args: Any, **kwargs: Any) -> Any:
@@ -663,7 +663,7 @@ def test_json_file_removed_after_listing_is_a_failed_file(
 def test_file_removed_after_listing_with_a_rejected_sink_is_a_failed_file(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fmt: str
 ) -> None:
-    """#1121: the raw copy of a vanished file is skipped, so the read error is reported and the run goes on."""
+    """The raw copy of a vanished file is skipped, so the read error is reported and the run goes on."""
     real = sources_module.resolve_inputs
 
     def listed_then_removed(*args: Any, **kwargs: Any) -> Any:
@@ -693,7 +693,7 @@ def test_file_removed_after_listing_with_a_rejected_sink_is_a_failed_file(
 def test_json_late_key_and_late_errors_are_the_same_in_every_chunking(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, chunk_rows: int, mode: str
 ) -> None:
-    """D40 and the error order hold whether the file is one chunk (4 rows = exactly full) or several."""
+    """The union of record keys and the error order hold whether the file is one chunk (4 rows = exactly full) or several."""
     monkeypatch.setattr(file_module, "JSON_CHUNK_ROWS", chunk_rows)
     records = ['{"id": 1}', '{"id": 2}', '{"id": 3}', '{"id": 4, "late": 1}']
     options = f"{{json_mode: {mode}}}"
@@ -732,7 +732,7 @@ def _rejected_csv(tmp_path: Path) -> pl.DataFrame:
 
 
 def test_rejected_rows_hold_the_raw_value_of_a_failed_cast(tmp_path: Path) -> None:
-    """#1152: `not_a_number` stays in the rejected row; the accepted rows are typed."""
+    """`not_a_number` stays in the rejected row; the accepted rows are typed."""
     config = CONFIG.format(severity="reject", mismatch="").replace(
         "{name: name, type: string}", "{name: amount, type: 'decimal(10,2)'}"
     )
@@ -754,7 +754,7 @@ def test_rejected_rows_hold_the_raw_value_of_a_failed_cast(tmp_path: Path) -> No
 def test_a_source_column_csv_cannot_hold_keeps_its_typed_value_in_the_rejected_csv(
     tmp_path: Path, value: object, kind: str
 ) -> None:
-    """#1152 (Codex P1s): a Parquet binary or duration column cannot be written to CSV, so the rejected row keeps its typed value."""
+    """A Parquet binary or duration column cannot be written to CSV, so the rejected row keeps its typed value."""
     config = (
         CONFIG.format(severity="reject", mismatch="")
         .replace(
@@ -782,7 +782,7 @@ def test_a_source_column_csv_cannot_hold_keeps_its_typed_value_in_the_rejected_c
 def test_rejected_row_indices_follow_the_file_across_chunks(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """#1152: null, cast and unique failures land on the same whole-file rows in any chunking."""
+    """Null, cast and unique failures land on the same whole-file rows in any chunking."""
     config = CONFIG.format(severity="reject", mismatch="").replace(
         "      columns:\n", "      unique_keys: [[id]]\n      columns:\n"
     )
@@ -806,7 +806,7 @@ def test_rejected_row_indices_follow_the_file_across_chunks(
 def test_rejected_raw_values_of_a_pii_column_are_never_plaintext(
     tmp_path: Path, strategy: str
 ) -> None:
-    """#1152: PII masking runs on the raw rejected frame before the write."""
+    """PII masking runs on the raw rejected frame before the write."""
     config = PII_CONFIG.format(severity="reject", mismatch="", strategy=strategy)
     (tmp_path / "in").mkdir()
     (tmp_path / "in" / "orders.csv").write_text("id,name\n1,alice\nx,bob\n")
@@ -919,7 +919,7 @@ def test_1154_rejected_parquet_pii_is_never_plaintext(
 
 @pytest.mark.parametrize("accepted", ["./out", "./out/rows"])
 def test_1166_an_accepted_path_on_the_rejected_directories_is_refused(tmp_path: Path, accepted: str) -> None:  # fmt: skip
-    """Codex P0s on #1166: accepted parts in `out/` would overwrite the raw file copies there, in `out/rows/` the row parts."""
+    """Accepted parts in `out/` would overwrite the raw file copies there, in `out/rows/` the row parts."""
     config = PQ_CONFIG.replace("path: ./out/rejected", "path: ./out").replace("path: ./out/accepted", f"path: {accepted}")  # fmt: skip
     (tmp_path / "in").mkdir()
     (tmp_path / "in" / "orders.csv").write_text("id\n1\nbad\n")
@@ -956,7 +956,7 @@ def _csv_rejected_parquet_inputs(tmp_path: Path, accepted: str, rejected: str) -
 
 
 def test_1168_a_csv_rejected_sink_refuses_a_shared_accepted_path(tmp_path: Path) -> None:  # fmt: skip
-    """Codex on #1166: a raw `part-00000.parquet` copy in a shared directory is overwritten by the accepted Parquet writer."""
+    """A raw `part-00000.parquet` copy in a shared directory is overwritten by the accepted Parquet writer."""
     entity = _csv_rejected_parquet_inputs(tmp_path, "./out", "./out")
     with pytest.raises(FloeConfigError, match="sink.accepted.path must differ from sink.rejected.path"):  # fmt: skip
         run_entity(entity, tmp_path, "0.3")
@@ -973,7 +973,7 @@ def test_1168_a_csv_rejected_sink_at_another_path_still_runs(tmp_path: Path) -> 
 def test_1166_a_parquet_rejected_sink_refuses_source_files_under_it(
     tmp_path: Path,
 ) -> None:
-    """Codex P0 on #1166: an overwrite of the rejected Parquet parts would delete an input `part-*.parquet` there."""
+    """An overwrite of the rejected Parquet parts would delete an input `part-*.parquet` there."""
     config = PQ_CONFIG.replace("format: csv\n      path: ./in\n      options: {{header: true, separator: \",\"}}", "format: parquet\n      path: ./in").replace("path: ./in", "path: ./in/rows", 1).replace("path: ./out/rejected", "path: ./in")  # fmt: skip
     (tmp_path / "in" / "rows").mkdir(parents=True)
     source = tmp_path / "in" / "rows" / "part-00000.parquet"

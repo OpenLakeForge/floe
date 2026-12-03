@@ -1,4 +1,4 @@
-"""Expected messages come from Rust 0.7 `floe validate`, except D7 (#584 S1, S2), D10 (`time`) and D12 (`bucket`)."""
+"""Expected messages come from Rust 0.7 `floe validate`, except the domain-default key rules, `time` and `bucket`."""
 
 import textwrap
 from pathlib import Path
@@ -532,7 +532,7 @@ def test_d28_partitioning_errors(tmp_path: Path, block: str, message: str) -> No
 
 
 def test_d28_a_derived_column_clashes_with_a_normalised_schema_column(tmp_path: Path) -> None:  # fmt: skip
-    """#913: `Ingest Date` normalises to `ingest_date`, the derived column's name."""
+    """`Ingest Date` normalises to `ingest_date`, the derived column's name."""
     schema = "{columns: [{name: id, type: string}, {name: Ingest Date, type: string}], normalize_columns: {enabled: true}}"  # fmt: skip
     part = ", partitioning: {pattern: '{yyyy}/{MM}/{dd}', date_column: ingest_date}"
     with pytest.raises(FloeConfigError) as err:

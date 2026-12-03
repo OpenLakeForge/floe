@@ -1,4 +1,4 @@
-"""Registers a Delta table as an external table in Unity Catalog (#1314), over the REST API with `urllib` only."""
+"""Registers a Delta table as an external table in Unity Catalog, over the REST API with `urllib` only."""
 
 # pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportUnknownParameterType=false, reportMissingTypeStubs=false
 # ^ pyarrow and deltalake ship no type stubs

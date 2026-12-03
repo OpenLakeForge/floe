@@ -1,4 +1,4 @@
-"""`floe maintain` on a local warehouse behind a stub catalog (#950)."""
+"""`floe maintain` on a local warehouse behind a stub catalog."""
 
 # pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportMissingTypeStubs=false
 # ^ pyarrow ships no type stubs
@@ -199,7 +199,7 @@ def test_public_api(tmp_path: Path, catalog: StubCatalog) -> None:
         "entity": "Orders", "table": "sales.orders", "compaction": None, "expired_snapshots": 5, "kept_snapshots": 10,
         "orphan_files": [], "orphan_bytes": 0,
     }  # fmt: skip
-    # the profile arguments keep their positions from #950
+    # the profile arguments keep their positions
     assert floe.maintain("config.yml", None, 7, 10, {}) == [expected]
     with pytest.raises(floe.FloeConfigError, match="retention floor"):
         floe.maintain("config.yml", older_than_days=6)

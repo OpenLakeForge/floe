@@ -3,8 +3,8 @@
 The `unique_pii` conformance case is run through the casts, not_null and unique, and the
 `__floe_row_index` and `__floe_errors` of both files, plus the unique report samples, are compared
 with the recorded `expected/`. It matched Rust 0.7 until a row rejected by another check stopped
-claiming its unique key (#1535). The case joins the Python pass-list when
-the run pipeline (#655) lands.
+claiming its unique key. The case joins the Python pass-list when
+the run pipeline lands.
 """
 
 import json
@@ -206,7 +206,7 @@ def test_a_skipped_row_neither_duplicates_nor_claims_its_key() -> None:
 
 
 def test_a_row_rejected_by_one_unique_constraint_claims_no_key_in_another() -> None:
-    """(A,X) is kept; (A,Y) is a duplicate id, so its Y is free for (B,Y) (#1535)."""
+    """(A,X) is kept; (A,Y) is a duplicate id, so its Y is free for (B,Y)."""
     tracker = UniqueTracker([["id"], ["code"]], "reject")
     df = pl.DataFrame({"id": ["A", "A", "B"], "code": ["X", "Y", "Y"]})
     by_id, by_code = tracker.check(df)

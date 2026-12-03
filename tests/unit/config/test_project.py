@@ -1,4 +1,4 @@
-"""Expected messages come from the Rust 0.7 binary (`floe validate`), except the D7 ones (#584 S6, S7)."""
+"""Expected messages come from the Rust 0.7 binary (`floe validate`), except the domain-default key rules."""
 
 import textwrap
 from pathlib import Path
