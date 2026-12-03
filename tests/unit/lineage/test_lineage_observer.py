@@ -277,6 +277,20 @@ def test_an_env_reference_api_key_is_expanded(
     )
 
 
+def test_api_key_is_not_sent_to_a_non_loopback_http_url(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    key = SecretStr("cfg-token")
+    plain = OpenLineageObserver(config("http://marquez:5000", api_key=key), [], "")
+    assert plain.api_key is None
+    assert (
+        "warn: lineage: api_key is not sent to plain-http marquez"
+        in capsys.readouterr().err
+    )
+    assert OpenLineageObserver(config("https://marquez", api_key=key), [], "").api_key == "cfg-token"  # fmt: skip
+    assert OpenLineageObserver(config("http://localhost:5000", api_key=key), [], "").api_key == "cfg-token"  # fmt: skip
+
+
 def test_bearer_token_is_dropped_on_cross_origin_redirect_only(
     server: Server, other_server: Server
 ) -> None:

@@ -31,6 +31,7 @@ from floe.lineage.events import (
 from floe.run import RunOutcome, run
 
 RETRY_DELAYS_S = (0.0, 0.1, 0.5)
+LOOPBACK_HOSTS = ("localhost", "127.0.0.1", "::1")
 
 
 def _origin(url: str) -> tuple[str, str | None, int | None]:
@@ -134,6 +135,10 @@ class OpenLineageObserver:
             self.api_key = resolve_api_key(
                 secret, os.environ.get("OPENLINEAGE_API_KEY")
             )
+        u = urlsplit(self.url)
+        if self.api_key and u.scheme == "http" and u.hostname not in LOOPBACK_HOSTS:
+            _warn(f"api_key is not sent to plain-http {u.hostname}; use an https url. Events are sent without a key")  # fmt: skip
+            self.api_key = None
         self.disabled = bool(self.api_key and ("\r" in self.api_key or "\n" in self.api_key))  # fmt: skip
         if self.disabled:
             _warn("api_key contains a line break; events are not sent")

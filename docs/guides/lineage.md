@@ -38,6 +38,9 @@ so the key never appears in the config, a profile or a generated manifest. If
 without a key: it does not fall back to `OPENLINEAGE_API_KEY`, since the config
 named another variable. `VAR` must be a plain variable name (letters, digits and
 `_`, not starting with a digit).
+
+Floe never sends the key over plain `http://`: unless `url` is `localhost`, `127.0.0.1` or
+`::1`, it prints a `warn: lineage:` line and sends events without a key. Use an `https://` URL.
 `api_key` also supports `{{VAR}}` placeholder expansion via the same profile and
 env-vars mechanism used for the rest of the config, but the expanded value is a
 literal key: `floe manifest generate` refuses to write it into a manifest.
