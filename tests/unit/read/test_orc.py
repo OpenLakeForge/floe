@@ -35,16 +35,6 @@ def test_conformance_input_keeps_native_types() -> None:
     ]
 
 
-def test_projection_reads_only_declared_columns() -> None:
-    (chunk,) = read_orc(INPUT, columns={"qty", "id", "absent"})
-    assert chunk.df.columns == ["id", "qty"]
-
-
-def test_no_declared_column_present_reads_everything() -> None:
-    (chunk,) = read_orc(INPUT, columns={"absent"})
-    assert chunk.df.width == 6
-
-
 def test_one_chunk_per_stripe_with_whole_file_offsets(tmp_path: Path) -> None:
     path = tmp_path / "stripes.orc"
     table = pa.table({"id": [str(i) for i in range(6)]})

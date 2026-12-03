@@ -36,16 +36,6 @@ def test_date_and_nested_columns_stay_native(tmp_path: Path) -> None:
     assert chunk.df.rows() == [(date(2024, 2, 29), ["a", "b"])]
 
 
-def test_projection_keeps_only_declared_columns() -> None:
-    (chunk,) = read_avro(INPUT, columns={"qty", "id", "absent"})
-    assert chunk.df.columns == ["id", "qty"]
-
-
-def test_no_declared_column_present_keeps_everything() -> None:
-    (chunk,) = read_avro(INPUT, columns={"absent"})
-    assert chunk.df.width == 5
-
-
 def test_chunks_carry_whole_file_offsets() -> None:
     chunks = list(read_avro(INPUT, chunk_rows=2))
     assert [(c.offset, c.df.height) for c in chunks] == [(0, 2), (2, 1)]

@@ -3,7 +3,7 @@
 # pyright: reportMissingTypeStubs=false, reportUnknownMemberType=false
 # pyright: reportUnknownVariableType=false, reportUnknownArgumentType=false
 
-from collections.abc import Collection, Iterator
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -22,21 +22,19 @@ class OrcChunk:
     df: pl.DataFrame
 
 
-def read_orc(path: Path, columns: Collection[str] = ()) -> Iterator[OrcChunk]:
+def read_orc(path: Path) -> Iterator[OrcChunk]:
     """Yield one chunk per stripe; always at least one (maybe empty).
 
-    Columns keep their native types (casting them is not done here). `columns` projects to the
-    declared columns that exist in the file; none of them present reads everything.
+    Columns keep their native types (casting them is not done here).
     """
     try:
         orc = paorc.ORCFile(path)
-        picked = [name for name in orc.schema.names if name in columns] or None
         done = 0
         for i in range(orc.nstripes):
-            df = pl.DataFrame(orc.read_stripe(i, columns=picked))
+            df = pl.DataFrame(orc.read_stripe(i))
             yield OrcChunk(done, df)
             done += df.height
         if done == 0:
-            yield OrcChunk(0, pl.DataFrame(orc.read(columns=picked)))
+            yield OrcChunk(0, pl.DataFrame(orc.read()))
     except (pl.exceptions.PolarsError, pa.ArrowException, OSError) as err:
         raise FloeIoError(f"orc read failed: {err}", code="io_read_error") from err
