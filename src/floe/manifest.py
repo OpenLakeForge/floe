@@ -324,8 +324,16 @@ _RUNNER_FIELDS = (
 
 # The fields each profile runner type carries into the manifest
 _PROFILE_RUNNER_FIELDS = {
-    "kubernetes_job": _RUNNER_FIELDS[:11],
-    "databricks_job": (*_RUNNER_FIELDS[:3], _RUNNER_FIELDS[4], *_RUNNER_FIELDS[11:]),
+    "kubernetes_job": (
+        *("command", "args", "timeout_seconds", "ttl_seconds_after_finished"),
+        *("poll_interval_seconds", "secrets", "image", "namespace", "service_account"),
+        *("resources", "env"),
+    ),
+    "databricks_job": (
+        *("command", "args", "timeout_seconds", "poll_interval_seconds"),
+        *("workspace_url", "existing_cluster_id", "config_uri", "python_file_uri"),
+        *("job_name", "auth", "env_parameters"),
+    ),
 }
 
 
