@@ -1,5 +1,5 @@
 {
-  "spec_version": "1.1",
+  "spec_version": "1.2",
   "entity": {
     "name": "spike.orders"
   },
@@ -54,8 +54,8 @@
     "part_files": [
       "part-00000.parquet"
     ],
-    "total_bytes_written": 1209,
-    "avg_file_size_mb": 0.0011529922485351562,
+    "total_bytes_written": 1217,
+    "avg_file_size_mb": 0.0011606216430664062,
     "small_files_count": 1
   },
   "schema_evolution": {
