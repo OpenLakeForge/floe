@@ -55,8 +55,8 @@
     "part_files": [
       "part-00000.parquet"
     ],
-    "total_bytes_written": 878,
-    "avg_file_size_mb": 0.0008373260498046875,
+    "total_bytes_written": 870,
+    "avg_file_size_mb": 0.0008296966552734375,
     "small_files_count": 1
   },
   "schema_evolution": {
