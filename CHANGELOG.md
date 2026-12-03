@@ -713,6 +713,21 @@ Use it with Floe 1.1; it still loads 0.8, 0.9, 0.10 and 1.0 manifests.
 - **Accepts Floe 1.1 manifests.** `spec_version` `0.8`, `0.9`, `0.10`, `1.0` and `1.1` load. The manifest schema is
   unchanged from 1.0: a manifest generated from a `floe contract import` project loads like any other.
 
+## airflow-floe v0.7.0
+
+Use it with Floe 1.2; it still loads 0.8, 0.9, 0.10, 1.0 and 1.1 manifests.
+
+- **Accepts Floe 1.2 manifests.** `spec_version` `0.8`, `0.9`, `0.10`, `1.0`, `1.1` and `1.2` load. The manifest schema
+  is unchanged from 1.1.
+- A `kubernetes_job` run deletes its Job (with its pods) when the poll times out, polling fails or the task is killed
+  (#1518). The Job used to keep running and writing after the task failed, and an Airflow retry started a second Job
+  on the same tables. `FloeRunOperator.on_kill` now deletes the running Job; a Job that finished is left to its TTL
+  as before. Deleting needs `delete` on `jobs` in the Job's namespace; without it a warning is logged.
+- Each Job carries a `floe-task` label, a hash of its task instance, and a run deletes the Jobs an earlier try of the
+  same task instance left under that label before it creates its own (#1572). A kill that lands after the API server
+  accepted the create but before the kill hook knew of the Job used to leave it running beside the retry. This
+  needs `list` on `jobs` in the Job's namespace as well; without it a warning is logged and the run continues.
+
 ## airflow-floe v0.5.0
 
 Use it with Floe 1.0; it still loads 0.8, 0.9 and 0.10 manifests.
