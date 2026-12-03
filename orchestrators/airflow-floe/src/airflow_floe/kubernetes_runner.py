@@ -262,10 +262,7 @@ def run_kubernetes_job(
             from .runtime import parse_run_finished
 
             run_finished = parse_run_finished(logs)
-        except (
-            ValueError,
-            AttributeError,
-        ):  # no run_finished event, or a line that is not a JSON object
+        except Exception:  # pod logs are arbitrary text: any failure means no run_finished
             pass
 
     run_id = run_finished.get("run_id") or job_name
