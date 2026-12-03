@@ -4,6 +4,8 @@ All notable changes to Floe are documented in this file.
 
 ## Unreleased
 
+- **Security:** the OpenLineage api key is no longer sent through an `http_proxy` when the lineage url is loopback (`localhost`, `127.0.0.1`, `::1`); those requests now go direct (#1576).
+
 ## v1.2.0
 
 Floe 1.2 accepts configs with `version:` up to `"1.2"` and generates manifests with `spec_version: "1.2"`; use
