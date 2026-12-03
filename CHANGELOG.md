@@ -4,6 +4,7 @@ All notable changes to Floe are documented in this file.
 
 ## Unreleased
 
+- A `merge_scd1` `--full-refresh` that forces out every row it read (null merge keys under `warn`) now fails with `run_invalid_input` and publishes nothing, instead of replacing the table with an empty snapshot (#1557).
 - **Breaking (row routing):** a row that another `reject` or `abort` check rejects (a `cast_error`, `not_null`, value check, predicate or malformed CSV line) no longer claims its `unique` key, so the next valid row with that key is accepted instead of being rejected as its duplicate (#1535). With `primary_key: [id]`, the rows `A,notanint` then `A,5` used to reject both; now `A,5` is accepted. Rows that fail only `warn` checks still claim their key.
 - A local copy (publishing a Parquet part, archiving an input) now writes a temporary file next to the target and renames it over the target, so a crash or an I/O error mid-copy no longer leaves a truncated `part-*.parquet` or deletes the previous file (#1537).
 - **Breaking (row routing):** in `merge_scd1` and `merge_scd2`, a row with a null in a `schema.primary_key` column is no longer merged when its `not_null` check resolves to `warn` (#1533). A null key never matches in the `MERGE`, so every rerun of the same file inserted the row again. It is now forced out like a merge-key duplicate under `warn`: counted in `rejected_count`, the file stays `success`, and the `not_null` warning stays in the report.

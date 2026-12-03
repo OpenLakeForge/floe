@@ -207,6 +207,7 @@ class Plan:
     spent: dict[str, float] = field(
         default_factory=dict[str, float]
     )  # seconds per phase, see PHASES
+    forced: int = 0  # rows forced out of `good` by a merge key, over the run's files
     prechecked: set[str] = field(
         default_factory=set[str]
     )  # files the precheck settles (unreadable header, rejected or aborted mismatch); they are settled before any file is read
@@ -489,4 +490,5 @@ def run_file(plan: Plan, file: InputFile, path: Path, spill: Path) -> tuple[dict
         errors_path = _error_report(plan, file.source_stem, errors, "abort" if aborted else "warn")  # fmt: skip
     plan.to_archive.append(file)
     out = file_report(entity, uri, rows, bad_total, merged, mismatch, rejected_path, None, errors_path, forced_total)  # fmt: skip
+    plan.forced += forced_total
     return out, [] if out["status"] == "aborted" else _replay(plan, accepted)
