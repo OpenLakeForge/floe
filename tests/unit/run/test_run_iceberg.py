@@ -933,3 +933,14 @@ def test_the_accepted_target_resolves_its_catalog_through_catalogs_default(tmp_p
     root = parse_config(path)
     target = sink_module.resolve_target(root.storages, root.catalogs, tmp_path, root.entities[0])  # fmt: skip
     assert (target.catalog.name, target.table) == ("polaris", "orders")
+
+
+def test_a_merge_scd1_full_refresh_that_forces_out_every_row_fails_and_keeps_the_table(tmp_path: Path, catalog: LocalCatalog, merges: Merges) -> None:  # fmt: skip
+    run(tmp_path, "id,name\n1,a\n", mode="merge_scd1", severity="warn")
+    (tmp_path / "in" / "orders.csv").write_text("id,name\n,x\n,y\n")
+    path = tmp_path / "config.yml"
+    path.write_text(path.read_text().replace("{name: id, type: int64, nullable: false}", "{name: id, type: int64}"))  # fmt: skip
+    with pytest.raises(FloeRunError, match="full refresh forced out all 2 rows") as err:
+        run_project(path, parse_config(path), full_refresh=True)
+    assert err.value.code == "run_invalid_input"
+    assert rows(catalog) == [(1, "a")]
