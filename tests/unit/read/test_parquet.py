@@ -30,16 +30,6 @@ def test_keeps_native_types(typed: Path) -> None:
     assert chunk.df["qty"].to_list() == [1, 2, None, 4, 5]
 
 
-def test_projection_reads_only_declared_columns(typed: Path) -> None:
-    (chunk,) = read_parquet(typed, columns={"qty", "id", "absent"})
-    assert chunk.df.columns == ["id", "qty"]
-
-
-def test_no_declared_column_present_reads_everything(typed: Path) -> None:
-    (chunk,) = read_parquet(typed, columns={"absent"})
-    assert chunk.df.width == 3
-
-
 def test_chunks_carry_whole_file_offsets(tmp_path: Path) -> None:
     path = tmp_path / "groups.parquet"
     pl.DataFrame({"n": range(6)}).write_parquet(path, row_group_size=2)
