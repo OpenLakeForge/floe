@@ -4,6 +4,12 @@ All notable changes to Floe are documented in this file.
 
 ## Unreleased
 
+## v1.2.0
+
+Floe 1.2 accepts configs with `version:` up to `"1.2"` and generates manifests with `spec_version: "1.2"`; use
+dagster-floe 0.9 or airflow-floe 0.7 with it. Several entries below are marked **Breaking**: read them before
+upgrading.
+
 - **Breaking:** the lineage observer no longer sends `Authorization: Bearer <api_key>` to a plain `http://` `lineage.url` unless the host is `localhost`, `127.0.0.1` or `::1`; it prints a `warn: lineage:` line and sends the events without a key (#1550). Use an `https://` URL for an authenticated endpoint.
 - A `merge_scd1` `--full-refresh` that forces out every row it read (null merge keys under `warn`) now fails with `run_invalid_input` and publishes nothing, instead of replacing the table with an empty snapshot (#1557).
 - **Breaking (row routing):** a row that another `reject` or `abort` check rejects (a `cast_error`, `not_null`, value check, predicate or malformed CSV line) no longer claims its `unique` key, so the next valid row with that key is accepted instead of being rejected as its duplicate (#1535). With `primary_key: [id]`, the rows `A,notanint` then `A,5` used to reject both; now `A,5` is accepted. Rows that fail only `warn` checks still claim their key.
