@@ -111,6 +111,14 @@ class _Redirect(urllib.request.HTTPRedirectHandler):
         return new
 
 
+def _is_cleartext_remote(url: str) -> bool:
+    try:
+        u = urlsplit(url)
+        return u.scheme == "http" and u.hostname not in LOOPBACK_HOSTS
+    except ValueError:  # unparsable: the key is not worth the risk
+        return True
+
+
 def _warn(message: str) -> None:
     print(f"warn: lineage: {message}", file=sys.stderr)
 
@@ -135,9 +143,8 @@ class OpenLineageObserver:
             self.api_key = resolve_api_key(
                 secret, os.environ.get("OPENLINEAGE_API_KEY")
             )
-        u = urlsplit(self.url)
-        if self.api_key and u.scheme == "http" and u.hostname not in LOOPBACK_HOSTS:
-            _warn(f"api_key is not sent to plain-http {u.hostname}; use an https url. Events are sent without a key")  # fmt: skip
+        if self.api_key and _is_cleartext_remote(self.url):
+            _warn("api_key is not sent over plain http to a non-loopback host; use an https url. Events are sent without a key")  # fmt: skip
             self.api_key = None
         self.disabled = bool(self.api_key and ("\r" in self.api_key or "\n" in self.api_key))  # fmt: skip
         if self.disabled:

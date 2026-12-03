@@ -278,17 +278,42 @@ def test_an_env_reference_api_key_is_expanded(
 
 
 def test_api_key_is_not_sent_to_a_non_loopback_http_url(
+    server: Server,
+    monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
+    """The key is dropped for `http://marquez`; the request, redirected to the test server, has no header."""
     key = SecretStr("cfg-token")
+    real_open = urllib.request.OpenerDirector.open
+    seen: list[urllib.request.Request] = []
+
+    def open_via_server(
+        self: Any, req: urllib.request.Request, *a: Any, **kw: Any
+    ) -> Any:
+        seen.append(req)
+        req.full_url = server.url + "/api/v1/lineage"
+        return real_open(self, req, *a, **kw)
+
+    monkeypatch.setattr(urllib.request.OpenerDirector, "open", open_via_server)
     plain = OpenLineageObserver(config("http://marquez:5000", api_key=key), [], "")
+    plain(RUN_STARTED)
     assert plain.api_key is None
     assert (
-        "warn: lineage: api_key is not sent to plain-http marquez"
-        in capsys.readouterr().err
+        "warn: lineage: api_key is not sent over plain http" in capsys.readouterr().err
     )
+    assert seen[0].get_header("Authorization") is None
+    assert [h.get("Authorization") for _, h, _ in server.requests] == [None]
     assert OpenLineageObserver(config("https://marquez", api_key=key), [], "").api_key == "cfg-token"  # fmt: skip
     assert OpenLineageObserver(config("http://localhost:5000", api_key=key), [], "").api_key == "cfg-token"  # fmt: skip
+
+
+def test_a_malformed_url_never_raises_at_construction(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert OpenLineageObserver(config("http://[::1"), [], "").api_key is None
+    keyed = OpenLineageObserver(config("http://[::1", api_key=SecretStr("k")), [], "")
+    assert keyed.api_key is None
+    assert "api_key is not sent over plain http" in capsys.readouterr().err
 
 
 def test_bearer_token_is_dropped_on_cross_origin_redirect_only(
