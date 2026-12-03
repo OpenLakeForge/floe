@@ -33,12 +33,14 @@ _DEFAULT_TIMEOUT_S = 3600
 # stay inside Airflow's SIGTERM-to-SIGKILL delay (5 s at least) and a stalled API cannot block cleanup
 _DIAGNOSTIC_TIMEOUT_S = 1
 _DIAGNOSTIC_TAIL_LINES = 200
+_TASK_LABEL = "floe-task"
 
 
 def build_k8s_job_spec(
     job_name: str,
     cmd_args: list[str],
     runner: ManifestRunnerDefinition,
+    task_key: str | None = None,
 ) -> dict[str, Any]:
     """Build a Kubernetes Job manifest dict from manifest runner config.
 
@@ -50,6 +52,8 @@ def build_k8s_job_spec(
         runner: Runner definition supplying image, namespace, and optional
             service_account, resources, env, secrets, command/args overrides,
             timeout_seconds, and ttl_seconds_after_finished.
+        task_key: Label value identifying the Airflow task instance, so a retry can find the
+            Job an earlier try left behind.
 
     Returns:
         A dict representing the Kubernetes Job resource (batch/v1).
@@ -144,7 +148,7 @@ def build_k8s_job_spec(
         "metadata": {
             "name": job_name,
             "namespace": runner.namespace,
-            "labels": {"app": "floe-runner"},
+            "labels": {"app": "floe-runner", **({_TASK_LABEL: task_key} if task_key else {})},
         },
         "spec": job_spec,
     }
@@ -167,6 +171,7 @@ def run_kubernetes_job(
     jobs_api: Any = None,
     core_api: Any = None,
     on_created: Callable[[Callable[[], None]], None] | None = None,
+    task_key: str | None = None,
 ) -> dict[str, Any]:
     """Submit a Kubernetes Job, poll until terminal, return normalized payload.
 
@@ -180,6 +185,8 @@ def run_kubernetes_job(
         core_api: Injectable CoreV1Api client for log collection; derived from
             jobs_api if None.
         on_created: Receives a callable that deletes the Job; called before and after the create.
+        task_key: Identifies the Airflow task instance; Jobs an earlier try left under it are
+            deleted before the create.
 
     Returns:
         Normalized run payload dict with schema=floe.airflow.run.v1 and
@@ -190,7 +197,7 @@ def run_kubernetes_job(
         raise ValueError("kubernetes_job runner requires a non-empty 'namespace' field")
 
     job_name = _make_job_name(entities)
-    job_spec = build_k8s_job_spec(job_name, cmd_args, runner)
+    job_spec = build_k8s_job_spec(job_name, cmd_args, runner, task_key)
 
     poll_interval = runner.poll_interval_seconds or _DEFAULT_POLL_INTERVAL_S
     timeout = runner.timeout_seconds or _DEFAULT_TIMEOUT_S
@@ -203,6 +210,9 @@ def run_kubernetes_job(
     reached_final_state = False
     logs: str | None = None
     pod_ctx: dict[str, Any] = {}
+
+    if task_key:
+        _delete_earlier_tries(jobs_api, namespace, task_key)
 
     def delete_unless_final() -> None:  # a kill after the Job finished keeps it, as the poll does
         # delete first, no diagnostics: stalled reads (the client retries each) could outlast
@@ -335,6 +345,25 @@ def _delete_job(jobs_api: Any, job_name: str, namespace: str) -> None:
         if getattr(exc, "status", None) == 404:  # never created, or already gone
             return
         _log.warning("could not delete Kubernetes Job %s/%s", namespace, job_name, exc_info=True)
+
+
+def _delete_earlier_tries(jobs_api: Any, namespace: str, task_key: str) -> None:
+    """A SIGKILL can land after the server accepted a create but before the kill hook knew of the
+    Job: nothing deletes it, and this try would run beside it on the same tables."""
+    try:
+        jobs = jobs_api.list_namespaced_job(
+            namespace=namespace,
+            label_selector=f"{_TASK_LABEL}={task_key}",
+            _request_timeout=_DIAGNOSTIC_TIMEOUT_S,
+        )
+        items: list[Any] = jobs.items or []
+        names = [_read(_read(job, "metadata", {}), "name", None) for job in items]
+    except Exception:
+        _log.warning("could not list earlier Kubernetes Jobs of this task", exc_info=True)
+        return
+    for name in filter(None, names):
+        _log.warning("deleting Kubernetes Job %s/%s left by an earlier try", namespace, name)
+        _delete_job(jobs_api, name, namespace)
 
 
 def _delete_job_keeping_its_log(
