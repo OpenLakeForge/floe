@@ -243,7 +243,7 @@ class OpenLineageObserver:
             headers["Authorization"] = f"Bearer {self.api_key}"
         request = urllib.request.Request(self.url, data, headers, method="POST")
         handlers: list[urllib.request.BaseHandler] = [_Handler(attempt), _Redirect(attempt)]  # fmt: skip
-        if self.api_key and urlsplit(self.url).hostname in LOOPBACK_HOSTS:
+        if self.api_key and urlsplit(request.full_url).hostname in LOOPBACK_HOSTS:
             # loopback never needs a proxy, and a proxy would see the key
             handlers.append(urllib.request.ProxyHandler({}))
         opener = urllib.request.build_opener(*handlers)
