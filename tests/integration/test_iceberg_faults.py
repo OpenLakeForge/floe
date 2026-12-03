@@ -1,4 +1,4 @@
-"""#561 fault scenarios against a real Polaris: commit conflict, rival copy of a batch, writer failure and retry,
+"""Fault scenarios against a real Polaris: commit conflict, rival copy of a batch, writer failure and retry,
 read-after-commit. Skipped unless `FLOE_POLARIS_URI` is set (harness: see `test_iceberg_catalog.py`).
 
 Credential expiry and missing permissions are not repeatable on the local harness: see docs/support-matrix.md.

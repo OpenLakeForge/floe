@@ -23,11 +23,11 @@ def cache_table_keys(
     names = {n for k in keys if present.issuperset(ns := [stored.get(c, c) for c in k]) for n in ns}  # fmt: skip
     if not names:
         return False
-    # #1272: Polars >= 2.1 warns on every scan unless told how to plan it; Floe ships no
+    # Polars >= 2.1 warns on every scan unless told how to plan it; Floe ships no
     # `polars_iceberg` plugin, so PyIceberg planning (as before 2.1) is chosen. A user's value wins.
     os.environ.setdefault("POLARS_ICEBERG_PLANNER", "pyiceberg")
     with run_error("iceberg unique seed scan failed"):
-        # #1494: the native reader ignores the table's FileIO; Polars translates its `s3.*` etc.
+        # the native reader ignores the table's FileIO; Polars translates its `s3.*` etc.
         # Dotless FileIO keys (token, uri, type) are catalog settings; Polars would pass them on.
         storage = {k: v for k, v in table.io.properties.items() if "." in k}
         lf = pl.scan_iceberg(table, storage_options=storage)

@@ -1,4 +1,4 @@
-"""#1101: one opened catalog per `(CatalogDefinition, StorageDefinition)`; the REST catalog is the in-process one of `test_merge_commit_retry.py`."""
+"""One opened catalog per `(CatalogDefinition, StorageDefinition)`; the REST catalog is the in-process one of `test_merge_commit_retry.py`."""
 
 import threading
 

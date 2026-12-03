@@ -1,7 +1,7 @@
 """Create, reopen and reject changes against a real Polaris.
 
 Skipped unless `FLOE_POLARIS_URI` is set. Harness: `docker compose up -d --wait && python3 bootstrap.py`
-(PR #602, `spikes/python/harness/`); then
+(`spikes/python/harness/`); then
 `FLOE_POLARIS_URI=http://localhost:8181/api/catalog uv run pytest -m polaris`.
 """
 

@@ -1,4 +1,4 @@
-"""#1455: a 200-table / 10,000-column domain workbook imports into a blank directory, deterministically.
+"""A 200-table / 10,000-column domain workbook imports into a blank directory, deterministically.
 
 Run with `pytest -m scale tests/scale/test_business_contract_import.py -rP`. The workbook is generated here, not
 committed. The wall time is printed only: no threshold, no RSS (the ingestion scale suite owns those).

@@ -1,4 +1,4 @@
-"""#1254: rejected CSV and Parquet output always appends, whatever the entity's `write_mode`."""
+"""Rejected CSV and Parquet output always appends, whatever the entity's `write_mode`."""
 
 import os
 from pathlib import Path

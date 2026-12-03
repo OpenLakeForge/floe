@@ -111,7 +111,7 @@ class LocalClient:
             # that matches no `part-*` listing
             fd, tmp = tempfile.mkstemp(prefix=".floe-copy-", suffix=".tmp", dir=dst.parent)  # fmt: skip
             with os.fdopen(fd, "wb") as fout, src.open("rb") as fin:
-                os.fchmod(fout.fileno(), mode)  # #779: mkstemp creates it 0600
+                os.fchmod(fout.fileno(), mode)  # mkstemp creates it 0600
                 shutil.copyfileobj(fin, fout)
             os.replace(tmp, dst)
         except OSError as e:

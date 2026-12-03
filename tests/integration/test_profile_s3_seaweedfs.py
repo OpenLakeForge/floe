@@ -1,4 +1,4 @@
-"""`-p s3://...` and `profile_path="s3://..."` against the S3-compatible service of the #602 harness (#1025).
+"""`-p s3://...` and `profile_path="s3://..."` against the S3-compatible service of the local test harness.
 
 Skipped unless `FLOE_S3_ENDPOINT` is set, e.g. `FLOE_S3_ENDPOINT=http://localhost:8333` (SeaweedFS).
 """

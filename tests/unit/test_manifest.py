@@ -69,7 +69,7 @@ def test_deterministic_manifest_is_stable_and_revision_is_the_content_hash(
 def test_literal_pii_hash_key_is_refused(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """#1006: dropping the key would make a manifest run hash with unsalted SHA-256."""
+    """Dropping the key would make a manifest run hash with unsalted SHA-256."""
     config = CONFIG.replace('"${PII_KEY}"', "literal-secret")
     assert generate(tmp_path, monkeypatch, "-o", "-", config=config) == 1
     out, err = capsys.readouterr()
@@ -303,7 +303,7 @@ def test_floe_runtime_overrides_container_detection(
 def test_spec_version_is_the_floe_major_minor(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """D22: `spec_version` is the Floe major.minor, and `floe.manifest.v1` is gone."""
+    """`spec_version` is the Floe major.minor, and `floe.manifest.v1` is gone."""
     assert generate(tmp_path, monkeypatch, "-o", "-") == 0
     manifest: dict[str, Any] = json.loads(capsys.readouterr().out)
     assert manifest["spec_version"] == ".".join(__version__.split(".")[:2])
@@ -402,7 +402,7 @@ storages:
 def test_profile_storages_shape_the_manifest(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """#872: `-p` applies the profile as `floe run -p` does, and records it like Rust 0.7."""
+    """`-p` applies the profile as `floe run -p` does, and records it like Rust 0.7."""
     monkeypatch.chdir(tmp_path)
     (tmp_path / "prod.yml").write_text(PROFILE)
     args = ("-o", "-", "--runtime", "image", "-p", "prod.yml")
@@ -515,7 +515,7 @@ def test_profile_execution_shapes_the_runner_and_orchestration(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """#891: `-p` compiles the profile's `execution` block as Rust 0.7 does."""
+    """`-p` compiles the profile's `execution` block as Rust 0.7 does."""
     (tmp_path / "prod.yml").write_text(profile)
     argv = ("-o", "-", "-p", str(tmp_path / "prod.yml"))
     assert generate(tmp_path, monkeypatch, *argv) == 0
@@ -800,7 +800,7 @@ def test_d28_the_entity_source_carries_its_partitioning(
     assert entities["d.inline"]["source"]["partitioning"] == {
         "batch_column": None,
         "date_column": "day",
-        "lookback_days": 1,  # D30
+        "lookback_days": 1,
         "pattern": "{yyyy}/{MM}/{dd}",
     }
     assert "partitioning" not in entities["d.orders"]["source"]
@@ -815,7 +815,7 @@ def test_d28_the_entity_source_carries_its_partitioning(
 def test_build_manifest_returns_what_manifest_generate_writes(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """#986: the public API and `manifest generate -o -` build the same manifest."""
+    """The public API and `manifest generate -o -` build the same manifest."""
     import floe
 
     (tmp_path / "prod.yml").write_text(K8S)
@@ -998,7 +998,7 @@ def test_1394_manifest_without_unity_carries_no_delta_key(
 
 
 def with_rule_severity(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Config parsing of `rule_severity` is #1359: set it on the loaded models."""
+    """Config parsing of `rule_severity` is done elsewhere: set it on the loaded models."""
     import floe._cli as cli
 
     load = cli._load  # pyright: ignore[reportPrivateUsage] -- the loader `build_manifest` goes through
@@ -1227,7 +1227,7 @@ def test_a_literal_secret_never_reaches_the_manifest(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """D20: a profile variable templated into a secret field would otherwise land in the manifest in clear."""
+    """A profile variable templated into a secret field would otherwise land in the manifest in clear."""
     base = UNITY_CONFIG if "unity" in block else CONFIG
     if "unity" in block:
         base = re.sub(r"catalogs: .*\n", "", base)

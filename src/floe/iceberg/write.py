@@ -1,4 +1,4 @@
-"""Overwrite and append of an Arrow stream in one catalog commit, one snapshot (#597's `single` path)."""
+"""Overwrite and append of an Arrow stream in one catalog commit, one snapshot (the `single` path)."""
 
 # pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportUnknownParameterType=false, reportMissingTypeStubs=false
 # ^ pyarrow ships no type stubs
@@ -59,13 +59,13 @@ class IcebergWriteResult:
     avg_file_size_mb: float | None
     small_files_count: int
     already_committed: bool = (
-        False  # a conflict showed another run committed this batch (#545)
+        False  # a conflict showed another run committed this batch
     )
 
 
 class _LiveOverwrite(_OverwriteFiles):
     """PyIceberg 0.12 keeps the all-DELETED manifest of every earlier overwrite in the manifest list, one more per
-    overwrite, so the scan and the commit read more manifests each time (#1132); Java drops them, so do we."""
+    overwrite, so the scan and the commit read more manifests each time; Java drops them, so do we."""
 
     def _existing_manifests(self) -> list[ManifestFile]:
         return [m for m in super()._existing_manifests() if m.has_added_files() or m.has_existing_files()]  # fmt: skip
@@ -118,7 +118,7 @@ def write_table(
 
     Overwrite replaces every existing file in the same snapshot. An append of no rows commits nothing.
     On a conflict an append checks `unique_keys` (table column names) against the files added since the base
-    snapshot and fails closed, committing nothing, when a rival already holds a key (#549).
+    snapshot and fails closed, committing nothing, when a rival already holds a key.
     `parquet` holds `write.parquet.*` properties for these data files only; the table's own properties are not changed.
     """
     with run_error("iceberg data write failed"):
@@ -285,7 +285,7 @@ def find_committed(
     since: datetime | None = None,
     after: int | None = None,
 ) -> bool | None:
-    """Whether a snapshot ancestor carries `floe.input_hash` (#545); the metadata is in memory, no manifest I/O.
+    """Whether a snapshot ancestor carries `floe.input_hash`; the metadata is in memory, no manifest I/O.
 
     The walk stops at snapshots older than `since`, the claim's `acquired_at`: a batch can't commit before its
     claim. None when the history back to `since` was expired, so the answer is unknown. `after` is a snapshot id

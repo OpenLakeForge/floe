@@ -25,7 +25,7 @@ class OrcChunk:
 def read_orc(path: Path, columns: Collection[str] = ()) -> Iterator[OrcChunk]:
     """Yield one chunk per stripe; always at least one (maybe empty).
 
-    Columns keep their native types (casting them is #758, D15). `columns` projects to the
+    Columns keep their native types (casting them is not done here). `columns` projects to the
     declared columns that exist in the file; none of them present reads everything.
     """
     try:

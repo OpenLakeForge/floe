@@ -44,7 +44,7 @@ def test_import() -> None:
     assert issubclass(floe.FloeRunError, floe.FloeError)
     assert issubclass(floe.FloeStorageError, floe.FloeError)
     assert issubclass(floe.FloeIoError, floe.FloeError)
-    assert not hasattr(floe, "config_targets_duckdb")  # D1
+    assert not hasattr(floe, "config_targets_duckdb")
 
 
 def test_validate_valid_config() -> None:
@@ -312,7 +312,7 @@ def test_repr_html(tmp_path: Path) -> None:
 
 
 def test_run_resolves_profile_vars_that_reference_each_other(tmp_path: Path) -> None:
-    """Rust `run_with_runtime` resolves `${VAR}` references in profile vars before parsing (#847 review)."""
+    """Rust `run_with_runtime` resolves `${VAR}` references in profile vars before parsing."""
     text = (tmp_path / VALID_CONFIG).read_text()
     config = text.replace('    incoming_root: "./in"\n', "")
     (tmp_path / "chained.yml").write_text(config)

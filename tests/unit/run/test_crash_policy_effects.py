@@ -1,8 +1,8 @@
-"""#1458: what an independent reader of a Parquet output directory sees when a run dies, and what a late policy abort leaves.
+"""What an independent reader of a Parquet output directory sees when a run dies, and what a late policy abort leaves.
 
 Parquet staging is **not** atomic (docs/sinks/parquet.md): parts are staged as `_staging-*`, then copied over their
 final names one by one, then the old parts are deleted. These tests pin what is observable at each step and name the
-operator-facing outcome of every case, in the vocabulary of #1458:
+operator-facing outcome of every case, in this vocabulary:
 
 - `safe to retry`: the retry converges to the data a clean run would give.
 - `may temporarily expose partial data`: a reader of `part-*.parquet` sees rows that no run intended to publish
@@ -108,7 +108,7 @@ def kill(monkeypatch: pytest.MonkeyPatch, p: Pipeline, die_on: Callable[[Any], N
 
 
 def second_copy_dies(dying: pytest.MonkeyPatch) -> None:
-    """The publish loop copies the last part first (#1423); it dies on the second copy, after one part is visible."""
+    """The publish loop copies the last part first; it dies on the second copy, after one part is visible."""
     copy, copies = LocalClient.copy, list[str]()
 
     def wrapped(self: LocalClient, src: str, dst: str) -> None:
@@ -238,7 +238,7 @@ def test_a_crash_after_the_accepted_commit_has_published_the_rows_but_no_report(
 
 @pytest.mark.parametrize("mode", ["overwrite", "append"])
 def test_a_crash_after_state_promotion_loses_the_report_but_a_retry_writes_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: str) -> None:  # fmt: skip
-    """`safe to retry`, with the dead run's report lost for good (D18): the retry skips the promoted file."""
+    """`safe to retry`, with the dead run's report lost for good: the retry skips the promoted file."""
     p = project(tmp_path, mode, "file")
     seed(p)
     kill(monkeypatch, p, lambda dying: arm(dying, "parquet", "after_promote"))

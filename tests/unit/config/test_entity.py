@@ -243,7 +243,7 @@ def test_entity_errors(value: object, expected: str) -> None:
             },
             "schema.columns[1]: missing required field schema.columns.type",
         ),
-        (  # #1009: accepted but never applied, now refused
+        (  # accepted but never applied, now refused
             {"schema": {"columns": [{"name": "id", "type": "string", "width": 3}]}},
             "schema.columns[0]: schema.columns.width is not supported (see CHANGELOG)",
         ),
@@ -251,7 +251,7 @@ def test_entity_errors(value: object, expected: str) -> None:
             {"schema": {"columns": [{"name": "id", "type": "string", "trim": True}]}},
             "schema.columns[0]: schema.columns.trim is not supported (see CHANGELOG)",
         ),
-        (  # #1259: replaced by schema.unique_keys
+        (  # replaced by schema.unique_keys
             {"schema": {"columns": [{"name": "id", "type": "string", "unique": True}]}},
             "schema.columns[0]: schema.columns.unique is not supported (see CHANGELOG); use schema.unique_keys",
         ),

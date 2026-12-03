@@ -1,4 +1,4 @@
-"""Column value checks (#1251): out_of_range, not_allowed, pattern_mismatch, length."""
+"""Column value checks: out_of_range, not_allowed, pattern_mismatch, length."""
 
 import math
 from collections.abc import Mapping

@@ -1,4 +1,4 @@
-"""`floe.run.run` with `workers` > 1: entities overlap, shared targets never do, reports stay in config order, a failure stops new entities (#1117)."""
+"""`floe.run.run` with `workers` > 1: entities overlap, shared targets never do, reports stay in config order, a failure stops new entities."""
 
 import json
 import sys
@@ -201,7 +201,7 @@ def test_an_interrupt_in_a_worker_stops_new_entities_and_reaches_the_caller(tmp_
     with pytest.raises(KeyboardInterrupt):
         run(path, root, run_id="r1", observer=interrupt, workers=2)
     assert spy.started() == ["d.a", "d.b"] and spy.finished() == ["d.b"]
-    # #1155: the interrupted run still leaves its failure report; the interrupted entity's outcome is unknown
+    # the interrupted run still leaves its failure report; the interrupted entity's outcome is unknown
     doc = json.loads(failure_file(tmp_path).read_text())
     assert doc["error"]["type"] == "KeyboardInterrupt"
     assert [(e["name"], e["state"]) for e in doc["entities"]] == [
@@ -473,7 +473,7 @@ def test_a_successful_run_writes_no_failure_report(tmp_path: Path) -> None:
 
 
 def test_an_interrupted_sequential_run_leaves_a_failure_report(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
-    """Codex P1 on #1162: a KeyboardInterrupt is no Exception; the report is still written and the interrupt re-raised."""
+    """A KeyboardInterrupt is no Exception; the report is still written and the interrupt re-raised."""
     path, root = setup(tmp_path, ["a", "b", "c"])
     spy = Spy(monkeypatch)
 

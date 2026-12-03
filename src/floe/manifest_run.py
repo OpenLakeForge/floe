@@ -69,7 +69,7 @@ def _omitted_as_none(model: type[BaseModel], value: object) -> object:
 
 
 def _lenient(model: type[_M], value: object) -> _M | None:
-    """`serde_json::from_value(v).ok()`."""
+    """Validate `value` as `model`; fails open: None for a missing value or one that does not validate, so a malformed optional field is dropped, not fatal."""
     try:
         return (
             None
@@ -129,7 +129,7 @@ def _sink(t: Json, write_mode: str, named_local: bool, entity: str, target: str)
         # strict, never `_lenient`: a bad block fails EntityConfig validation
         "delta": (d := t.get("delta")) and _omitted_as_none(DeltaSinkOptions, d),
         "partition_by": t.get("partition_by"),
-        # #911: validated when generated, so not lenient; `num_buckets` may be omitted
+        # validated when generated, so not lenient; `num_buckets` may be omitted
         "partition_spec": (spec := t.get("partition_spec"))
         and [_omitted_as_none(IcebergPartitionField, f) for f in spec],
         "write_mode": _pick(
@@ -199,7 +199,7 @@ def _entity(m: Json, named_local: bool) -> EntityConfig:
         "resource": src.get("resource"),
         "partitioning": _omitted_as_none(
             SourcePartitioning, src.get("partitioning")
-        ),  # D28: validated when generated, so not lenient
+        ),  # validated when generated, so not lenient
     }
     sink = {
         "write_mode": write_mode,
@@ -343,7 +343,7 @@ def shown(location: str) -> str:
 def _replay_base(location: str, m: Json) -> Path:
     """A remote manifest resolves local paths under its work root.
 
-    A local one resolves them beside `config_uri`, where `manifest generate` resolved them (#1008).
+    A local one resolves them beside `config_uri`, where `manifest generate` resolved them.
     """
     if "://" not in location:
         config = m.get("config_uri")
@@ -368,7 +368,7 @@ def load_manifest(location: str | Path) -> tuple[RootConfig, list[EntityConfig],
         workers = entity_workers(
             cast(Json, m.get("execution") or {}).get("orchestration")
         )
-        meta = m.get("metadata")  # D20: dumped without its None fields
+        meta = m.get("metadata")  # dumped without its None fields
         metadata = None if meta is None else ProjectMetadata.model_validate(_omitted_as_none(ProjectMetadata, meta))  # fmt: skip
     except (ValueError, KeyError, TypeError, AttributeError) as e:
         why = f"missing field `{e.args[0]}`" if isinstance(e, KeyError) else e

@@ -53,7 +53,7 @@ def included_sales_project(tmp: Path) -> tuple[Path, Path]:
     domain_dir.mkdir(parents=True)
     config.write_text('version: "0.3"\ninclude:\n  domains: ["silver/*/_domain.yml"]\n')
     (domain_dir / "_domain.yml").write_text(
-        "name: sales\nincoming_dir: ./in\ndefaults:\n  sink:\n"  # D7: Rust also has `name` here
+        "name: sales\nincoming_dir: ./in\ndefaults:\n  sink:\n"  # Rust also has `name` here
         "    accepted:\n      format: parquet\n      path: ./accepted\n  policy:\n    severity: warn\n"
         "  schema:\n    mismatch:\n      missing_columns: reject_file\n      extra_columns: ignore\n"
     )
@@ -397,9 +397,7 @@ def test_add_entity_bootstraps_missing_config_file(floe: Run, tmp_path: Path) ->
         0,
         "Entity added: orders (format=csv, columns=2)",
     )
-    assert config.read_text().startswith(
-        'version: "1.1"\n'
-    )  # D21: Rust 0.7 writes "0.2"
+    assert config.read_text().startswith('version: "1.1"\n')  # Rust 0.7 writes "0.2"
     assert floe("validate", "-c", config)[0] == 0
 
 
@@ -713,7 +711,7 @@ def test_add_entity_maps_parquet_types_as_rust_does(
 
 
 def test_add_entity_writes_parquet_time_as_string(floe: Run, tmp_path: Path) -> None:
-    # D27b: Rust writes `time`, which 0.8 rejects (D10)
+    # Rust writes `time`, which 0.8 rejects
     config, input = tmp_path / "config.yml", tmp_path / "events.parquet"
     pl.DataFrame({"at": [dt.time(1, 2)]}).write_parquet(input)
     assert add(floe, config, input)[0] == 0

@@ -62,7 +62,7 @@ def error_entry(rule: str, column: str, message: str, source: str | None = None)
 
 
 def output_column(check: RowCheck, names: Mapping[str, str] | None) -> str:
-    """A check's column under its output name: `names` maps a runtime name to it (#1509).
+    """A check's column under its output name: `names` maps a runtime name to it.
 
     A composite unique key, `[a,b]`, is mapped column by column from `check.key`.
     """

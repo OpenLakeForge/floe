@@ -86,7 +86,7 @@ def test_conditional_create_replace_and_stale(adls: ObjectStoreClient) -> None:
 
 
 def test_list_matches_the_raw_prefix_not_a_directory(adls: ObjectStoreClient) -> None:
-    """The #1302 bug class: S3-style listing matches `in/data_` and `in` by key prefix, as S3 does."""
+    """The bug class where S3-style listing matches `in/data_` and `in` by key prefix, as S3 does."""
     p = f"it-{uuid.uuid4().hex}"
     for name in ("in/data_1.csv", "in/data_2.csv", "in/other.csv", "in/sub/data_3.csv", "inbox/x.csv"):  # fmt: skip
         adls.write(adls.resolve_uri(f"{p}/{name}"), b"id\n1\n")

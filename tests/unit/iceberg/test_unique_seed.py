@@ -1,4 +1,4 @@
-"""#600's golden fixture: unique flags against a local Iceberg table match the Rust contract."""
+"""The golden fixture: unique flags against a local Iceberg table match the Rust contract."""
 
 # pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportUnknownParameterType=false, reportMissingTypeStubs=false
 # ^ pyarrow ships no type stubs
@@ -148,7 +148,7 @@ def frame(rows: Sequence[Row]) -> pl.DataFrame:
 def reference(
     history: Sequence[Row], incoming: Sequence[Row], cols: Sequence[str]
 ) -> dict[int, str]:
-    """Brute force from #600 (`reference.py`): Rust's tracker, floats keyed by their bits."""
+    """Brute force (`reference.py`): Rust's tracker, floats keyed by their bits."""
 
     def key(row: Row) -> tuple[object, ...] | None:
         values = [row[NAMES.index(c)] for c in cols]
@@ -331,7 +331,7 @@ def _field(name: str, kind: pa.DataType, field_id: int) -> pa.Field:
 
 
 def test_rows_removed_by_a_positional_delete_are_not_seeded(tmp_path: Path) -> None:
-    """DuckDB merges (#817) write positional deletes: a deleted key is not a target duplicate."""
+    """DuckDB merges write positional deletes: a deleted key is not a target duplicate."""
     table = local_table(tmp_path, [(1, "a", 1, 0.0), (2, "a", 2, 0.0)], partitioned=False)  # fmt: skip
     (task,) = table.scan().plan_files()
     position = pa.schema([_field("file_path", pa.string(), 2147483546), _field("pos", pa.int64(), 2147483545)])  # fmt: skip

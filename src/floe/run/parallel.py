@@ -1,4 +1,4 @@
-"""Entities in parallel threads (#1105): the schedule keeps entities that share a resource apart and the failure rule of D36."""
+"""Entities in parallel threads: the schedule keeps entities that share a resource apart and a policy abort fails only its entity."""
 
 from collections.abc import Callable, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor, wait

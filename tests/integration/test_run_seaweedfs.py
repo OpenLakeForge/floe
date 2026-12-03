@@ -1,4 +1,4 @@
-"""`floe run` end to end on the S3-compatible service of the #602 harness (SeaweedFS).
+"""`floe run` end to end on the S3-compatible service of the local test harness (SeaweedFS).
 
 Skipped unless `FLOE_S3_ENDPOINT` is set, e.g. `FLOE_S3_ENDPOINT=http://localhost:8333`.
 """
@@ -174,7 +174,7 @@ def test_1102_more_inputs_than_the_prefetch_window_are_each_ingested_once(
 def test_1271_the_archive_run_index_orders_a_full_refresh_on_real_s3(
     s3: S3Client, tmp_path: Path
 ) -> None:
-    """#1271: the per-run source mtime index is written next to the archive and replays same-day batches in source order.
+    """The per-run source mtime index is written next to the archive and replays same-day batches in source order.
 
     Batch `ff00` is uploaded first (older source mtime) but sorts after `a1b2`. The archive copies of one run usually
     share a `LastModified` second, so only the index keeps `ff00` first, and its row wins the unique key.

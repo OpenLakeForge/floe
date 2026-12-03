@@ -1,4 +1,4 @@
-"""#1155: `run.failure.json` says what each sink of the failed entity had confirmed (committed), never more."""
+"""`run.failure.json` says what each sink of the failed entity had confirmed (committed), never more."""
 
 import json
 import sys

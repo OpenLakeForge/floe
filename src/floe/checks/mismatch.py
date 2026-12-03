@@ -148,8 +148,8 @@ def json_probe(
 def json_input_columns(path: Path, mode: str = "array") -> list[str] | None:
     """Sorted top-level keys of every record, read exactly as `read_json` reads them.
 
-    D40: the union over all records, so a key only a later record carries is still an input
-    column (not just the first object). `None` for a file without records (D41), which
+    The union over all records, so a key only a later record carries is still an input
+    column (not just the first object). `None` for a file without records, which
     differs from records that carry no keys (`[]`): those are still checked for missing columns.
     """
     return json_probe(path, mode, 0)[0]

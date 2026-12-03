@@ -57,9 +57,9 @@ def write_table(who: str, uri: str, options: dict[str, str], reader: pa.RecordBa
     """Write `reader` as one commit; returns the files it added, the version of that commit and whether a rival had committed this batch.
 
     Overwrite removes every live file in the same commit. A table Floe creates keeps delta-rs's minimal protocol; an
-    existing table is never altered. The commit carries `run_id` and, with an `input_hash`, the retry guard's `txn` (#1340).
+    existing table is never altered. The commit carries `run_id` and, with an `input_hash`, the retry guard's `txn`.
     `table` is the snapshot the guard checked: the write is based on it, so a rival's commit of the same `txn` after
-    that raises `CommitFailedError` (#1341). A `txn` already in that snapshot is this batch's own earlier commit (a
+    that raises `CommitFailedError`. A `txn` already in that snapshot is this batch's own earlier commit (a
     reload after `floe state reset`) and appends again; one that is new after it is a rival's: nothing is written.
 
     ponytail: `write_deltalake` is not memory-bounded: peak memory is about twice the entity's compressed size

@@ -58,7 +58,7 @@ def _source_root(raw: str, fmt: str, resolved: Path | None) -> str:
     if (resolved and resolved.is_file()) or trimmed.lower().endswith(
         tuple(suffixes_for_format(fmt))
     ):
-        # #813: a bare filename lives in the config dir
+        # a bare filename lives in the config dir
         return (_parent(trimmed) or ".").rstrip(_SEPARATORS)
     return trimmed
 
@@ -141,7 +141,7 @@ def _emit_skipped(emit: Emitter, entity: str, reports: list[dict[str, Any]]) -> 
 
 
 def marker(entity: EntityConfig, file: InputFile, acquired_at: str) -> str:
-    """#1425: the name of the first accepted part of `file` under a claim taken at `acquired_at`, its commit marker.
+    """The name of the first accepted part of `file` under a claim taken at `acquired_at`, its commit marker.
 
     A takeover keeps the claim's `acquired_at`, so a retry derives the dead run's name; a fresh claim gives a new one.
     """
@@ -159,11 +159,11 @@ class Incremental:
         self.uri = ""
         self.claimed: Loaded | None = None
         self.expired: dict[str, Claim] = {}  # the dead runs' claims this run took over
-        # the file reports, set once the sink step is done (#915)
+        # the file reports, set once the sink step is done
         self.committed: list[dict[str, Any]] | None = None
         self.writing = False  # the accepted sink write started
-        self.advance: Callable[[EntityState, list[str]], None] | None = None  # D30
-        self.dated: Callable[[str], date | None] | None = None  # #949: an input's partition date  # fmt: skip
+        self.advance: Callable[[EntityState, list[str]], None] | None = None
+        self.dated: Callable[[str], date | None] | None = None  # an input's partition date  # fmt: skip
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
 
@@ -174,7 +174,7 @@ class Incremental:
             return inputs, []
         self.uri, self.client = state_uri(e, self.config_dir, self.storages)
         if self.full_refresh:
-            # #949: `expired` holds the claims it replaced, which `release` restores if the refresh wrote nothing
+            # `expired` holds the claims it replaced, which `release` restores if the refresh wrote nothing
             claimed, self.expired = claim_all(self.client, self.uri, e.name, self.run_id, inputs)  # fmt: skip
             self._hold(claimed, emit)
             return inputs, []
@@ -187,7 +187,7 @@ class Incremental:
         return got.pending, reports
 
     def skip_committed(self, table: "Table | DeltaTable | None", pending: list[InputFile], emit: Emitter) -> list[dict[str, Any]]:  # fmt: skip
-        """#545 retry guard (append): the reports of the pending inputs a dead run already committed, before any is read.
+        """Retry guard (append): the reports of the pending inputs a dead run already committed, before any is read.
 
         `file` mode re-derives each dead run's batch from its expired claims (by `run_id`, with their size and mtime),
         so a retry that also holds new inputs still matches; it looks back to that run's claim. Of that batch it skips
@@ -230,27 +230,27 @@ class Incremental:
                 )  # fmt: skip
             if found:
                 committed |= claims.keys() & ours
-        # #1427: a file replaced since the dead run's claim is read again, as `skip_published` does
+        # a file replaced since the dead run's claim is read again, as `skip_published` does
         done = [f for f in pending if f.source_uri in committed and ((c := self.expired[f.source_uri]).size, c.mtime) == (f.source_size, f.source_mtime)]  # fmt: skip
         return self._settle(done, emit)
 
     def skip_published(self, pending: list[InputFile], parts: list[str], emit: Emitter) -> list[dict[str, Any]]:  # fmt: skip
-        """#1425 retry guard (Parquet append, unique keys, `file` mode): the reports of the pending inputs whose marker
+        """Retry guard (Parquet append, unique keys, `file` mode): the reports of the pending inputs whose marker
         part a dead run published, before any is read; `parts` is the accepted output's listing.
 
-        A file's marker is published after its other parts (#1423), so a listed one means the whole file is there.
+        A file's marker is published after its other parts, so a listed one means the whole file is there.
         """
         names = {u.rpartition("/")[2] for u in parts}
         done = [f for f in pending if (c := self.expired.get(f.source_uri)) and (c.size, c.mtime) == (f.source_size, f.source_mtime) and marker(self.entity, f, c.acquired_at) in names]  # fmt: skip
         return self._settle(done, emit)
 
     def markers(self, pending: list[InputFile]) -> list[str]:
-        """The marker part name of each pending input, from this run's claim on it (#1425)."""
+        """The marker part name of each pending input, from this run's claim on it."""
         claims = self.claimed.state.claims if self.claimed else {}
         return [marker(self.entity, f, claims[f.source_uri].acquired_at) for f in pending]  # fmt: skip
 
     def claimed_ms(self, pending: list[InputFile]) -> int | None:
-        """The oldest claim of `pending` in epoch ms, the version of a Delta commit's `txn` (#1354); None without claims."""
+        """The oldest claim of `pending` in epoch ms, the version of a Delta commit's `txn`; None without claims."""
         claims = self.claimed.state.claims if self.claimed else {}
         at = [datetime.fromisoformat(c.acquired_at) for f in pending if (c := claims.get(f.source_uri))]  # fmt: skip
         return int(min(at).timestamp() * 1000) if at else None
@@ -287,9 +287,9 @@ class Incremental:
         return claimed
 
     def release(self) -> None:
-        """The dead runs' claims this run took over go back: the next run checks them again (#545).
+        """The dead runs' claims this run took over go back: the next run checks them again.
 
-        #949: a full refresh puts back the claims it replaced only if it wrote nothing, as its overwrite drops their rows
+        A full refresh puts back the claims it replaced only if it wrote nothing, as its overwrite drops their rows
         and the retry guard would find their run's snapshot behind it.
 
         A failure after the sink write started and before the sink step was done may follow a commit (one whose
@@ -301,13 +301,13 @@ class Incremental:
         if claimed := self._end():
             unknown = self.writing and self.committed is None and not (self.full_refresh and self.expired)  # fmt: skip
             restore = {} if unknown or (self.full_refresh and self.committed is not None) else self.expired  # fmt: skip
-            # D30: an older day's released file stays listed for a retry
+            # an older day's released file stays listed for a retry
             release(self.client, self.uri, self.run_id, claimed, restore, unknown or (self.advance is not None and not self.full_refresh))  # fmt: skip
 
     def finish(self, files: list[dict[str, Any]]) -> None:
         """Promote unless the entity failed (success, warnings and rejected all commit).
 
-        #918: an abort still writes the files before it, so it promotes those and releases the rest;
+        An abort still writes the files before it, so it promotes those and releases the rest;
         under `overwrite` it releases them all, as the retry rebuilds the output from every file.
         """
         status, _ = run_outcome([f["status"] for f in files])
@@ -318,5 +318,5 @@ class Incremental:
             promote(self.client, self.uri, self.run_id, claimed, self.full_refresh, only, self.advance)  # fmt: skip
             if (
                 only is not None
-            ):  # D30: the aborted day's released files stay listed for a retry
+            ):  # the aborted day's released files stay listed for a retry
                 release(self.client, self.uri, self.run_id, claimed, self.expired, self.advance is not None and not self.full_refresh)  # fmt: skip

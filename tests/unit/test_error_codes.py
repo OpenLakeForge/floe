@@ -1,4 +1,4 @@
-"""Typed error codes (#1260): the reference page lists them, and every raise site passes one."""
+"""Typed error codes: the reference page lists them, and every raise site passes one."""
 
 import ast
 import re

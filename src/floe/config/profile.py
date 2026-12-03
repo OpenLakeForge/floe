@@ -46,7 +46,7 @@ CONTRACT = {
 
 @dataclass(frozen=True)
 class ProfileReport:
-    """#1237: where every run report goes; a project's `report.path` only nests under `prefix`."""
+    """Where every run report goes; a project's `report.path` only nests under `prefix`."""
 
     storage: str
     prefix: str | None

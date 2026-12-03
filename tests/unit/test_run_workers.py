@@ -1,4 +1,4 @@
-"""`execution.orchestration` reaches `floe.run.run` as `workers` from `-c -p`, `--manifest` and the Python API (#1116)."""
+"""`execution.orchestration` reaches `floe.run.run` as `workers` from `-c -p`, `--manifest` and the Python API."""
 
 import os
 import sys

@@ -31,7 +31,7 @@ def glob_base(directory: Path) -> str:
 
 
 def _entity_files(domain: Hash, domain_file: Path) -> list[Path]:
-    """Its `entities` glob (#1213) if the domain file sets one, else its sibling `*.yml` files."""
+    """Its `entities` glob if the domain file sets one, else its sibling `*.yml` files."""
     directory = domain_file.parent
     if "entities" not in domain:
         files = [p for p in directory.iterdir() if p.suffix == ".yml"]
@@ -107,7 +107,7 @@ def assemble_includes(
                 entity_files = _entity_files(domain, domain_file)
             config_files.append(domain_file)
             domains.append((domain, domain_file))
-            # D4: an entity's name comes from its YAML, never from its file name, so `con.yml` loads like any other
+            # an entity's name comes from its YAML, never from its file name, so `con.yml` loads like any other
             for entity_file in entity_files:
                 with at_file(entity_file):
                     loaded = load_single_doc(entity_file)

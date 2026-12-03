@@ -42,10 +42,10 @@ VOLATILE_KEYS = {
     "ts_ms",
     "timings_ms",
     "report_write_ms",
-    "input_mtime",  # #1362: the source file's mtime
-    "input_hash",  # #1155: hashes the absolute source path and mtime
+    "input_mtime",  # the source file's mtime
+    "input_hash",  # hashes the absolute source path and mtime
 }
-# Recorded, but ignored on compare (G5 ruling on #594).
+# Recorded, but ignored on compare (maintainer ruling).
 WRITER_BYTES_KEYS = {"total_bytes_written", "avg_file_size_mb"}
 RUN_DIR = re.compile(r"run_[0-9T:.\-Z]+")
 RUN_ID = re.compile(
@@ -102,7 +102,7 @@ def snapshot(work: Path) -> Snapshot:
     """Normalized reports, accepted rows (one table per accepted dir) and rejected CSVs of a run."""
     root = str(work.resolve())
     out: Snapshot = {}
-    # D37: Python writes a single-domain run under `report/<domain>/run_<id>/`
+    # Python writes a single-domain run under `report/<domain>/run_<id>/`
     for path in sorted({*work.glob("report/run_*/**/*.json"), *work.glob("report/*/run_*/**/*.json")}):  # fmt: skip
         rel = RUN_DIR.sub("run_ID", path.relative_to(work).as_posix())
         # key order is part of the contract, so it is preserved
@@ -180,7 +180,7 @@ def manifest_snapshot(case: Path, cmd: list[str], work: Path) -> Snapshot:
     `manifest_revision` (they depend on the version string and the absolute paths) and the temp dir that holds
     the work dir masked.
 
-    Empty when the config does not generate (validate cases that fail) or needs a profile (#635).
+    Empty when the config does not generate (validate cases that fail) or needs a profile.
     """
     if (case / "profile.yml").exists():
         return {}

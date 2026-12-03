@@ -111,7 +111,7 @@ def _sniff_separator(path: str) -> str:
 
 
 def _floe_type(dtype: pl.DataType) -> str:
-    # D27b (#619): a `time` column becomes `string` (D10)
+    # a `time` column becomes `string`
     for kind, name in ((pl.Boolean, "boolean"), (pl.Date, "date"), (pl.Datetime, "datetime")):  # fmt: skip
         if dtype == kind:
             return name
@@ -240,7 +240,7 @@ def _columns(fmt: str, path: str) -> tuple[Hash | None, list[Hash], list[str]]:
                 f"failed to read parquet schema at {path}: {e}", code="io_read_error"
             ) from e
         nullable, options = dict.fromkeys(schema, True), None
-    elif fmt == "json":  # D27a (#619): Polars types the values
+    elif fmt == "json":  # Polars types the values
         mode, rows = _json_sample(path)
         if not rows:
             raise FloeConfigError(
@@ -338,7 +338,7 @@ _ESCAPES = {i: f"\\u{i:04x}" for i in (*range(0x20), 0x7F)} | {
 
 
 def _scalar(value: object) -> str:
-    """yaml-rust2 `YamlEmitter::emit_node` for a scalar."""
+    """A YAML scalar as text, quoted only when a plain one would read back differently."""
     if isinstance(value, str):
         quote = (
             not value or value[0] == " " or value[-1] == " " or value[0] in "&*?|-<>=!%@"
@@ -380,7 +380,7 @@ def _val(inline: bool, value: object, level: int) -> str:
 
 
 def _render(doc: object) -> str:
-    """yaml-rust2 `YamlEmitter::dump` without the `---` line."""
+    """`doc` as block-style YAML, without a leading `---` line."""
     return _node(doc, -1) + "\n"
 
 
@@ -511,7 +511,7 @@ def add_entity(
     columns = len(cast("list[object]", cast(Hash, entity["schema"])["columns"]))
 
     exists = os.path.exists(config)
-    try:  # D21 (#619): a new config targets this Floe major.minor
+    try:  # a new config targets this Floe major.minor
         docs: list[object] = load_yaml(Path(config)) if exists else [{"version": ".".join(__version__.split(".")[:2]), "entities": []}]  # fmt: skip
     except FloeIoError as e:
         raise FloeIoError(
@@ -533,7 +533,7 @@ def add_entity(
         if _matches_domain_include(config, docs[0], output):
             raise FloeConfigError(f"entity file {output} would also match an include.domains pattern and load as a domain; use --output or a different name", code="config_conflict")  # fmt: skip
         if isinstance(defaults, dict):
-            # first drop `name`, `schema.columns` and `primary_key` from the defaults; D7 rejects those
+            # first drop `name`, `schema.columns` and `primary_key` from the defaults; validation rejects those in defaults
             _strip_defaults(entity, cast(Hash, defaults))
             entity.pop("domain", None)
         rendered = _render(entity)
@@ -558,7 +558,7 @@ def add_entity(
         )
     root = cast(Hash, root)
     version = root.get("version")
-    try:  # 0.3+ entity identity is (domain, name) (#464); older configs compare names only
+    try:  # 0.3+ entity identity is (domain, name); older configs compare names only
         qualified = isinstance(version, str) and config_version(version) >= V0_3
     except FloeConfigError:
         qualified = False

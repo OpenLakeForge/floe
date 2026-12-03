@@ -1,4 +1,4 @@
-"""#1455: workbook → entity files → engineer completion → existing `floe validate` / `floe run` → reimport."""
+"""Workbook → entity files → engineer completion → existing `floe validate` / `floe run` → reimport."""
 
 import difflib
 import hashlib

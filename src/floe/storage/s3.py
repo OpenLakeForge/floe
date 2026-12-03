@@ -23,7 +23,7 @@ else:
 
 _CONFLICT = ("PreconditionFailed", "ConditionalRequestConflict", "412", "409")
 _NOT_FOUND = ("NoSuchKey", "NotFound", "404")
-# #939: the metadata key archive copies carried before the #1271 sidecar; still read, so older archives keep their D28 order
+# the metadata key archive copies carried before the source-mtime sidecar; still read, so older archives keep their partition order
 _SOURCE_MTIME = "floe-source-mtime"
 
 
@@ -44,7 +44,7 @@ def _is(err: ClientError, codes: tuple[str, ...]) -> bool:
 
 
 def _no_expect_on_conditional_put(request: "AWSPreparedRequest", **_: object) -> None:
-    """#1432: Scaleway refuses a precondition (412) without `100 Continue`, then reads the next request on the connection as the unsent body."""
+    """Scaleway refuses a precondition (412) without `100 Continue`, then reads the next request on the connection as the unsent body."""
     if "If-Match" in request.headers or "If-None-Match" in request.headers:
         del request.headers["Expect"]
 
@@ -98,7 +98,7 @@ class S3Client:
         return f"s3://{self.bucket}/{key}" if key else f"s3://{self.bucket}"
 
     def list(self, prefix: str, start_after: str = "") -> list[ObjectRef]:
-        """Keys under `prefix`; D30: only those after `start_after`."""
+        """Keys under `prefix`; only those after `start_after`."""
         try:
             paginator = self._client.get_paginator("list_objects_v2")
             pages = (
@@ -158,7 +158,7 @@ class S3Client:
             ) from e
 
     def source_mtime(self, uri: str) -> str | None:
-        """#939: the source mtime in the metadata of an archive copy made before the sidecar (#1271); None otherwise."""
+        """The source mtime in the metadata of an archive copy made before the sidecar; None otherwise."""
         bucket, key = parse_s3_uri(uri)
         try:
             meta = self._client.head_object(Bucket=bucket, Key=key).get("Metadata", {})

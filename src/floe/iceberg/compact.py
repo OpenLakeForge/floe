@@ -1,7 +1,7 @@
-"""Experimental compaction (#952): rewrite every data file, fold the position deletes, one REPLACE commit.
+"""Experimental compaction: rewrite every data file, fold the position deletes, one REPLACE commit.
 
 PyIceberg 0.12 has no `RewriteFiles`, so this subclasses its private `_OverwriteFiles` and `ManifestWriterV2`
-(spike #618 S5). `tests/unit/iceberg/test_compact.py` pins the PyIceberg version they were checked against.
+(found in a spike). `tests/unit/iceberg/test_compact.py` pins the PyIceberg version they were checked against.
 """
 
 # pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportMissingTypeStubs=false, reportPrivateUsage=false
@@ -73,7 +73,7 @@ class _RewriteFiles(_OverwriteFiles):
             out.append(writer.to_manifest_file())
         return [
             m for m in out if m.has_added_files() or m.has_existing_files()
-        ]  # #1136: as `_LiveOverwrite`
+        ]  # as `_LiveOverwrite`
 
     def _summary(self, snapshot_properties: Mapping[str, str] = {}) -> Summary:
         # built as an OVERWRITE: PyIceberg 0.12's `update_snapshot_summaries` rejects REPLACE

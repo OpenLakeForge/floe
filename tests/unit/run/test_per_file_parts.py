@@ -1,4 +1,4 @@
-"""#1424: with unique keys, `incremental_mode: file` and a Parquet append, no accepted part spans two input files."""
+"""With unique keys, `incremental_mode: file` and a Parquet append, no accepted part spans two input files."""
 
 from pathlib import Path
 from typing import Any

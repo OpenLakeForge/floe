@@ -462,7 +462,7 @@ def _source(value: object, ref: str | None, resource: str | None) -> SourceConfi
             "filesystem",
             "options",
             "cast_mode",
-            "partitioning",  # D28
+            "partitioning",
         ),
     )
     fmt = get_string(h, "format", "source")
@@ -568,7 +568,7 @@ def _sink_target(
     spec = _partition_spec(h, ctx)
     return SinkTarget(
         format=fmt,
-        # a MotherDuck sink has no path; D1 rejects duckdb in validation (#633)
+        # a MotherDuck sink has no path; validation rejects duckdb
         path=opt_string(h, "path", ctx) or ""
         if fmt == "duckdb"
         else get_string(h, "path", ctx),

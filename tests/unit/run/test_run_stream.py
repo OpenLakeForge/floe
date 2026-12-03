@@ -1,4 +1,4 @@
-"""#1056: accepted chunks go to the sink as they are read; memory follows the chunk, not the entity."""
+"""Accepted chunks go to the sink as they are read; memory follows the chunk, not the entity."""
 
 import gc
 from collections.abc import Callable, Iterable, Iterator
@@ -64,7 +64,7 @@ def accepted(tmp_path: Path) -> pl.DataFrame:
 
 
 def live_rows() -> int:
-    """Rows of the frames that carry `name`: the unique tracker's key frames (id only) grow with the keys, as designed (#1057)."""
+    """Rows of the frames that carry `name`: the unique tracker's key frames (id only) grow with the keys, as designed."""
     return sum(o.height for o in gc.get_objects() if type(o) is pl.DataFrame and "name" in o.columns)  # fmt: skip
 
 

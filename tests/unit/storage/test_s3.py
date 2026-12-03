@@ -72,12 +72,12 @@ def test_d30_list_passes_start_after(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_endpoint_ignores_a_trailing_slash() -> None:
-    """D34 (#931) compares endpoints to tell two stores apart: `http://minio:9000/` is the same store."""
+    """The same-store check compares endpoints to tell two stores apart: `http://minio:9000/` is the same store."""
     assert S3Client("b", "us-east-1", "http://minio:9000/").endpoint == S3Client("b", "us-east-1", "http://minio:9000").endpoint  # fmt: skip
 
 
 def test_939_source_mtime_reads_the_legacy_copy_metadata(monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
-    """#1271: an archive copy no longer sets metadata (a plain server-side copy), but one written before still carries it."""
+    """An archive copy no longer sets metadata (a plain server-side copy), but one written before still carries it."""
     monkeypatch.setenv("AWS_ACCESS_KEY_ID", "k")
     monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "s")
     client = S3Client("b", "us-east-1")

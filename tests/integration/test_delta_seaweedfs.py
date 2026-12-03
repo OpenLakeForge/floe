@@ -1,4 +1,4 @@
-"""The Delta accepted sink on the S3-compatible service of the #602 harness (SeaweedFS), through `floe.run.run` (#1311).
+"""The Delta accepted sink on the S3-compatible service of the local test harness (SeaweedFS), through `floe.run.run`.
 
 Skipped unless `FLOE_S3_ENDPOINT` is set, e.g. `FLOE_S3_ENDPOINT=http://localhost:8333`. The source is local, the table is on S3.
 """

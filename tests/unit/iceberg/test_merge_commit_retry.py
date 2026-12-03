@@ -1,4 +1,4 @@
-"""#922: DuckDB-Iceberg surfaces a commit conflict as a catchable error; the MERGE then runs again.
+"""DuckDB-Iceberg surfaces a commit conflict as a catchable error; the MERGE then runs again.
 
 DuckDB talks to a minimal in-process REST catalog that keeps the real compare-and-swap (the commit
 requirements are validated against the stored metadata) and can hold commits at a gate, so two
@@ -323,7 +323,7 @@ def test_each_scd2_attempt_stamps_its_own_time(
 def test_scd1_merge_inserts_updates_and_skips_unchanged_rows(
     server: tuple[RestCatalog, CatalogDefinition],
 ) -> None:
-    """#1063: the real `MERGE INTO` runs in the required unit job, not only against Polaris."""
+    """The real `MERGE INTO` runs in the required unit job, not only against Polaris."""
     _, definition = server
     table = new_table(definition)
     with open_duckdb(definition) as con:

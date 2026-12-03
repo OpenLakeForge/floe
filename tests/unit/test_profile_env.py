@@ -1,4 +1,4 @@
-"""`-p env:NAME`: the profile YAML is read from an environment variable (#1068)."""
+"""`-p env:NAME`: the profile YAML is read from an environment variable."""
 
 import sys
 from pathlib import Path

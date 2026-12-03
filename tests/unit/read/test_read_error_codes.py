@@ -1,4 +1,4 @@
-"""Reader failures carry a typed code and keep their reader `rule` (#1260)."""
+"""Reader failures carry a typed code and keep their reader `rule`."""
 
 from pathlib import Path
 

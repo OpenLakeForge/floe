@@ -1,4 +1,4 @@
-"""D28: `source.partitioning` path matching and load order."""
+"""`source.partitioning` path matching and load order."""
 
 from datetime import date, datetime
 

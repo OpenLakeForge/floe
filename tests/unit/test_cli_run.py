@@ -1,4 +1,4 @@
-"""`floe run`: exit code, run reports, and the run going on past an aborted entity (D36)."""
+"""`floe run`: exit code, run reports, and the run going on past an aborted entity."""
 
 import importlib
 import json
@@ -104,7 +104,7 @@ def test_an_unresolved_input_fails_before_any_entity_runs(
         sys, "argv", ["floe", "run", "-c", str(tmp_path / "config.yml")]
     )
     assert main() == 1
-    # Rust resolves every entity's inputs first (#864): `a` never runs; only the failure report is written
+    # Rust resolves every entity's inputs first: `a` never runs; only the failure report is written
     assert [p.name for p in (tmp_path / "report").rglob("*.json")] == [
         "run.failure.json"
     ]

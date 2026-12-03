@@ -19,15 +19,15 @@ _INDEX = ".floe/source_mtime"
 def archive_relative(
     entity_name: str, subdir: str, input_file: InputFile, run_id: str
 ) -> str:
-    """`<entity>/[<subdir>/]<stem>__run-…__src-….<ext>`; `subdir` (D29): the partition sub-path kept after the entity folder."""
+    """`<entity>/[<subdir>/]<stem>__run-…__src-….<ext>`; `subdir`: the partition sub-path kept after the entity folder."""
     return archive_relative_path_for_run(
         f"{entity_name}/{subdir}" if subdir else entity_name, input_file.source_name, run_id, input_file.source_uri
     )  # fmt: skip
 
 
 def write_source_mtime_index(client: StorageClient, base: str, entity_name: str, run_id: str, mtimes: dict[str, str]) -> None:  # fmt: skip
-    """#1271: before a run's archive copies, one `<base>/<entity>/.floe/source_mtime/<run_id>.json` maps each file's archived
-    path under `<entity>/` to its source mtime (the copy keeps only its own, to the second on S3), for the D28 order.
+    """Before a run's archive copies, one `<base>/<entity>/.floe/source_mtime/<run_id>.json` maps each file's archived
+    path under `<entity>/` to its source mtime (the copy keeps only its own, to the second on S3), for the partition order.
 
     One object per run, not a sidecar per file: its key is base, entity and the same bounded run component as the archived
     names (`run_component`), so it is never longer than the archived keys it describes; a per-file key could pass S3's 1024 bytes. Not on local storage: a
@@ -67,7 +67,7 @@ def archive_input_file(
     input_file: InputFile,
     subdir: str = "",
 ) -> str:
-    """`subdir` (D29): the partition sub-path kept between the entity folder and the file name."""
+    """`subdir`: the partition sub-path kept between the entity folder and the file name."""
     relative = archive_relative(entity_name, subdir, input_file, run_id)
     dest_uri = join_relative(relative)
     client.copy(input_file.source_uri, dest_uri)

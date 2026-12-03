@@ -1,4 +1,4 @@
-"""#558: ten generated entities of the scale project load into Iceberg tables on a real Polaris.
+"""Ten generated entities of the scale project load into Iceberg tables on a real Polaris.
 
 Skipped unless `FLOE_POLARIS_URI` and `FLOE_S3_ENDPOINT` are set (harness: see `tests/integration/test_iceberg_catalog.py`).
 Run with `pytest -m "polaris and scale" tests/scale`: the nightly Polaris job does, a pull request does not.

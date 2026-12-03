@@ -1,14 +1,14 @@
-"""SCD1 and SCD2 merges into Iceberg: the batch is staged as Parquet, then DuckDB `MERGE INTO` (#598).
+"""SCD1 and SCD2 merges into Iceberg: the batch is staged as Parquet, then DuckDB `MERGE INTO`.
 
 SCD1: match on the merge key, update every non-key, non-ignored column, insert unmatched rows
 with every column. The update is guarded by a null-safe change predicate, so rerunning a batch
 writes nothing. SCD2: see `scd2_sql`.
 
 A bucket-partitioned target gets one MERGE per bucket in one transaction, so one catalog commit:
-a single MERGE runs out of memory there (#609).
+a single MERGE runs out of memory there.
 """
 
-# ponytail: DuckDB only as the Iceberg MERGE writer (merge-on-read, bounded memory); switch to Polars/PyIceberg and drop duckdb per #827 once upstream supports it.
+# ponytail: DuckDB only as the Iceberg MERGE writer (merge-on-read, bounded memory); switch to Polars/PyIceberg and drop duckdb once upstream supports it.
 # pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportUnknownParameterType=false, reportMissingTypeStubs=false
 # ^ pyarrow ships no type stubs
 
@@ -48,7 +48,7 @@ def _q(name: str) -> str:
 class MergeResult:
     write: IcebergWriteResult
     inserted_count: int
-    # SCD1: matched rows that changed (D2). SCD2: closed rows.
+    # SCD1: matched rows that changed. SCD2: closed rows.
     updated_count: int
     closed_count: int | None = None
     unchanged_count: int | None = None
@@ -216,7 +216,7 @@ def _merge(
 ) -> tuple[IcebergWriteResult, tuple[int, ...]]:
     """`statements` gives (count, merge, changed); it runs per attempt, so SCD2 stamps each retry's own time.
 
-    On a commit conflict the whole MERGE runs again on the fresh table (#922): the counts and
+    On a commit conflict the whole MERGE runs again on the fresh table: the counts and
     the changed rows are recomputed, so a key both writers inserted becomes an update.
     """
     with tempfile.TemporaryDirectory(prefix="floe-merge-") as staging:

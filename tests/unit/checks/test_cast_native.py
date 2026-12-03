@@ -1,5 +1,5 @@
-"""Native-typed cast path (D15, #758): Parquet, ORC and Avro columns keep their types.
-Exception to Rust parity: D17, a fractional float into an integer type is rejected in strict mode.
+"""Native-typed cast path: Parquet, ORC and Avro columns keep their types.
+Exception to Rust parity: a fractional float into an integer type is rejected in strict mode.
 
 `test_matches_rust` compares every native-column/declared-type pair of the `casts_typed`
 conformance case with the cast_error rows Rust 0.7 recorded. Not in the matrix, because Rust
@@ -60,7 +60,7 @@ def test_matches_rust(declared: str) -> None:
 
 @pytest.mark.parametrize("column_type", ["int8", "int64", "uint32", "uint64"])
 def test_float_fraction_rejected_in_strict_only(column_type: str) -> None:
-    # D17: Rust 0.7 truncates 2.5 to 2 (casts_typed r1); Floe rejects it in strict mode
+    # Rust 0.7 truncates 2.5 to 2 (casts_typed r1); Floe rejects it in strict mode
     values = pl.Series([2.0, 2.5, -2.5, 1e20, float("nan"), None])
     mask = [False, True, True, True, True, False]
     if column_type.startswith("u"):

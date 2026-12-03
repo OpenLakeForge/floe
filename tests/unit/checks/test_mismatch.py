@@ -177,7 +177,7 @@ def test_json_top_level_selectors_only(tmp_path: Path) -> None:
 
 
 def test_json_probe(tmp_path: Path) -> None:
-    """D40: the union of every record's top-level keys, read as `read_json` reads them."""
+    """The union of every record's top-level keys, read as `read_json` reads them."""
     f = tmp_path / "in.json"
     f.write_text('[{"b": 1, "a": 2}, {"c": 3}]')
     assert json_input_columns(f) == ["a", "b", "c"]
@@ -187,7 +187,7 @@ def test_json_probe(tmp_path: Path) -> None:
     f.write_text('{"z": 1}\nnot json\n')
     with pytest.raises(FloeIoError, match="json parse error at line 2"):
         json_input_columns(f, "ndjson")
-    f.write_text("[]")  # D41: no records
+    f.write_text("[]")  # no records
     assert json_input_columns(f) is None
     f.write_text("[{}, {}]")  # records without keys: checked for missing columns
     assert json_input_columns(f) == []

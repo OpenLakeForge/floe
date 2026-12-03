@@ -1,4 +1,4 @@
-"""`policy.min_rows` (#1409): the `run.json` policy block and the entity and run outcomes."""
+"""`policy.min_rows`: the `run.json` policy block and the entity and run outcomes."""
 
 from pathlib import Path
 from typing import Any

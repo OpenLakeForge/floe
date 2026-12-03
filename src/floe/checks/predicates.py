@@ -1,4 +1,4 @@
-"""Row predicates (#1252): one check per `schema.checks[]` entry, across the columns of a row."""
+"""Row predicates: one check per `schema.checks[]` entry, across the columns of a row."""
 
 import operator
 from collections.abc import Callable, Mapping

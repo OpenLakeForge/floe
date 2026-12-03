@@ -1,4 +1,4 @@
-"""Row predicates (#1406): masks, `when` gating, error entries, severity and the manifest-run failures."""
+"""Row predicates: masks, `when` gating, error entries, severity and the manifest-run failures."""
 
 import json
 from pathlib import Path

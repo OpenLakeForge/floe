@@ -22,7 +22,7 @@ def read_avro(
 ) -> Iterator[AvroChunk]:
     """Yield the file in chunks of at most `chunk_rows` rows; always at least one (maybe empty).
 
-    Columns keep their native types (casting them is #758, D15). `columns` projects to the
+    Columns keep their native types (casting them is not done here). `columns` projects to the
     declared columns that exist in the file; none of them present keeps everything.
     """
     try:

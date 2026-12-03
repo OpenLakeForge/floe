@@ -18,7 +18,7 @@ from floe.errors import FloeConfigError
 from floe.manifest_run import load_manifest
 
 CONFORMANCE = Path(__file__).parents[2] / "conformance"
-# D22: a manifest run reports the manifest spec_version (the Floe version), a config run the config version
+# a manifest run reports the manifest spec_version (the Floe version), a config run the config version
 VOLATILE = {
     "started_at",
     "finished_at",
@@ -78,7 +78,7 @@ def copy_case(case: str, dest: Path) -> Path:
         "archive_mode",
         "xml",
         "example/standalone",
-        "partitioning_two_days",  # D28: the manifest carries source.partitioning
+        "partitioning_two_days",  # the manifest carries source.partitioning
         "partitioning_hive_hour",
     ],
 )
@@ -94,7 +94,7 @@ def test_a_run_from_the_generated_manifest_matches_the_config_run(
     expected, actual = outputs(by_config), outputs(by_manifest)
     summary = next(
         k for k in expected if k.endswith("run_r/run.summary.json")
-    )  # D37: under the domain
+    )  # under the domain
     assert expected[summary]["config"].pop("path") == "<ROOT>/config.yml"
     assert actual[summary]["config"].pop("path") == "m.json"  # as typed, as Rust
     assert actual == expected
@@ -136,7 +136,7 @@ def test_1188_a_manifest_without_metadata_fields_still_loads(
     assert floe(monkeypatch, "manifest", "generate", "-c", "config.yml", "-o", "m.json") == 0  # fmt: skip
     doc = json.loads((work / "m.json").read_text())
     assert doc.pop("report_formatter") == "text"
-    doc["entities"][0]["tags"] = {"owner": "o"}  # as generated before #1188
+    doc["entities"][0]["tags"] = {"owner": "o"}  # as generated before tags were emitted
     (work / "m.json").write_text(json.dumps(doc))
     root, entities, _ = load_manifest(work / "m.json")
     assert root.report.formatter is None
@@ -150,7 +150,7 @@ def test_1188_a_manifest_without_metadata_fields_still_loads(
         ("archive_mode", ["--log-format", "text", "--verbose"]),
         ("archive_mode", ["--quiet"]),
         ("archive_mode", ["--dry-run", "--log-format", "json"]),
-        # #880: a manifest run also lists every input before the first entity_started
+        # a manifest run also lists every input before the first entity_started
         ("unresolved_inputs", ["--log-format", "json"]),
     ],
 )
@@ -211,8 +211,8 @@ report: {path: ./report}
 def test_an_image_runtime_manifest_with_sources_and_metadata_runs(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """D20: the manifest's `sources` and `metadata` blocks and work-root paths load and run;
-    the summary carries the project `metadata` as the config run's does (#873)."""
+    """The manifest's `sources` and `metadata` blocks and work-root paths load and run;
+    the summary carries the project `metadata` as the config run's does."""
     by_config, by_manifest = copy_case("severity_warn", tmp_path / "c"), copy_case("severity_warn", tmp_path / "m")  # fmt: skip
     for work in (by_config, by_manifest):
         (work / "config.yml").write_text(NAMED)
@@ -229,7 +229,7 @@ def test_an_image_runtime_manifest_with_sources_and_metadata_runs(
     expected, actual = outputs(by_config), outputs(by_manifest)
     summary = next(
         k for k in expected if k.endswith("run_r/run.summary.json")
-    )  # D37: under the domain
+    )  # under the domain
     assert expected[summary]["config"].pop("path") == "<ROOT>/config.yml"
     assert actual[summary]["config"].pop("path") == "m.json"
     assert actual == expected
@@ -251,7 +251,7 @@ def test_1008_a_manifest_generated_outside_the_config_directory_runs(
 def test_an_env_pii_hash_key_hashes_the_same_from_the_manifest(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """#1006: the `${PII_KEY}` reference reaches the manifest, so both runs use the same HMAC."""
+    """The `${PII_KEY}` reference reaches the manifest, so both runs use the same HMAC."""
     pii = '    pii: {columns: [{name: name, strategy: hash, key: "${PII_KEY}"}]}\n'
     config = NAMED.replace("report:", pii + "report:").replace(
         "header: true", 'header: true, separator: ","'
@@ -390,7 +390,7 @@ def test_a_bad_manifest_fails_before_the_run(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """Rust `manifest_reconstruct_rejects_malformed_storages_block`; D22 for `spec_version`."""
+    """Rust `manifest_reconstruct_rejects_malformed_storages_block`; `spec_version` is checked too."""
     path = manifest(tmp_path, monkeypatch, QUALIFIED)
     path.write_text(json.dumps(json.loads(path.read_text()) | edit))
     capsys.readouterr()
@@ -462,7 +462,7 @@ def test_an_option_block_omitting_an_optional_field_is_kept(
 def test_a_partitioning_block_without_batch_column_is_kept(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """D28: the schema-optional `batch_column` may be omitted from a manifest."""
+    """The schema-optional `batch_column` may be omitted from a manifest."""
     case = copy_case("partitioning_hive_hour", tmp_path / "m")
     monkeypatch.chdir(case)
     assert floe(monkeypatch, "manifest", "generate", "-c", "config.yml", "-o", "m.json") == 0  # fmt: skip
@@ -765,7 +765,7 @@ def test_a_gcs_manifest_location_is_read_through_obstore(tmp_path: Path, monkeyp
 
 
 def _with_qty_keys(work: Path, monkeypatch: pytest.MonkeyPatch, **keys: object) -> None:  # fmt: skip
-    """A hand-edited manifest: config parsing of the value keys is #1405."""
+    """A hand-edited manifest: config parsing of the value keys is not done by the manifest run."""
     monkeypatch.chdir(work)
     assert floe(monkeypatch, "manifest", "generate", "-c", "config.yml", "-o", "m.json") == 0  # fmt: skip
     doc = json.loads(Path("m.json").read_text())
@@ -800,7 +800,7 @@ def test_1404_a_bad_manifest_bound_fails_before_any_row_is_routed(
 
 
 def _with_checks(work: Path, monkeypatch: pytest.MonkeyPatch, *checks: object) -> None:
-    """A hand-edited manifest: config parsing of `schema.checks` is #1407."""
+    """A hand-edited manifest: config parsing of `schema.checks` is not done by the manifest run."""
     monkeypatch.chdir(work)
     assert floe(monkeypatch, "manifest", "generate", "-c", "config.yml", "-o", "m.json") == 0  # fmt: skip
     doc = json.loads(Path("m.json").read_text())

@@ -1,4 +1,4 @@
-"""#1357: each check resolves its own severity; the most severe failure decides the row and the file."""
+"""Each check resolves its own severity; the most severe failure decides the row and the file."""
 
 import json
 from pathlib import Path
@@ -47,7 +47,7 @@ def entity(
     policy: dict[str, Any] | None = None,
     columns: dict[str, dict[str, str]] | None = None,
 ) -> EntityConfig:
-    """The entity with `rule_severity` set on the models: the YAML keys are parsed in #1359."""
+    """The entity with `rule_severity` set on the models: the YAML keys are parsed elsewhere."""
     (tmp_path / "in").mkdir()
     (tmp_path / "in" / "orders.csv").write_text(rows)
     (tmp_path / "config.yml").write_text(CONFIG)
@@ -189,7 +189,7 @@ def test_a_delta_append_is_refused_when_any_rule_aborts(tmp_path: Path) -> None:
 
 
 def test_a_delta_append_is_refused_when_a_column_rule_aborts(tmp_path: Path) -> None:
-    """#1426: a column-level abort aborts a file mid-run too; the Delta stamp names every pending file, so it is refused."""
+    """A column-level abort aborts a file mid-run too; the Delta stamp names every pending file, so it is refused."""
     e = entity(tmp_path, "id\n", policy={"severity": "warn"}, columns={"email": {"not_null": "abort"}})  # fmt: skip
     accepted = e.sink.accepted.model_copy(update={"format": "delta"})
     e = e.model_copy(

@@ -60,7 +60,7 @@ def part_uris(client: StorageClient, base: str, ext: str) -> list[str]:
 
 
 def keyed_part(key: str, index: int, ext: str) -> str:
-    """The name of a keyed part: the same `key` and index always give the same name (#919)."""
+    """The name of a keyed part: the same `key` and index always give the same name."""
     return f"part-{uuid.uuid5(uuid.NAMESPACE_URL, f'{key}:{index}')}.{ext}"
 
 
@@ -70,12 +70,12 @@ def _parts(client: StorageClient, base: str, mode: WriteMode, ext: str, key: str
     (invisible to `part_uris`).
 
     Only when all were written are they copied over `<name>`, last to first so a visible first part means every
-    part is visible (#1423), and the staged copies deleted (#1054).
+    part is visible, and the staged copies deleted.
     Overwrite names the parts `part-NNNNN` and deletes the old parts that no new part replaced, so a
     failed write leaves them untouched. Other modes name them `part-<uuid>` and keep the old parts;
-    staging keeps a killed run from leaving visible parts for a retry to duplicate (#1056: parts are
+    staging keeps a killed run from leaving visible parts for a retry to duplicate (parts are
     written while the input is still read). A failed write deletes the staged parts it wrote.
-    With a `key`, a non-overwrite part is named `part-<uuid5(key:index)>` so a retry replaces the same parts (#919).
+    With a `key`, a non-overwrite part is named `part-<uuid5(key:index)>` so a retry replaces the same parts.
     """
     overwrite = mode == "overwrite"
     stage = f"_staging-{uuid.uuid4()}-"
@@ -110,7 +110,7 @@ def _part_frames(
     first; at most one part and a frame are pooled.
 
     `file_end` (an empty frame, matched by identity) ends an input file: the pool is flushed there, so no part spans
-    two files, and a file that left no part gets `file_end` itself as its one empty part (#1424).
+    two files, and a file that left no part gets `file_end` itself as its one empty part.
     """
     pool: list[pl.DataFrame] = []
     size = height = 0
@@ -150,8 +150,8 @@ def write_accepted(
 ) -> AcceptedWrite:
     """Write `frames` (at least one) as `part-*.parquet` files under `base`, each holding about `max_size_per_file`.
 
-    With a `file_end`, each input file's frames end with it and no part spans two files (#1424).
-    `markers` name the first part of each input file in turn (#1425).
+    With a `file_end`, each input file's frames end with it and no part spans two files.
+    `markers` name the first part of each input file in turn.
     """
     base = base.rstrip("/")
     max_size = (options and options.max_size_per_file) or DEFAULT_MAX_SIZE_PER_FILE
@@ -184,7 +184,7 @@ def write_accepted(
 def write_rejected(df: pl.DataFrame, client: StorageClient, base: str, mode: WriteMode = "overwrite", key: str | None = None) -> str:  # fmt: skip
     """Write the rejected frame from `split_rows` as one CSV part under `base`; returns its URI.
 
-    With a `key` (the run's input hash and the file) a non-overwrite part is named from it, so a retry rewrites the same part (S6, #919).
+    With a `key` (the run's input hash and the file) a non-overwrite part is named from it, so a retry rewrites the same part.
     """
     with _os_errors():
         base = base.rstrip("/")
@@ -200,7 +200,7 @@ def write_rejected(df: pl.DataFrame, client: StorageClient, base: str, mode: Wri
 def write_rejected_parquet(frames: Iterable[pl.DataFrame], client: StorageClient, base: str, mode: WriteMode, key: str) -> list[str]:  # fmt: skip
     """Write the rejected `frames` (at least one) as bounded `part-*.parquet` files; returns the first `MAX_REPORTED_PARTS` URIs.
 
-    Staged and published like the accepted parts; the `key` names a non-overwrite part so a retry rewrites it (S6, #919).
+    Staged and published like the accepted parts; the `key` names a non-overwrite part so a retry rewrites it.
     """
     base = base.rstrip("/")
     names: list[str] = []

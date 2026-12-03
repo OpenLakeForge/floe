@@ -39,7 +39,7 @@ from floe.read.xml import parse_selector
 
 MIN_VERSION = (0, 1)
 QUALIFIED_VERSION = (0, 3)
-# D21: root.version is the minimum Floe release (major.minor) the config targets.
+# root.version is the minimum Floe release (major.minor) the config targets.
 FLOE_VERSION = config_version(".".join(__version__.split(".")[:2]))
 MAX_JSON_COLUMNS = 1024
 CAST_MODES = ("strict", "coerce")
@@ -49,14 +49,14 @@ STORAGE_TYPES = ("local", "s3", "adls", "gcs")
 NORMALIZE_STRATEGIES = ("snake_case", "lower", "camel_case", "none")
 MISMATCH_MISSING = ("reject_file", "fill_nulls")
 MISMATCH_EXTRA = ("reject_file", "ignore")
-# D10 (#619): `time` is not supported.
+# `time` is not supported.
 COLUMN_TYPES = ("string", "number", "boolean", "datetime", "date")
 SINK_FORMATS = ("parquet", "iceberg", "delta")
 PARQUET_COMPRESSIONS = ("snappy", "gzip", "zstd", "uncompressed")
-PARTITION_TRANSFORMS = ("identity", "year", "month", "day", "hour", "bucket")  # D12
-PARTITION_TOKENS = ("yyyy", "MM", "dd", "HH", "batch")  # D28
+PARTITION_TRANSFORMS = ("identity", "year", "month", "day", "hour", "bucket")
+PARTITION_TOKENS = ("yyyy", "MM", "dd", "HH", "batch")
 PARTITION_TOKEN = re.compile(r"\{([^{}]*)\}")
-# D2 (#619): Iceberg accepts the merge modes; Parquet does not.
+# Iceberg accepts the merge modes; Parquet does not.
 SINK_WRITE_MODES: dict[str, tuple[WriteMode, ...]] = {
     "parquet": ("overwrite", "append"),
     "iceberg": ("overwrite", "append", "merge_scd1", "merge_scd2"),
@@ -78,7 +78,7 @@ _TYPE_NAMES = {
 
 
 def _canonical(value: str) -> str:
-    # D7 (#584 S1, S2): no trim; the run-time paths never trimmed.
+    # no trim; the run-time paths never trimmed.
     return value.lower().replace("-", "").replace("_", "")
 
 
@@ -556,7 +556,7 @@ def _check_iceberg(
 
 
 def _check_delta(entity: EntityConfig, config: RootConfig, storage: str) -> None:
-    """The Unity binding of `sink.accepted.delta`; registering the table is #1314."""
+    """The Unity binding of `sink.accepted.delta`; registering the table is done by `floe.delta.unity`."""
     accepted = entity.sink.accepted
     delta = accepted.delta
     if delta is None:
@@ -581,7 +581,7 @@ def _check_delta(entity: EntityConfig, config: RootConfig, storage: str) -> None
 
 def _check_sink(entity: EntityConfig, config: RootConfig) -> None:
     sink, accepted = entity.sink, entity.sink.accepted
-    if accepted.format == "duckdb":  # D1 (#619): reported first
+    if accepted.format == "duckdb":  # reported first
         raise _fail(
             entity,
             f"sink.accepted.format={accepted.format} is not supported in 0.8",
@@ -607,7 +607,7 @@ def _check_sink(entity: EntityConfig, config: RootConfig) -> None:
                     f"sink.accepted.options.{field} must be greater than 0",
                     code="config_invalid_value",
                 )
-    # D39 (#1007): abort writes the failing file to sink.rejected too
+    # abort writes the failing file to sink.rejected too
     if max_level(entity) in ("reject", "abort") and sink.rejected is None:
         raise _fail(entity, f"sink.rejected is required when {_level_source(entity, ('reject', 'abort'))}", code="config_missing_key")  # fmt: skip
     if sink.rejected is not None and sink.rejected.format not in ("csv", "parquet", "iceberg"):  # fmt: skip
@@ -618,7 +618,7 @@ def _check_sink(entity: EntityConfig, config: RootConfig) -> None:
         )
     if (
         sink.rejected is not None
-    ):  # #1153: the rejected output appends its own __floe_* columns
+    ):  # the rejected output appends its own __floe_* columns
         nc, columns = entity.schema_.normalize_columns, entity.schema_.columns
         strategy = (nc.strategy or "snake_case") if nc and nc.enabled else None
         for index, (column, out) in enumerate(zip(columns, output_names(columns, strategy), strict=True)):  # fmt: skip
@@ -652,7 +652,7 @@ def _check_sink(entity: EntityConfig, config: RootConfig) -> None:
 
 def validate_schema(entity: EntityConfig, version: str) -> None:
     schema = entity.schema_
-    part = entity.source.partitioning  # D28: derived columns are not read from the file
+    part = entity.source.partitioning  # derived columns are not read from the file
     derived = {part.date_column, part.batch_column} if part else set[str | None]()
     inputs = [c for c in schema.columns if c.name not in derived]
     if entity.source.format == "json" and len(inputs) > MAX_JSON_COLUMNS:
@@ -739,7 +739,7 @@ def validate_schema(entity: EntityConfig, version: str) -> None:
 
 def _check_source(entity: EntityConfig, config: RootConfig) -> None:
     source = entity.source
-    if source.format == "fixed":  # D1 (#619): fixed-width is dropped
+    if source.format == "fixed":  # fixed-width is dropped
         raise _fail(entity, f"source.format={source.format} is not supported in 0.8", code="config_not_supported")  # fmt: skip
     if source.format not in SOURCE_FORMATS:
         raise _fail(entity, f"source.format={source.format} is unsupported", code="config_invalid_value")  # fmt: skip
@@ -782,7 +782,7 @@ def _check_source(entity: EntityConfig, config: RootConfig) -> None:
             value = getattr(options, field)
             if value is not None and not value.strip():
                 raise _fail(entity, f"source.options.{field} must not be empty", code="config_invalid_value")  # fmt: skip
-    # D7 (#584 S3, S4): rejected at validate time, not when the reader opens the file.
+    # rejected at validate time, not when the reader opens the file.
     if source.format in ("csv", "tsv"):
         separator, encoding = options.separator or "", options.encoding or "utf8"
         if len(separator.encode()) != 1:
@@ -806,7 +806,7 @@ def _check_source_partitioning(entity: EntityConfig) -> None:
         raise _fail(entity, f"{pattern} repeats token {{{repeated[0]}}}", code="config_duplicate")  # fmt: skip
     if not {"yyyy", "MM", "dd"} <= set(tokens):
         raise _fail(entity, f"{pattern} must contain {{yyyy}}, {{MM}} and {{dd}}", code="config_invalid_value")  # fmt: skip
-    # #913: also the names after normalize_columns (the input names and the output names)
+    # also the names after normalize_columns (the input names and the output names)
     nc, columns = entity.schema_.normalize_columns, entity.schema_.columns
     strategy = (nc.strategy or "snake_case") if nc and nc.enabled else None
     names = {c.name for c in columns} | set(output_names(columns, strategy))
@@ -1069,7 +1069,7 @@ def _check_report_lineage(config: RootConfig) -> None:
     name = _storage_ref(config, report.storage, "report.storage", "")
     if _storage_type(config, name) == "local" and report.path.startswith(REMOTE_URIS):
         raise FloeConfigError(f"report.path must be a local path (got {report.path})", code="config_invalid_value")  # fmt: skip
-    # D7 (#584 S5): an unknown formatter is rejected at validate time, not when a run starts.
+    # an unknown formatter is rejected at validate time, not when a run starts.
     if report.formatter not in (None, "json", "csv", "text"):
         raise FloeConfigError(f"unsupported report.formatter: {report.formatter}", code="config_invalid_value")  # fmt: skip
     if lineage is not None:
@@ -1125,7 +1125,7 @@ def validate_entities(config: RootConfig) -> None:
                 code="config_duplicate",
             )
         ids[entity.id] = index
-    # D26 (#844): catalog-less Iceberg tables are dropped; checked last so
+    # catalog-less Iceberg tables are dropped; checked last so
     # configs rejected earlier keep their message. `_check_iceberg` resolved the catalog.
     for entity in config.entities:
         if entity.sink.accepted.format == "iceberg" and entity.sink.accepted.iceberg is None:  # fmt: skip

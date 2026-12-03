@@ -28,14 +28,14 @@ def id_path(entity: EntityConfig) -> str:
 
 
 def run_domain(entities: Sequence[EntityConfig]) -> str | None:
-    """D37: the domain every entity of the run belongs to, else None; a pre-0.3 domain that is no safe directory name (`..`, `a/b`) is None too."""
+    """The domain every entity of the run belongs to, else None; a pre-0.3 domain that is no safe directory name (`..`, `a/b`) is None too."""
     domains = {e.domain for e in entities}
     domain = domains.pop() if len(domains) == 1 else None
     return domain if domain and not any(c in domain for c in "./\\") else None
 
 
 def run_dir(report_path: str, run_id: str, domain: str | None) -> str:
-    """D37: `<report>/<domain>/run_<id>` for a single-domain run, else `<report>/run_<id>`."""
+    """`<report>/<domain>/run_<id>` for a single-domain run, else `<report>/run_<id>`."""
     return "/".join([report_path.rstrip("/"), *([domain] if domain else []), f"run_{run_id}"])  # fmt: skip
 
 
@@ -77,7 +77,7 @@ def build_summary(
     metadata: ProjectMetadata | None = None,
     domain: str | None = None,
 ) -> dict[str, Any]:
-    """`reports` are the entity `run.json` dicts in run order, each with its `id_path`; `domain` is the run's one domain (D37)."""
+    """`reports` are the entity `run.json` dicts in run order, each with its `id_path`; `domain` is the run's one domain."""
     run_path = run_dir(report_path, run_id, domain)
     totals = {k: sum(r["results"][k] for _, r in reports) for k in _TOTALS}
     outcomes = [entity_outcome(r) for _, r in reports]
@@ -114,7 +114,7 @@ def build_summary(
 
 
 def _claim(claim: Mapping[str, str]) -> dict[str, Any]:
-    """#1155: a failed entity's sink states, and the fingerprint of the inputs it claimed (the Iceberg snapshot's `floe.input_hash`) once it had any."""
+    """A failed entity's sink states, and the fingerprint of the inputs it claimed (the Iceberg snapshot's `floe.input_hash`) once it had any."""
     sinks = {k: v for k, v in claim.items() if k != "input_hash"}
     return {"sinks": sinks} | ({"input_hash": claim["input_hash"]} if "input_hash" in claim else {})  # fmt: skip
 

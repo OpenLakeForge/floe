@@ -15,7 +15,7 @@ from floe.contract.publish import PlannedFile
 from floe.contract.schema import compile_schema
 from floe.contract.workbook import ColumnRow, TableRow
 
-# the key paths the importer owns (#1449 "Ownership"); everything else is the engineer's
+# the key paths the importer owns; everything else is the engineer's
 _OWNED = (
     ("name",),
     ("domain",),
