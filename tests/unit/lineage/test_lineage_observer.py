@@ -277,6 +277,18 @@ def test_an_env_reference_api_key_is_expanded(
     )
 
 
+def test_credentialed_loopback_request_bypasses_the_proxy(
+    server: Server, other_server: Server, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A configured `http_proxy` would see the key in clear; loopback is sent direct (#1576)."""
+    for var in ("no_proxy", "NO_PROXY"):
+        monkeypatch.delenv(var, raising=False)
+    monkeypatch.setenv("http_proxy", other_server.url)
+    OpenLineageObserver(config(server.url, api_key=SecretStr("cfg-token")), [], "")(RUN_STARTED)  # fmt: skip
+    assert other_server.requests == []
+    assert [h.get("Authorization") for _, h, _ in server.requests] == ["Bearer cfg-token"]  # fmt: skip
+
+
 def test_api_key_is_not_sent_to_a_non_loopback_http_url(
     server: Server,
     monkeypatch: pytest.MonkeyPatch,
