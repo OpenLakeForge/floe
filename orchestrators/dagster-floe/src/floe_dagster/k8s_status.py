@@ -11,9 +11,6 @@ STATUS_CANCELED = "canceled"
 
 
 def map_k8s_job_status(job: Any) -> str:
-    if job is None:
-        return STATUS_CANCELED
-
     status = job.get("status") if isinstance(job, dict) else getattr(job, "status", None)
     if status is None:
         return STATUS_SUBMITTED
@@ -49,9 +46,6 @@ def map_k8s_job_status(job: Any) -> str:
 
 
 def extract_k8s_job_failure_reason(job: Any) -> str | None:
-    if job is None:
-        return "JobNotFound"
-
     status = job.get("status") if isinstance(job, dict) else getattr(job, "status", None)
     if status is None:
         return None
