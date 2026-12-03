@@ -28,6 +28,7 @@ from floe.checks.rows import (
     ROW_INDEX,
     Formatter,
     RowCheck,
+    error_column,
     not_null_check,
     reject_mask,
     split_rows,
@@ -420,7 +421,14 @@ def run_file(plan: Plan, file: InputFile, path: Path, spill: Path) -> tuple[dict
                 forced = forced.fill_null(False)
                 if plan.required_columns:  # a null in one of these must reach the writer, whatever else the row holds
                     forced &= ~pl.select(pl.any_horizontal(typed[c].is_null() for c in plan.required_columns)).to_series()  # fmt: skip
-                forced = forced.filter(~reject_mask(checks, typed.height))
+                rejects = reject_mask(checks, typed.height)
+                # the forced rows go to the rejected sink with their errors, as a reject-level row does
+                sunk = pre_cast.with_columns(pl.int_range(pl.len(), dtype=pl.UInt64).alias(ROW_INDEX), error_column(typed.height, checks, plan.formatter, plan.sources, plan.out_map)).filter(forced & ~rejects)  # fmt: skip
+                if entity.sink.rejected is not None:  # warn alone does not require one
+                    bad = pl.concat(
+                        [bad, sunk.with_columns(pl.col(ROW_INDEX) + offset)]
+                    )
+                forced = forced.filter(~rejects)
                 forced_total += int(forced.sum())
                 good = good.filter(~forced)
             if accepted:
@@ -449,12 +457,16 @@ def run_file(plan: Plan, file: InputFile, path: Path, spill: Path) -> tuple[dict
             raw = _copy_raw(plan, path, "reject", file.source_name)
             return file_report(entity, uri, rows, bad_total, merged, mismatch, raw), []
     rejected_path = errors_path = None
-    if bad_total and not aborted and plan.rejected_table is not None:
+    if (
+        (bad_total or (forced_total and entity.sink.rejected))
+        and not aborted
+        and plan.rejected_table is not None
+    ):
         plan.rejected_spills += [
             (p, uri) for p in spilled_rejected
         ]  # one commit for the run
         rejected_path = _rejected(plan, "reject")[0].rstrip("/")
-    elif bad_total and not aborted:
+    elif (bad_total or (forced_total and entity.sink.rejected)) and not aborted:
         target, client = _rejected(plan, "reject")
         key = input_hash(
             entity, [file]
