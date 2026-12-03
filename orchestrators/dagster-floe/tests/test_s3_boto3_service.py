@@ -1,4 +1,4 @@
-"""s3:// reports and manifests read with boto3 from a real S3-compatible service (#1021).
+"""s3:// reports and manifests read with boto3 from a real S3-compatible service.
 
 Skipped unless `FLOE_S3_ENDPOINT` is set, e.g. `FLOE_S3_ENDPOINT=http://localhost:8333` (SeaweedFS).
 """

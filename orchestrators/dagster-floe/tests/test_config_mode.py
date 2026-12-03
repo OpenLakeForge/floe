@@ -1,4 +1,4 @@
-"""#986: assets and jobs built from the Floe config (manifest built in memory) match manifest mode."""
+"""Assets and jobs built from the Floe config (manifest built in memory) match manifest mode."""
 
 from __future__ import annotations
 

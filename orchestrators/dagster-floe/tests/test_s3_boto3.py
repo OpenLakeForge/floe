@@ -1,4 +1,4 @@
-"""s3:// reads go through boto3 (s3fs cannot be installed next to floe-python, #1021)."""
+"""s3:// reads go through boto3 (s3fs cannot be installed next to floe-python)."""
 
 from __future__ import annotations
 

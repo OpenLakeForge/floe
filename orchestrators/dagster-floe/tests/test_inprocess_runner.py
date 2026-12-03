@@ -186,7 +186,7 @@ def test_an_execution_without_the_entity_selector_runs_what_the_cli_runs(tmp_pat
 
 
 def test_in_process_events_reach_the_dagster_log_live_and_once(tmp_path, monkeypatch) -> None:
-    """#904: each event is logged while the run is in progress, not replayed after it."""
+    """Each event is logged while the run is in progress, not replayed after it."""
     monkeypatch.chdir(_example(tmp_path / "w"))
     order: list[str] = []
 

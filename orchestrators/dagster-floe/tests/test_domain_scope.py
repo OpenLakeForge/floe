@@ -196,7 +196,7 @@ def test_domain_scope_a_group_short_of_the_whole_domain_keeps_the_entity_list(tm
 
 
 def test_domain_scope_failed_entity_fails_alone_and_the_ones_before_it_materialize(tmp_path: Path) -> None:
-    """`floe run` stops at the first abort (until #959): entities after it never ran, so they are not failed."""
+    """`floe run` stops at the first abort: entities after it never ran, so they are not failed."""
     result, jobs_api = _run(tmp_path, {"orders": "success", "returns": "aborted"}, exit_code=2)
 
     assert not result.success
@@ -349,7 +349,7 @@ def test_source_key_fn_gives_each_domain_output_its_own_upstream(tmp_path: Path)
 
 
 def test_domain_scope_replays_the_floe_output_as_one_log_event(tmp_path: Path) -> None:
-    """#1210: every Dagster log record is an event-log write, so a finished run's lines go as one."""
+    """Every Dagster log record is an event-log write, so a finished run's lines go as one."""
     base = {"schema": "floe.log.v1", "level": "info", "run_id": "r1", "ts_ms": 1}
     events = [{**base, "event": "entity_started", "name": name} for name in NAMES]
     instance = DagsterInstance.ephemeral()
@@ -405,7 +405,7 @@ def test_domain_scope_yields_an_entity_before_the_next_entity_finished_is_read(t
     meta = _materializations(result, "sales/orders")[0].materialization.metadata
     assert meta["floe/timings/list_ms"].value == 3
     assert meta["rows"].value == 10
-    assert meta["floe/max_rejection_rate"].value == 0.25  # entity-level policy metadata (#1221) is streamed too
+    assert meta["floe/max_rejection_rate"].value == 0.25  # entity-level policy metadata is streamed too
     assert not {"status", "exit_code", "summary_uri", "backend_metadata"} & set(meta)
 
 
