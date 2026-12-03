@@ -18,7 +18,6 @@ from typing import Any
 from .k8s_status import (
     STATUS_CANCELED,
     STATUS_FAILED,
-    STATUS_RUNNING,  # noqa: F401 -- re-exported, tests import it from here
     STATUS_SUBMITTED,
     STATUS_SUCCEEDED,
     STATUS_TIMEOUT,
@@ -263,7 +262,10 @@ def run_kubernetes_job(
             from .runtime import parse_run_finished
 
             run_finished = parse_run_finished(logs)
-        except (ValueError, Exception):
+        except (
+            ValueError,
+            AttributeError,
+        ):  # no run_finished event, or a line that is not a JSON object
             pass
 
     run_id = run_finished.get("run_id") or job_name

@@ -5,11 +5,11 @@ import os
 import shlex
 import subprocess
 import threading
-from collections.abc import Callable, Generator, Mapping
+from collections.abc import Callable, Generator, Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
-from unittest.mock import patch
 
 from .events import render_log_event
 from .manifest import ManifestExecution, ManifestRunnerDefinition, render_execution_args
@@ -258,6 +258,18 @@ class LocalRunner(Runner):
 _IN_PROCESS_LOCK = threading.Lock()
 
 
+@contextmanager
+def _scoped_environ(extra: Mapping[str, str]) -> Iterator[None]:
+    """Set `extra` in `os.environ`, and put the whole environment back on exit, as the run may add to it."""
+    saved = os.environ.copy()
+    os.environ.update(extra)
+    try:
+        yield
+    finally:
+        os.environ.clear()
+        os.environ.update(saved)
+
+
 class InProcessRunner(LocalRunner):
     """Runs a local `floe run --manifest` (or `-c [-p]`) through the `floe` Python API; anything else as LocalRunner."""
 
@@ -312,7 +324,7 @@ class InProcessRunner(LocalRunner):
         events: list[Mapping[str, object]] = []
         job = {"DAGSTER_JOB_NAME": dagster_job_name} if dagster_job_name else {}
         # the env the subprocess gets, for the lineage parent run; restored on exit
-        with _IN_PROCESS_LOCK, patch.dict(os.environ, job):
+        with _IN_PROCESS_LOCK, _scoped_environ(job):
 
             def observe(event: Mapping[str, object]) -> None:
                 events.append(event)

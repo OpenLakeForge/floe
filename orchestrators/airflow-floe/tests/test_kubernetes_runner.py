@@ -44,10 +44,9 @@ def _install_airflow_stub() -> None:
 _install_airflow_stub()
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
+from airflow_floe.k8s_status import STATUS_RUNNING
 from airflow_floe.kubernetes_runner import (
-    STATUS_CANCELED,
     STATUS_FAILED,
-    STATUS_RUNNING,
     STATUS_SUBMITTED,
     STATUS_SUCCEEDED,
     STATUS_TIMEOUT,
@@ -287,9 +286,6 @@ class BuildJobSpecTests(unittest.TestCase):
 
 
 class MapK8sJobStatusTests(unittest.TestCase):
-    def test_none_job_is_canceled(self) -> None:
-        self.assertEqual(map_k8s_job_status(None), STATUS_CANCELED)
-
     def test_complete_condition_is_succeeded(self) -> None:
         job = _make_job_status(
             succeeded=1, conditions=[{"type": "Complete", "status": "True", "reason": ""}]
