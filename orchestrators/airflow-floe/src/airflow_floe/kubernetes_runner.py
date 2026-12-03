@@ -16,7 +16,6 @@ from dataclasses import replace
 from typing import Any
 
 from .k8s_status import (
-    STATUS_CANCELED,
     STATUS_FAILED,
     STATUS_SUBMITTED,
     STATUS_SUCCEEDED,
@@ -228,7 +227,7 @@ def run_kubernetes_job(
             last_job = jobs_api.read_namespaced_job(name=job_name, namespace=namespace)
             current_status = map_k8s_job_status(last_job)
 
-            if current_status in (STATUS_SUCCEEDED, STATUS_FAILED, STATUS_TIMEOUT, STATUS_CANCELED):
+            if current_status in (STATUS_SUCCEEDED, STATUS_FAILED, STATUS_TIMEOUT):
                 reached_final_state = True
                 break
 
@@ -498,8 +497,6 @@ def _resolve_failure_reason(*, status: str, job: Any, pod_ctx: dict[str, Any]) -
 
     if status == STATUS_TIMEOUT:
         return "DeadlineExceeded"
-    if status == STATUS_CANCELED:
-        return "Canceled"
     return "KubernetesJobFailed"
 
 

@@ -11,7 +11,6 @@ from pathlib import Path
 from typing import Any
 
 from .k8s_status import (
-    STATUS_CANCELED,
     STATUS_FAILED,
     STATUS_RUNNING,
     STATUS_SUBMITTED,
@@ -136,7 +135,7 @@ def follow_kubernetes_job(
                 time.sleep(poll_interval)
                 continue
             status = map_k8s_job_status(last_job)
-            if status in (STATUS_SUCCEEDED, STATUS_FAILED, STATUS_TIMEOUT, STATUS_CANCELED):
+            if status in (STATUS_SUCCEEDED, STATUS_FAILED, STATUS_TIMEOUT):
                 reached_final_state = True
                 break
             if time.monotonic() >= deadline:
@@ -497,8 +496,6 @@ def _resolve_failure_reason(*, status: str, job: Any, pod_ctx: dict[str, Any]) -
 
     if status == STATUS_TIMEOUT:
         return "DeadlineExceeded"
-    if status == STATUS_CANCELED:
-        return "Canceled"
     return "KubernetesJobFailed"
 
 
