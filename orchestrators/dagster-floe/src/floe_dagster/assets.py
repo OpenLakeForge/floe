@@ -38,10 +38,10 @@ from .manifest import (
 )
 from .runner import Runner, RunResult
 
-# Advisory Dagster tag (#924): entities writing one Iceberg table share its value, so a
+# Advisory Dagster tag: entities writing one Iceberg table share its value, so a
 # `tag_concurrency_limits` entry on this key keeps their runs apart.
 TABLE_TAG = "floe/table"
-# Run tag (#1091): `floe/full_refresh=true` runs this Dagster run's entities with `floe run --full-refresh`.
+# Run tag: `floe/full_refresh=true` runs this Dagster run's entities with `floe run --full-refresh`.
 FULL_REFRESH_TAG = "floe/full_refresh"
 
 SourceKeyFn = Callable[[ManifestEntity], AssetKey | None]
@@ -412,7 +412,7 @@ def _entity_events(
 ):
     """Yield one entity's checks and outputs from a finished run; return its `Failure` (not raised).
 
-    Without a `result` (#1227: streamed at its `entity_finished`) the run-level keys are left out.
+    Without a `result` (streamed at its `entity_finished`) the run-level keys are left out.
     """
     accepted_key = list(entity.asset_key)
     entity_name = entity.name
@@ -564,9 +564,8 @@ def _rejected_key(entity: ManifestEntity) -> list[str]:
 
 
 # Each entity is reported from its own summary status: `rejected` and `success_with_warnings` entities
-# are materialized, `aborted` / `failed` ones fail, and one absent from the summary never ran. Until
-# #959 lets a policy abort fail only its entity, a run stops at the first abort, so the entities after
-# it are "not run" (not failed); the asset code needs no change once #959 lands.
+# are materialized, `aborted` / `failed` ones fail, and one absent from the summary never ran (a global
+# failure stops the run), so it is "not run", not failed.
 _ENTITY_FAILED = ("aborted", "failed")
 
 
@@ -620,7 +619,7 @@ def _make_domain_multi_asset(
     }
 
     # ponytail: no `floe/table` op tag here, an op spans several tables; the entities of one Job run
-    # one after another, so only runs of different Jobs on one table can still overlap (#924).
+    # one after another, so only runs of different Jobs on one table can still overlap.
     @multi_asset(
         name=_domain_op_name(scope, domain, runner_name),
         outs=outs,
@@ -732,7 +731,7 @@ def _make_domain_multi_asset(
             )
             if failure is not None:
                 failures.append(entity.name)
-                # the aggregate Failure below keeps each failed entity's rejection threshold (#1221)
+                # the aggregate Failure below keeps each failed entity's rejection threshold
                 policy_meta.update({f"{entity.name}/{k}": v for k, v in (failure.metadata or {}).items() if "rejection_rate" in k})  # fmt: skip
         # entity outcomes are kept, but a failed backend (or any non-zero run) still fails the step
         if failures or not_run or run_failed:
@@ -761,7 +760,7 @@ def _streamed_entity_events(
     selected: Any,
     selected_checks: set[AssetCheckKey],
 ):
-    """Yield one entity's checks and outputs from its `entity_finished` event, while the Job still runs (#1227)."""
+    """Yield one entity's checks and outputs from its `entity_finished` event, while the Job still runs."""
     totals = ("files", "rows", "accepted", "rejected", "warnings", "errors")
     summary = {
         "entities": [
@@ -799,7 +798,7 @@ def _log_floe_stderr(context: Any, stderr: str) -> None:
 
 
 def _log_floe_output(context: Any, stdout: str, events: list[dict[str, Any]]) -> None:
-    """One Dagster log event for the whole run: each `context.log` call is an event-log write (#1210)."""
+    """One Dagster log event for the whole run: each `context.log` call is an event-log write."""
     rendered_by_raw = {
         json.dumps(event, sort_keys=True, separators=(",", ":")): render_log_event(event) for event in events
     }

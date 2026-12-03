@@ -23,7 +23,7 @@ class RunResult:
     status: str | None = None
     failure_reason: str | None = None
     backend_metadata: dict[str, str | int | None] = field(default_factory=dict)
-    logged: bool = False  # #904: each event already went to the `log` callback, as it happened
+    logged: bool = False  # each event already went to the `log` callback, as it happened
 
 
 def drain(gen: Generator[Any, None, RunResult]) -> RunResult:
@@ -316,7 +316,7 @@ class InProcessRunner(LocalRunner):
 
             def observe(event: Mapping[str, object]) -> None:
                 events.append(event)
-                if log is not None:  # #904: live, as `_log_floe_output` renders it after a subprocess
+                if log is not None:  # live, as `_log_floe_output` renders it after a subprocess
                     log(render_log_event(event) or f"floe stdout | {json.dumps(event, ensure_ascii=False)}")
 
             floe.set_observer(observe)
