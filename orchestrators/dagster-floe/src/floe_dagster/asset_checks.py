@@ -32,8 +32,8 @@ FLOE_CHECK_NAMES: tuple[str, ...] = (
 )
 
 _TERMINAL_RUN_STATUSES = {"failed", "aborted"}
-_FAIL_FILE_STATUSES = {"rejected", "failed", "aborted", "error"}
-_WARN_FILE_STATUSES = {"warning", "warn"}
+_FAIL_FILE_STATUSES = {"rejected", "failed", "aborted"}
+_WARN_ENTITY_STATUS = "success_with_warnings"
 
 
 def policy_metadata(policy: object) -> dict[str, Any]:
@@ -115,7 +115,7 @@ def _build_summary_fallback_results(ctx: FloeCheckContext) -> list[AssetCheckRes
 
     run_failed = ctx.run_status in _TERMINAL_RUN_STATUSES
     file_status_failed = run_failed or (ctx.entity_status in _FAIL_FILE_STATUSES)
-    file_status_warn = (ctx.entity_status in _WARN_FILE_STATUSES) and not file_status_failed
+    file_status_warn = (ctx.entity_status == _WARN_ENTITY_STATUS) and not file_status_failed
 
     for check_name in FLOE_CHECK_NAMES:
         passed = True
@@ -255,20 +255,20 @@ def _make_file_status_check_result(
         counts = {}
 
     failed_file_count = sum(count for status, count in counts.items() if _as_str(status) in _FAIL_FILE_STATUSES)
-    warn_file_count = sum(count for status, count in counts.items() if _as_str(status) in _WARN_FILE_STATUSES)
+    entity_warns = ctx.entity_status == _WARN_ENTITY_STATUS
 
     passed = True
     severity = AssetCheckSeverity.ERROR
     if ctx.run_status in _TERMINAL_RUN_STATUSES or failed_file_count > 0:
         passed = False
-    elif warn_file_count > 0:
+    elif entity_warns:
         passed = False
         severity = AssetCheckSeverity.WARN
 
     metadata = _base_metadata(ctx)
     metadata["file_status_counts"] = dict(counts)
     metadata["failed_files"] = failed_file_count
-    metadata["warn_files"] = warn_file_count
+    metadata["warn_files"] = int(entity_warns)
     metadata.update(policy_metadata(ctx.policy))
 
     description = "Floe file-level statuses from entity report."
