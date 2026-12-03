@@ -19,7 +19,9 @@ FIXTURE = Path(__file__).parent / "fixtures" / "manifest.json"
 NAMES = ["orders", "returns", "refunds"]
 
 
-def _manifest(tmp_path: Path, *, job_scope: str | None = "domain", split_runner: bool = False) -> Path:
+def _manifest(
+    tmp_path: Path, *, job_scope: str | None = "domain", split_runner: bool = False, domain: str = "sales"
+) -> Path:
     payload = json.loads(FIXTURE.read_text(encoding="utf-8"))
     template = next(e for e in payload["entities"] if e["name"] == "orders")
     payload["entities"] = []
@@ -27,9 +29,10 @@ def _manifest(tmp_path: Path, *, job_scope: str | None = "domain", split_runner:
         entity = copy.deepcopy(template)
         entity["name"] = name
         entity["asset_key"] = ["sales", name]
+        entity["domain"] = domain
         payload["entities"].append(entity)
     payload["runners"]["definitions"]["k8s"]["job_scope"] = job_scope
-    payload["runners"]["definitions"]["k8s"]["domain_resources"] = {"sales": {"cpu": "2", "memory_mb": 4096}}
+    payload["runners"]["definitions"]["k8s"]["domain_resources"] = {domain: {"cpu": "2", "memory_mb": 4096}}
     if split_runner:
         payload["runners"]["definitions"]["k8s_big"] = payload["runners"]["definitions"]["k8s"]
         payload["entities"][-1]["runner"] = "k8s_big"
@@ -160,7 +163,17 @@ def test_domain_scope_runs_the_entities_in_one_job_with_a_materialization_each(t
     assert args[args.index("--domain") + 1] == "sales"  # every entity of the domain: no list
     assert "--entities" not in args
     assert _materialized(result) == {"sales/orders", "sales/returns", "sales/refunds"}
-    assert args[args.index("--run-id") + 1].startswith(f"{result.run_id}_floe_")  # one Floe run id per group
+    assert args[args.index("--run-id") + 1].startswith(f"{result.run_id}_")  # one Floe run id per group
+
+
+def test_domain_scope_bounds_the_floe_run_id_for_a_long_domain_name(tmp_path: Path) -> None:
+    result, jobs_api = _run(tmp_path, dict.fromkeys(NAMES, "success"), domain="a" * 220)
+
+    assert result.success
+    args = _args(jobs_api)
+    run_id = args[args.index("--run-id") + 1]  # names `run_<run_id>` on disk: 255 bytes at most
+    assert len(run_id) == len(result.run_id) + 17
+    assert run_id.startswith(f"{result.run_id}_")
 
 
 def test_domain_scope_job_carries_the_dagster_run_for_lineage(tmp_path: Path) -> None:
