@@ -395,6 +395,25 @@ dagster-floe 0.5 or airflow-floe 0.3 with it.
   instead of spilling. It now caps memory at 4GB and spills to a temporary directory (at most
   50GB, removed afterwards). Size pods at 6 GiB or more (see `docs/write_modes.md`).
 
+## dagster-floe v0.9.0
+
+Use it with Floe 1.2; it still loads 0.8, 0.9, 0.10, 1.0 and 1.1 manifests.
+
+- **Accepts Floe 1.2 manifests.** `spec_version` `0.8`, `0.9`, `0.10`, `1.0`, `1.1` and `1.2` load; the `floe` extra now
+  installs `floe-python>=1.2,<2`. The manifest schema is unchanged from 1.1.
+- Each per-entity asset runs Floe with its own run id, `<Dagster run id>_<16 hex digits of the op name>`, on the
+  local and Databricks runners (#1525). The domain asset's run id is bounded the same way (#1573). Entities of one
+  domain materialized in one Dagster run used to share the Dagster run id, so they wrote the same `run.summary.json`.
+  The report directory of such a run is now `run_<Dagster run id>_<digest>`.
+- A local profile handed to a `kubernetes_job` (config mode, `profile_path=`) now reaches the Job through a Secret
+  `<job name>-profile` that the Job owns (#1534). The Dagster service account now needs `create` on `secrets` in the
+  Job's namespace for these runs; without it the step fails and the Job is deleted.
+- A transient error while polling a `kubernetes_job` (an API answer 429 or 5xx, a dropped or reset connection) is
+  retried at the next poll until the poll deadline, instead of failing the step and deleting a Job that was still
+  running (#1528).
+- `floe_file_status` asset check reports a warning for an entity whose status is `success_with_warnings`, the value
+  Floe's run report writes (#1569). The `warning` and `warn` statuses it looked for were never written.
+
 ## dagster-floe v0.8.0
 
 Use it with Floe 1.1; it still loads 0.8, 0.9, 0.10 and 1.0 manifests.
@@ -718,6 +737,21 @@ Use it with Floe 1.1; it still loads 0.8, 0.9, 0.10 and 1.0 manifests.
 
 - **Accepts Floe 1.1 manifests.** `spec_version` `0.8`, `0.9`, `0.10`, `1.0` and `1.1` load. The manifest schema is
   unchanged from 1.0: a manifest generated from a `floe contract import` project loads like any other.
+
+## airflow-floe v0.7.0
+
+Use it with Floe 1.2; it still loads 0.8, 0.9, 0.10, 1.0 and 1.1 manifests.
+
+- **Accepts Floe 1.2 manifests.** `spec_version` `0.8`, `0.9`, `0.10`, `1.0`, `1.1` and `1.2` load. The manifest schema
+  is unchanged from 1.1.
+- A `kubernetes_job` run deletes its Job (with its pods) when the poll times out, polling fails or the task is killed
+  (#1518). The Job used to keep running and writing after the task failed, and an Airflow retry started a second Job
+  on the same tables. `FloeRunOperator.on_kill` now deletes the running Job; a Job that finished is left to its TTL
+  as before. Deleting needs `delete` on `jobs` in the Job's namespace; without it a warning is logged.
+- Each Job carries a `floe-task` label, a hash of its task instance, and a run deletes the Jobs an earlier try of the
+  same task instance left under that label before it creates its own (#1572). A kill that lands after the API server
+  accepted the create but before the kill hook knew of the Job used to leave it running beside the retry. This
+  needs `list` on `jobs` in the Job's namespace as well; without it a warning is logged and the run continues.
 
 ## airflow-floe v0.5.0
 
