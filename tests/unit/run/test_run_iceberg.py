@@ -641,6 +641,37 @@ def test_warn_rejects_merge_key_duplicates_before_the_merge(tmp_path: Path, cata
     assert (file["status"], file["accepted_count"], file["rejected_count"]) == ("success", 1, 1)  # fmt: skip
 
 
+def test_warn_forced_out_rows_reach_the_rejected_sink(tmp_path: Path, catalog: LocalCatalog, merges: Merges) -> None:  # fmt: skip
+    """A duplicate or null merge key forced out under warn is written to `sink.rejected` with its payload and errors."""
+    (tmp_path / "in").mkdir()
+    (tmp_path / "in" / "orders.csv").write_text("id,name\n1,a\n1,dup\n,nullkey\n2,b\n")
+    config(tmp_path, mode="merge_scd1", severity="warn")
+    path = tmp_path / "config.yml"
+    path.write_text(path.read_text().replace("{name: id, type: int64, nullable: false}", "{name: id, type: int64}"))  # fmt: skip
+    root = parse_config(path)
+    report = run_entity(root.entities[0], tmp_path, "0.3", storages=root.storages, catalogs=root.catalogs).report  # fmt: skip
+    assert rows(catalog) == [(1, "a"), (2, "b")]
+    assert report["files"][0]["rejected_count"] == 2
+    text = "".join(
+        f.read_text() for f in (tmp_path / "out" / "rejected").rglob("*.csv")
+    )
+    assert "dup" in text and "nullkey" in text
+
+
+def test_warn_forced_out_rows_without_a_rejected_sink_still_succeed(tmp_path: Path, catalog: LocalCatalog, merges: Merges) -> None:  # fmt: skip
+    """`sink.rejected` is required only for reject/abort: a warn merge with a duplicate key commits the accepted rows."""
+    (tmp_path / "in").mkdir()
+    (tmp_path / "in" / "orders.csv").write_text("id,name\n1,a\n1,dup\n2,b\n")
+    config(tmp_path, mode="merge_scd1", severity="warn")
+    path = tmp_path / "config.yml"
+    path.write_text(path.read_text().replace("      rejected: {format: csv, path: ./out/rejected}\n", ""))  # fmt: skip
+    root = parse_config(path)
+    report = run_entity(root.entities[0], tmp_path, "0.3", storages=root.storages, catalogs=root.catalogs).report  # fmt: skip
+    assert rows(catalog) == [(1, "a"), (2, "b")]
+    f = report["files"][0]
+    assert (f["status"], f["accepted_count"], f["rejected_count"]) == ("success", 2, 1)  # fmt: skip
+
+
 def test_merge_ignore_columns_are_trimmed(tmp_path: Path, catalog: LocalCatalog, merges: Merges) -> None:  # fmt: skip
     run(tmp_path, "id,name\n1,a\n", mode="merge_scd1", partition='merge: {ignore_columns: [" name "]}')  # fmt: skip
     assert merges == [(["id"], {"name"})]
@@ -933,3 +964,14 @@ def test_the_accepted_target_resolves_its_catalog_through_catalogs_default(tmp_p
     root = parse_config(path)
     target = sink_module.resolve_target(root.storages, root.catalogs, tmp_path, root.entities[0])  # fmt: skip
     assert (target.catalog.name, target.table) == ("polaris", "orders")
+
+
+def test_a_merge_scd1_full_refresh_that_forces_out_every_row_fails_and_keeps_the_table(tmp_path: Path, catalog: LocalCatalog, merges: Merges) -> None:  # fmt: skip
+    run(tmp_path, "id,name\n1,a\n", mode="merge_scd1", severity="warn")
+    (tmp_path / "in" / "orders.csv").write_text("id,name\n,x\n,y\n")
+    path = tmp_path / "config.yml"
+    path.write_text(path.read_text().replace("{name: id, type: int64, nullable: false}", "{name: id, type: int64}"))  # fmt: skip
+    with pytest.raises(FloeRunError, match="full refresh forced out all 2 rows") as err:
+        run_project(path, parse_config(path), full_refresh=True)
+    assert err.value.code == "run_invalid_input"
+    assert rows(catalog) == [(1, "a")]
