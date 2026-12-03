@@ -937,6 +937,34 @@ class OperatorKubernetesRoutingTests(unittest.TestCase):
 
         jobs_api.delete_namespaced_job.assert_not_called()
 
+    def test_a_retry_deletes_the_job_an_earlier_try_orphaned(self) -> None:
+        import functools
+        import tempfile
+
+        # try 1: on_kill's delete got a 404 and SIGKILL hit before the create returned, so the
+        # accepted Job is unknown to the task. Try 2 finds it by the task's label.
+        orphan = MagicMock()
+        orphan.metadata.name = "floe-orders-orphan01"
+        jobs_api = _make_mock_jobs_api(poll_responses=[_make_job_status(succeeded=1)])
+        jobs_api.list_namespaced_job.return_value.items = [orphan]
+        core_api = _make_mock_core_api(logs=_run_finished_line())
+        with tempfile.TemporaryDirectory() as tmp:
+            operator = self._k8s_operator(Path(tmp))
+            with patch(
+                "airflow_floe.operators.run_kubernetes_job",
+                functools.partial(run_kubernetes_job, jobs_api=jobs_api, core_api=core_api),
+            ):
+                operator.execute({"run_id": "scheduled__2026"})
+
+        body = jobs_api.create_namespaced_job.call_args.kwargs["body"]
+        key = body["metadata"]["labels"]["floe-task"]
+        self.assertEqual(
+            jobs_api.list_namespaced_job.call_args.kwargs["label_selector"], f"floe-task={key}"
+        )
+        jobs_api.delete_namespaced_job.assert_called_once_with(
+            "floe-orders-orphan01", "data", propagation_policy="Background", _request_timeout=1
+        )
+
     def test_on_kill_before_a_job_exists_does_nothing(self) -> None:
         from airflow_floe.operators import FloeRunOperator
 

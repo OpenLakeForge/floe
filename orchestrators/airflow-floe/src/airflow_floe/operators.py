@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import io
 import re
 import shlex
@@ -115,6 +116,7 @@ class FloeRunHook:
         runner_definition: ManifestRunnerDefinition | None = None,
         manifest_uri: str | None = None,
         run_id: str | None = None,
+        task_key: str | None = None,
         log_stdout: Any | None = None,
         log_stderr: Any | None = None,
     ) -> dict[str, Any]:
@@ -132,6 +134,7 @@ class FloeRunHook:
                 entities,
                 runner=runner_definition,
                 on_created=self._track_k8s_job,
+                task_key=task_key,
             )
         if runner_definition is not None and runner_definition.runner_type == "databricks_job":
             args = self.build_args(
@@ -270,6 +273,7 @@ class FloeRunOperator(BaseOperator):  # pyright: ignore[reportGeneralTypeIssues]
             run_id=_floe_run_id(
                 context, getattr(self, "task_id", "")
             ),  # the no-Airflow stub has no task_id
+            task_key=_task_instance_key(self, context),
             log_stdout=log_stdout,
             log_stderr=log_stderr,
         )
@@ -419,6 +423,23 @@ def _remote_manifest_uri(manifest_uri: str | None) -> str | None:
     if manifest_uri is not None and urlparse(manifest_uri).scheme not in ("", "local", "file"):
         return manifest_uri
     return None
+
+
+def _task_instance_key(operator: Any, context: dict[str, Any] | None) -> str | None:
+    """A label-safe hash of dag, dag run, task and map index: every try of one task instance."""
+    if not isinstance(context, dict) or not context.get("run_id"):
+        return None
+    map_index = getattr(context.get("ti"), "map_index", -1)
+    ident = "/".join(
+        str(part)
+        for part in (
+            getattr(operator, "dag_id", ""),
+            context["run_id"],
+            getattr(operator, "task_id", ""),
+            map_index,
+        )
+    )
+    return hashlib.sha1(ident.encode(), usedforsecurity=False).hexdigest()
 
 
 def _floe_run_id(context: dict[str, Any] | None, task_id: str) -> str | None:
