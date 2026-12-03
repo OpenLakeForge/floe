@@ -117,7 +117,7 @@ def test_build_asset_check_results_uses_warn_severity_for_warn_only_outcomes() -
         entity_report={
             "files": [
                 {
-                    "status": "warning",
+                    "status": "success",
                     "mismatch": {"mismatch_action": "none", "missing_columns": [], "extra_columns": []},
                     "validation": {
                         "rules": [
@@ -132,12 +132,26 @@ def test_build_asset_check_results_uses_warn_severity_for_warn_only_outcomes() -
                 }
             ]
         },
+        entity_stats={"entity_status": "success_with_warnings"},
     )
     by_name = {check.check_name: check for check in checks}
     unique_check = by_name["floe_unique"]
     file_status_check = by_name["floe_file_status"]
     assert unique_check.passed is False
     assert unique_check.severity == AssetCheckSeverity.WARN
+    assert file_status_check.passed is False
+    assert file_status_check.severity == AssetCheckSeverity.WARN
+
+
+def test_summary_only_fallback_warns_when_entity_status_is_success_with_warnings() -> None:
+    checks = build_asset_check_results(
+        asset_key=["hr", "employees"],
+        entity_name="employees",
+        finished=FloeRunFinished(run_id="run-1", status="success", exit_code=0, summary_uri=None),
+        entity_report=None,
+        entity_stats={"entity_status": "success_with_warnings"},
+    )
+    file_status_check = {check.check_name: check for check in checks}["floe_file_status"]
     assert file_status_check.passed is False
     assert file_status_check.severity == AssetCheckSeverity.WARN
 
