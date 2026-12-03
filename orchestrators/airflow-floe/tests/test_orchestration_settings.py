@@ -1,4 +1,4 @@
-"""Manifest settings dagster-floe honours: orchestration, job_scope, domain_resources, resource limits (#1009)."""
+"""Manifest settings dagster-floe honours: orchestration, job_scope, domain_resources, resource limits."""
 
 from __future__ import annotations
 

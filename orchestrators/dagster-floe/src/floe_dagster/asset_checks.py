@@ -37,7 +37,7 @@ _WARN_FILE_STATUSES = {"warning", "warn"}
 
 
 def policy_metadata(policy: object) -> dict[str, Any]:
-    """`floe/<key>` for the rejection-threshold keys of a report's `policy` block (#1221); absent keys add nothing."""
+    """`floe/<key>` for the rejection-threshold keys of a report's `policy` block; absent keys add nothing."""
     if not isinstance(policy, Mapping):
         return {}
     wrap = {"max_rejection_rate": MetadataValue.float, "rejection_rate": MetadataValue.float, "max_rejection_rate_exceeded": MetadataValue.bool}  # fmt: skip

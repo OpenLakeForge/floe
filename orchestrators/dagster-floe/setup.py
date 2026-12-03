@@ -5,7 +5,7 @@ dagster-floe validates every manifest against a bundled copy of
 ``orchestrators/schemas/floe.manifest.schema.json`` (loaded via
 ``importlib.resources``, see ``floe_dagster/manifest.py``) so it never needs
 a runtime dependency on floe-core. That copy previously had to be kept in
-sync by hand and silently drifted (issue #446): this refreshes it from the
+sync by hand and silently drifted: this refreshes it from the
 canonical source on every build (`pip install -e .`, `pip install .`,
 `python -m build`), so a stale vendored copy can no longer reach a release.
 

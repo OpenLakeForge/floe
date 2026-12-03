@@ -225,8 +225,9 @@ class FloeRunOperator(BaseOperator):  # pyright: ignore[reportGeneralTypeIssues]
 
     * ``"local_process"`` (or no manifest) — subprocess path via
       :class:`FloeRunHook`.
-    * Any other runner type — raises :exc:`NotImplementedError`; wire in a
-      connector-layer adapter before using non-local runner types.
+    * ``"kubernetes_job"`` — a Kubernetes Job (``run_kubernetes_job``).
+    * ``"databricks_job"`` — a Databricks job run (``run_databricks_job``).
+    * Any other runner type raises :exc:`NotImplementedError`.
     """
 
     template_fields = ("config_path", "entities")

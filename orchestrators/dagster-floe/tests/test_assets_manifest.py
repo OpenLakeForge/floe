@@ -339,7 +339,7 @@ def _crm_manifest(tmp_path, project: str, uri: str | None) -> Path:
 
 
 def test_entities_sharing_a_named_source_depend_on_one_source_asset(tmp_path) -> None:
-    """D20: entities with the same source.ref share the asset of that `sources` entry."""
+    """entities with the same source.ref share the asset of that `sources` entry."""
     manifest_path = _crm_manifest(tmp_path, "sales", "s3://b/crm")
 
     asset_defs, source_assets, _entities = build_floe_asset_defs(manifest_path=str(manifest_path), runner=_NoopRunner())
@@ -419,7 +419,7 @@ def test_build_definitions_orders_each_entity_after_its_own_upstream(tmp_path) -
 
 
 def test_named_source_without_a_shared_location_has_no_uri_metadata(tmp_path) -> None:
-    """D20: `sources[].uri` is null when the consumers share no location."""
+    """`sources[].uri` is null when the consumers share no location."""
     manifest_path = _crm_manifest(tmp_path, "sales", None)
     _asset_defs, source_assets, _entities = build_floe_asset_defs(
         manifest_path=str(manifest_path), runner=_NoopRunner()
@@ -428,7 +428,7 @@ def test_named_source_without_a_shared_location_has_no_uri_metadata(tmp_path) ->
 
 
 def test_two_projects_naming_the_same_source_get_two_source_assets(tmp_path) -> None:
-    """D20: the shared source key is scoped by project, so two manifests can both name `crm`."""
+    """the shared source key is scoped by project, so two manifests can both name `crm`."""
     paths = [
         str(_crm_manifest(tmp_path, "sales", "s3://b/sales/crm")),
         str(_crm_manifest(tmp_path, "hr", "s3://b/hr/crm")),
@@ -663,7 +663,7 @@ def test_qualified_op_name_colliding_with_domainless_name_raises(tmp_path) -> No
         build_floe_asset_defs(manifest_path=str(manifest_path), runner=_NoopRunner())
 
 
-# ── floe/table concurrency tag (#924) ──────────────────────────────────────────
+# ── floe/table concurrency tag ──────────────────────────────────────────
 
 
 def _iceberg_manifest(tmp_path, entities, catalogs=None):
