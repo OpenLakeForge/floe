@@ -4,6 +4,8 @@
 # ^ pyarrow ships no type stubs
 
 import itertools
+import sys
+import time
 import uuid
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
@@ -14,6 +16,7 @@ from typing import Literal
 import pyarrow as pa
 import pyarrow.parquet as pq
 from pyiceberg.exceptions import CommitFailedException
+from pyiceberg.io import FileIO
 from pyiceberg.io.pyarrow import (
     _check_pyarrow_schema_compatible,  # pyright: ignore[reportPrivateUsage] -- same check `Transaction.append` makes
     _dataframe_to_data_files,  # pyright: ignore[reportPrivateUsage] -- feeds one snapshot producer from many chunks
@@ -25,6 +28,7 @@ from pyiceberg.manifest import (
     ManifestFile,
 )
 from pyiceberg.table import Table, TableProperties
+from pyiceberg.table.metadata import TableMetadata
 from pyiceberg.table.snapshots import Operation, ancestors_of
 from pyiceberg.table.update.snapshot import (
     _OverwriteFiles,  # pyright: ignore[reportPrivateUsage] -- PyIceberg 0.12 has no public hook on the manifest list
@@ -47,6 +51,8 @@ _BYTES_PER_MIB = 1024 * 1024
 _REPORTED_FILE_PATHS = 50
 CHUNK_ROWS = 1_000_000
 COMMIT_ATTEMPTS = 5
+MISSING_BUCKET_WAIT_CAP_S = 300  # total sleep one chunk's upload rides out a fresh bucket answering NoSuchBucket
+_MISSING_BUCKET_MAX_WAIT_S = 30
 
 
 @dataclass(frozen=True)
@@ -86,6 +92,24 @@ def _chunks(reader: pa.RecordBatchReader, chunk_rows: int) -> Iterator[pa.Table]
                 pending, rows = [], 0
     if rows:
         yield pa.Table.from_batches(pending, reader.schema)
+
+
+def _data_files(metadata: TableMetadata, chunk: pa.Table, io: FileIO, write_uuid: uuid.UUID, counter: "itertools.count[int]") -> list[DataFile]:  # fmt: skip
+    """Write one chunk, retrying while a freshly created bucket still answers NoSuchBucket (seen on Scaleway)."""
+    waited, attempt = 0, 0
+    while True:
+        try:
+            return list(
+                _dataframe_to_data_files(metadata, chunk, io, write_uuid, counter)
+            )
+        except OSError as e:
+            wait = min(2**attempt, _MISSING_BUCKET_MAX_WAIT_S)
+            if not any(m in str(e) for m in ("NO_SUCH_BUCKET", "NoSuchBucket")) or waited + wait > MISSING_BUCKET_WAIT_CAP_S:  # fmt: skip
+                raise
+            # files of a failed attempt are never committed: orphans that `floe maintain` removes
+            print(f"warn: iceberg data write: bucket not found yet, retrying in {wait}s: {e}", file=sys.stderr)  # fmt: skip
+            time.sleep(wait)
+            waited, attempt = waited + wait, attempt + 1
 
 
 def parquet_properties(
@@ -129,9 +153,7 @@ def write_table(
         data_files: list[DataFile] = [
             data_file
             for chunk in _chunks(reader, chunk_rows)
-            for data_file in _dataframe_to_data_files(
-                metadata, chunk, table.io, write_uuid, counter
-            )
+            for data_file in _data_files(metadata, chunk, table.io, write_uuid, counter)
         ]
     digest = (
         input_hash() if callable(input_hash) else input_hash

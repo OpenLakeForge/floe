@@ -233,3 +233,32 @@ def test_overwrites_keep_the_manifest_list_bounded(catalog: SharedCatalog) -> No
     # the live files' manifest and the one holding the files this overwrite deleted
     assert len(snapshot.manifests(table.io)) <= 2
     assert ids(catalog) == [9]
+
+
+def test_a_missing_bucket_answer_is_retried_once_then_one_commit(catalog: SharedCatalog, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+    real, calls, sleeps = write_module._dataframe_to_data_files, [], []  # pyright: ignore[reportPrivateUsage]
+
+    def flaky(*args: object):  # pyright: ignore[reportUnknownParameterType]
+        calls.append(1)
+        if len(calls) == 1:
+            raise OSError("When uploading part for key 'k' in bucket 'b': AWS Error NO_SUCH_BUCKET during UploadPart")  # fmt: skip
+        return real(*args)  # pyright: ignore[reportArgumentType]
+
+    monkeypatch.setattr(write_module, "_dataframe_to_data_files", flaky)
+    monkeypatch.setattr(write_module.time, "sleep", sleeps.append)
+    write_table(catalog.load_table(IDENTIFIER), reader([1]), "append", "run", "h")
+    assert len(calls) == 2 and len(sleeps) == 1
+    assert catalog.commits == 1 and ids(catalog) == [1]
+
+
+def test_another_os_error_is_not_retried(catalog: SharedCatalog, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+    calls: list[int] = []
+
+    def broken(*_: object):  # pyright: ignore[reportUnknownParameterType]
+        calls.append(1)
+        raise OSError("AWS Error ACCESS_DENIED during UploadPart")
+
+    monkeypatch.setattr(write_module, "_dataframe_to_data_files", broken)
+    with pytest.raises(FloeRunError, match="iceberg data write failed: .*ACCESS_DENIED") as e:  # fmt: skip
+        write_table(catalog.load_table(IDENTIFIER), reader([1]), "append", "run", "h")
+    assert len(calls) == 1 and e.value.code == "run_catalog_error"
