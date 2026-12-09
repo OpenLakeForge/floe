@@ -236,13 +236,13 @@ def test_overwrites_keep_the_manifest_list_bounded(catalog: SharedCatalog) -> No
 
 
 def test_a_missing_bucket_answer_is_retried_once_then_one_commit(catalog: SharedCatalog, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
-    real, calls, sleeps = write_module._dataframe_to_data_files, [], []  # pyright: ignore[reportPrivateUsage]
+    real, calls, sleeps = write_module._dataframe_to_data_files, [], []  # pyright: ignore[reportPrivateUsage] -- the test wraps the private writer
 
-    def flaky(*args: object):  # pyright: ignore[reportUnknownParameterType]
+    def flaky(*args: object):  # pyright: ignore[reportUnknownParameterType] -- stands in for an untyped pyiceberg helper
         calls.append(1)
         if len(calls) == 1:
             raise OSError("When uploading part for key 'k' in bucket 'b': AWS Error NO_SUCH_BUCKET during UploadPart")  # fmt: skip
-        return real(*args)  # pyright: ignore[reportArgumentType]
+        return real(*args)  # pyright: ignore[reportArgumentType] -- forwards the real call's arguments unchanged
 
     monkeypatch.setattr(write_module, "_dataframe_to_data_files", flaky)
     monkeypatch.setattr(write_module.time, "sleep", sleeps.append)
@@ -254,7 +254,7 @@ def test_a_missing_bucket_answer_is_retried_once_then_one_commit(catalog: Shared
 def test_another_os_error_is_not_retried(catalog: SharedCatalog, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
     calls: list[int] = []
 
-    def broken(*_: object):  # pyright: ignore[reportUnknownParameterType]
+    def broken(*_: object):  # pyright: ignore[reportUnknownParameterType] -- stands in for an untyped pyiceberg helper
         calls.append(1)
         raise OSError("AWS Error ACCESS_DENIED during UploadPart")
 
