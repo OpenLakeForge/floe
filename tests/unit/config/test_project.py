@@ -408,3 +408,17 @@ def test_a_nested_entity_error_keeps_its_code_through_parse_config(
     with pytest.raises(FloeConfigError) as err:
         load(tmp_path, text)
     assert err.value.code == code
+
+
+def test_lineage_allow_plain_http_api_key(tmp_path: Path) -> None:
+    def parsed(extra: str) -> bool:
+        lineage = f"lineage: {{url: http://ol, namespace: ns{extra}}}"
+        config = load(tmp_path, f'version: "0.3"\n{lineage}\nentities: [{ENTITY}]\n')
+        assert config.lineage is not None
+        return config.lineage.allow_plain_http_api_key
+
+    assert parsed("") is False
+    assert parsed(", allow_plain_http_api_key: true") is True
+    with pytest.raises(FloeConfigError) as err:
+        parsed(", allow_plain_http_api_key: yes_please")
+    assert str(err.value) == "expected boolean at lineage.allow_plain_http_api_key"

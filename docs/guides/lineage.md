@@ -27,6 +27,7 @@ lineage:
 | `namespace`    | yes      | OpenLineage namespace used for job identity |
 | `dataset_namespace` | no   | Namespace for accepted Iceberg output datasets; defaults to `namespace` |
 | `api_key`      | no       | Bearer token for the `Authorization` header. `${VAR}` reads it from environment variable `VAR` at run time; if `VAR` is unset or empty, no key is sent. When `api_key` is not set at all, Floe falls back to the `OPENLINEAGE_API_KEY` environment variable at run time. |
+| `allow_plain_http_api_key` | no | `true` sends the key over plain `http://` to a non-loopback host (default: `false`; see below) |
 | `timeout_secs` | no       | HTTP request timeout in seconds (default: `5`) |
 | `producer`     | no       | URI identifying this producer. Defaults to the versioned release URL for the current build (e.g. `https://github.com/OpenLakeForge/floe/releases/tag/v0.4.2`). |
 | `max_failures` | no       | Consecutive failures before the circuit opens (default: `3`) |
@@ -41,6 +42,7 @@ named another variable. `VAR` must be a plain variable name (letters, digits and
 
 Floe never sends the key over plain `http://`: unless `url` is `localhost`, `127.0.0.1` or
 `::1`, it prints a `warn: lineage:` line and sends events without a key. Use an `https://` URL.
+For a trusted network such as an in-cluster service, set `allow_plain_http_api_key: true` (default `false`) to send the key over plain `http://` anyway; Floe still prints a `warn: lineage:` line at start-up.
 `api_key` also supports `{{VAR}}` placeholder expansion via the same profile and
 env-vars mechanism used for the rest of the config, but the expanded value is a
 literal key: `floe manifest generate` refuses to write it into a manifest.
