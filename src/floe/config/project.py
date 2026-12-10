@@ -22,6 +22,7 @@ from floe.config.yaml import (
     get_array,
     get_string,
     merge_yaml,
+    opt_bool,
     opt_string,
     opt_u32,
     opt_u64,
@@ -73,6 +74,7 @@ class LineageConfig(BaseModel):
     producer: str | None
     max_failures: int | None
     job_name: str | None
+    allow_plain_http_api_key: bool = False
 
 
 class DomainConfig(BaseModel):
@@ -350,6 +352,7 @@ def parse_lineage(value: object) -> LineageConfig:
         (
             *("url", "endpoint", "api_key", "timeout_secs", "namespace"),
             *("dataset_namespace", "producer", "max_failures", "job_name"),
+            "allow_plain_http_api_key",
         ),
     )
     api_key = opt_string(hash, "api_key", ctx)
@@ -363,6 +366,7 @@ def parse_lineage(value: object) -> LineageConfig:
         producer=opt_string(hash, "producer", ctx),
         max_failures=opt_u32(hash, "max_failures", ctx),
         job_name=opt_string(hash, "job_name", ctx),
+        allow_plain_http_api_key=bool(opt_bool(hash, "allow_plain_http_api_key", ctx)),
     )
 
 

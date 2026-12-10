@@ -126,3 +126,14 @@ def test_the_k8s_pod_options_an_orchestrator_applies_are_accepted(
     options = "labels: {a: b}, annotations: {a: b}, image_pull_policy: Always, security_context: {runAsNonRoot: true}, node_selector: {a: b}, tolerations: [{key: k}], backoff_limit: 1, env_from: [{secretRef: {name: s}}]"  # fmt: skip
     path.write_text(PROFILE + K8S_RUNNER % options)
     assert parse_profile(path).runner["backoff_limit"] == 1
+
+
+def test_profile_lineage_accepts_allow_plain_http_api_key(tmp_path: Path) -> None:
+    path = tmp_path / "p.yml"
+    path.write_text(
+        "apiVersion: floe/v1\nkind: EnvironmentProfile\nmetadata: {name: p}\n"
+        "lineage: {url: http://ol, namespace: ns, allow_plain_http_api_key: true}\n"
+    )
+    profile = parse_profile(path)
+    assert profile.lineage is not None
+    assert profile.lineage.allow_plain_http_api_key is True
