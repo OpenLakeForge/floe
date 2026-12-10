@@ -320,6 +320,15 @@ def test_api_key_is_not_sent_to_a_non_loopback_http_url(
     assert OpenLineageObserver(config("http://localhost:5000", api_key=key), [], "").api_key == "cfg-token"  # fmt: skip
 
 
+def test_allow_plain_http_api_key_sends_the_key_and_warns(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    cfg = config("http://marquez:5000", api_key=SecretStr("tok"), allow_plain_http_api_key=True)  # fmt: skip
+    assert OpenLineageObserver(cfg, [], "").api_key == "tok"
+    assert "warn: lineage: allow_plain_http_api_key is set" in capsys.readouterr().err
+    assert OpenLineageObserver(config("http://marquez:5000", api_key=SecretStr("tok")), [], "").api_key is None  # fmt: skip
+
+
 @pytest.mark.parametrize("url", ["http://[::1", "URL:http://marquez:5000", " <http://marquez:5000>", "ftp://marquez"])  # fmt: skip
 def test_an_unsafe_or_unparsable_url_drops_the_key_and_never_raises(
     url: str, capsys: pytest.CaptureFixture[str]

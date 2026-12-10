@@ -1273,6 +1273,19 @@ def test_a_profile_lineage_value_around_placeholders_is_refused(
     )
 
 
+def test_the_plain_http_opt_in_is_written_only_when_set(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    profile = "apiVersion: floe/v1\nkind: EnvironmentProfile\nmetadata: {name: p}\n"
+    argv = ("-o", "-", "-p", str(tmp_path / "p.yml"))
+    for extra, expected in (("", None), (", allow_plain_http_api_key: true", True)):
+        text = LINEAGE % "${OL_API_KEY}"
+        (tmp_path / "p.yml").write_text(profile + text.replace("}\n", extra + "}\n"))
+        assert generate(tmp_path, monkeypatch, *argv) == 0
+        lineage = json.loads(capsys.readouterr().out)["lineage"]
+        assert lineage.get("allow_plain_http_api_key") is expected
+
+
 def test_a_profile_lineage_placeholder_is_no_secret_and_is_written(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

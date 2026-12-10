@@ -149,7 +149,15 @@ class OpenLineageObserver:
         self.disabled = bool(self.api_key and ("\r" in self.api_key or "\n" in self.api_key))  # fmt: skip
         if self.disabled:
             _warn("api_key contains a line break; events are not sent")
-        if self.api_key and not _may_carry_key(self.url):
+        if (
+            self.api_key
+            and config.allow_plain_http_api_key
+            and not _may_carry_key(self.url)
+        ):
+            _warn(
+                "allow_plain_http_api_key is set: the api_key is sent over plain http"
+            )
+        elif self.api_key and not _may_carry_key(self.url):
             _warn("api_key is not sent over plain http to a non-loopback host; use an https url. Events are sent without a key")  # fmt: skip
             self.api_key = None
         self.entity_run_ids: dict[str, str] = {}

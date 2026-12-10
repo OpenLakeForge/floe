@@ -2458,6 +2458,10 @@ $defs:
         type:
         - string
         - 'null'
+      allow_plain_http_api_key:
+        type:
+        - boolean
+        - 'null'
       job_name:
         type:
         - string

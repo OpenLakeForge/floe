@@ -458,8 +458,10 @@ def _blocks(root: RootConfig) -> Json:
     if root.lineage:
         # a profile's `lineage` block is never templated: its `{{VAR}}` is no secret, and the run ignores it; a blank key is absent
         key = _secret("lineage.api_key", root.lineage.api_key, rf"{API_KEY_REF}|\s*(?:\{{\{{[^{{}}]+\}}\}})?\s*")  # fmt: skip
+        # the opt-in is written only when set, so existing manifests stay byte-identical
+        opt_in: set[str] = set() if root.lineage.allow_plain_http_api_key else {"allow_plain_http_api_key"}  # fmt: skip
         blocks["lineage"] = _sorted(
-            root.lineage.model_dump(exclude={"api_key"}) | {"api_key": key}
+            root.lineage.model_dump(exclude={"api_key"} | opt_in) | {"api_key": key}
         )
     return blocks
 
