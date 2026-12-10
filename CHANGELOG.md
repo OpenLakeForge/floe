@@ -4,7 +4,9 @@ All notable changes to Floe are documented in this file.
 
 ## Unreleased
 
-- An Iceberg data write retries a chunk's upload while the bucket answers `NoSuchBucket` (a freshly created Scaleway bucket can for some minutes), waiting up to 30 s between tries and 5 minutes in total; any other error fails at once as before.
+## v1.2.1
+
+- An Iceberg data write retries a chunk's upload while the bucket answers `NoSuchBucket` (a freshly created Scaleway bucket can for some minutes), waiting up to 30 s between tries and 5 minutes in total; any other error fails at once as before (#1591).
 
 - **Security:** the OpenLineage api key is no longer sent through an `http_proxy` when the lineage url is loopback (`localhost`, `127.0.0.1`, `::1`); those requests now go direct (#1576).
 
