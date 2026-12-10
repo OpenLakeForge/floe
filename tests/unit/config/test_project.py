@@ -419,5 +419,6 @@ def test_lineage_allow_plain_http_api_key(tmp_path: Path) -> None:
 
     assert parsed("") is False
     assert parsed(", allow_plain_http_api_key: true") is True
-    with pytest.raises(FloeConfigError, match="expected boolean"):
+    with pytest.raises(FloeConfigError) as err:
         parsed(", allow_plain_http_api_key: yes_please")
+    assert str(err.value) == "expected boolean at lineage.allow_plain_http_api_key"
