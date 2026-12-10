@@ -4,7 +4,10 @@ All notable changes to Floe are documented in this file.
 
 ## Unreleased
 
-## v1.2.1
+## v1.3.0
+
+Floe 1.3 accepts configs with `version:` up to `"1.3"` and generates manifests with `spec_version: "1.3"`; use
+dagster-floe 0.10 or airflow-floe 0.8 with it.
 
 - New optional `lineage.allow_plain_http_api_key` (default `false`) sends the lineage api key over plain `http://` to a non-loopback host, such as an in-cluster service, with a `warn: lineage:` line at start-up; without it the key is still dropped as in 1.2.0.
 
