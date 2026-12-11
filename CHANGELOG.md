@@ -406,6 +406,13 @@ dagster-floe 0.5 or airflow-floe 0.3 with it.
   instead of spilling. It now caps memory at 4GB and spills to a temporary directory (at most
   50GB, removed afterwards). Size pods at 6 GiB or more (see `docs/write_modes.md`).
 
+## dagster-floe v0.10.0
+
+Use it with Floe 1.3; it still loads 0.8, 0.9, 0.10, 1.0, 1.1 and 1.2 manifests.
+
+- **Accepts Floe 1.3 manifests.** `spec_version` `0.8`, `0.9`, `0.10`, `1.0`, `1.1`, `1.2` and `1.3` load; the `floe` extra now
+  installs `floe-python>=1.3,<2`. The manifest schema is unchanged from 1.2. This is the only change since 0.9.0.
+
 ## dagster-floe v0.9.0
 
 Use it with Floe 1.2; it still loads 0.8, 0.9, 0.10, 1.0 and 1.1 manifests.
@@ -748,6 +755,13 @@ Use it with Floe 1.1; it still loads 0.8, 0.9, 0.10 and 1.0 manifests.
 
 - **Accepts Floe 1.1 manifests.** `spec_version` `0.8`, `0.9`, `0.10`, `1.0` and `1.1` load. The manifest schema is
   unchanged from 1.0: a manifest generated from a `floe contract import` project loads like any other.
+
+## airflow-floe v0.8.0
+
+Use it with Floe 1.3; it still loads 0.8, 0.9, 0.10, 1.0, 1.1 and 1.2 manifests.
+
+- **Accepts Floe 1.3 manifests.** `spec_version` `0.8`, `0.9`, `0.10`, `1.0`, `1.1`, `1.2` and `1.3` load. The manifest
+  schema is unchanged from 1.2. This is the only change since 0.7.0.
 
 ## airflow-floe v0.7.0
 
