@@ -143,18 +143,18 @@ class ManifestLoaderTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, r"spec_version 0\.11 is not supported"):
                 load_manifest(target)
 
-    def test_load_manifest_accepts_floe_1_0_to_1_2_and_refuses_1_3(self) -> None:
+    def test_load_manifest_accepts_floe_1_0_to_1_3_and_refuses_1_4(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             target = Path(tmp) / "manifest.json"
             payload = self._manifest_payload()
-            for accepted in ("1.0", "1.1", "1.2"):
+            for accepted in ("1.0", "1.1", "1.2", "1.3"):
                 payload["spec_version"] = accepted
                 target.write_text(json.dumps(payload), encoding="utf-8")
                 self.assertEqual(load_manifest(target).spec_version, accepted)
 
-            payload["spec_version"] = "1.3"
+            payload["spec_version"] = "1.4"
             target.write_text(json.dumps(payload), encoding="utf-8")
-            with self.assertRaisesRegex(ValueError, r"spec_version 1\.3 is not supported"):
+            with self.assertRaisesRegex(ValueError, r"spec_version 1\.4 is not supported"):
                 load_manifest(target)
 
     def test_load_manifest_rejects_unsupported_spec_version(self) -> None:
@@ -167,7 +167,7 @@ class ManifestLoaderTests(unittest.TestCase):
 
             with self.assertRaisesRegex(
                 ValueError,
-                r"manifest spec_version 0\.7 is not supported \(supported: 0\.8, 0\.9, 0\.10, 1\.0, 1\.1, 1\.2\)",
+                r"manifest spec_version 0\.7 is not supported \(supported: 0\.8, 0\.9, 0\.10, 1\.0, 1\.1, 1\.2, 1\.3\)",
             ):
                 load_manifest(target)
 
