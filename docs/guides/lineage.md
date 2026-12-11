@@ -43,6 +43,7 @@ named another variable. `VAR` must be a plain variable name (letters, digits and
 Floe never sends the key over plain `http://`: unless `url` is `localhost`, `127.0.0.1` or
 `::1`, it prints a `warn: lineage:` line and sends events without a key. Use an `https://` URL.
 For a trusted network such as an in-cluster service, set `allow_plain_http_api_key: true` (default `false`) to send the key over plain `http://` anyway; Floe still prints a `warn: lineage:` line at start-up.
+A request that carries the key to a loopback `url` (`localhost`, `127.0.0.1`, `::1`) goes direct, never through an `http_proxy`, so the key does not reach a proxy.
 `api_key` also supports `{{VAR}}` placeholder expansion via the same profile and
 env-vars mechanism used for the rest of the config, but the expanded value is a
 literal key: `floe manifest generate` refuses to write it into a manifest.

@@ -161,6 +161,9 @@ Current scope:
 - `policy.severity: abort` (or any `rule_severity` of `abort`) with an `append` is refused at run
   time (`run_not_supported`): an aborted file commits only the files before it, a smaller batch
   than the one the retry guard looks for.
+- A data chunk upload that the bucket answers with `NoSuchBucket` (a freshly created bucket can, for
+  some minutes on some object stores) is retried, waiting up to 30 s between tries and 5 minutes in
+  total; any other upload error fails at once.
 - Unique checks on `append` read the table's existing keys, and a commit conflict re-checks the
   keys of concurrently added files.
 - `sink.accepted.options.compression` and `row_group_size` shape the Parquet data files of
