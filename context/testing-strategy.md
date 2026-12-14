@@ -14,7 +14,7 @@ conformance/       ← golden suite: one case per feature, `check.py`
 ## Running tests
 
 ```bash
-uv sync --all-groups
+uv sync --all-groups --all-extras
 uv run pytest                                    # everything that needs no service
 uv run pytest tests/unit/<file>.py::<test>       # one test
 uv run python conformance/check.py               # golden suite
