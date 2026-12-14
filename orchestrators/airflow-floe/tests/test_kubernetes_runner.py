@@ -946,13 +946,16 @@ class OperatorKubernetesRoutingTests(unittest.TestCase):
         orphan = MagicMock()
         orphan.metadata.name = "floe-orders-orphan01"
         jobs_api = _make_mock_jobs_api(poll_responses=[_make_job_status(succeeded=1)])
-        jobs_api.list_namespaced_job.return_value.items = [orphan]
+        jobs_api.list_namespaced_job.side_effect = [MagicMock(items=[orphan]), MagicMock(items=[])]
         core_api = _make_mock_core_api(logs=_run_finished_line())
         with tempfile.TemporaryDirectory() as tmp:
             operator = self._k8s_operator(Path(tmp))
-            with patch(
-                "airflow_floe.operators.run_kubernetes_job",
-                functools.partial(run_kubernetes_job, jobs_api=jobs_api, core_api=core_api),
+            with (
+                patch(
+                    "airflow_floe.operators.run_kubernetes_job",
+                    functools.partial(run_kubernetes_job, jobs_api=jobs_api, core_api=core_api),
+                ),
+                patch("time.sleep"),
             ):
                 operator.execute({"run_id": "scheduled__2026"})
 
@@ -962,8 +965,68 @@ class OperatorKubernetesRoutingTests(unittest.TestCase):
             jobs_api.list_namespaced_job.call_args.kwargs["label_selector"], f"floe-task={key}"
         )
         jobs_api.delete_namespaced_job.assert_called_once_with(
-            "floe-orders-orphan01", "data", propagation_policy="Background", _request_timeout=1
+            "floe-orders-orphan01", "data", propagation_policy="Foreground", _request_timeout=1
         )
+
+    def _run_retry(self, jobs_api: MagicMock) -> None:
+        import functools
+        import tempfile
+
+        core_api = _make_mock_core_api(logs=_run_finished_line())
+        with tempfile.TemporaryDirectory() as tmp:
+            operator = self._k8s_operator(Path(tmp))
+            with (
+                patch(
+                    "airflow_floe.operators.run_kubernetes_job",
+                    functools.partial(run_kubernetes_job, jobs_api=jobs_api, core_api=core_api),
+                ),
+                patch("time.sleep"),
+            ):
+                operator.execute({"run_id": "scheduled__2026"})
+
+    def test_a_retry_waits_for_the_orphaned_job_to_be_gone_before_creating_its_own(self) -> None:
+        # Foreground deletion keeps the orphan listed until its pods are gone: two more polls
+        orphan = MagicMock()
+        orphan.metadata.name = "floe-orders-orphan01"
+        listed = [MagicMock(items=[orphan]) for _ in range(3)] + [MagicMock(items=[])]
+        jobs_api = _make_mock_jobs_api(poll_responses=[_make_job_status(succeeded=1)])
+        jobs_api.list_namespaced_job.side_effect = lambda **k: (
+            self.assertFalse(jobs_api.create_namespaced_job.called) or listed.pop(0)
+        )
+
+        self._run_retry(jobs_api)
+
+        self.assertEqual(listed, [])
+        jobs_api.create_namespaced_job.assert_called_once()
+
+    def test_a_retry_fails_while_the_orphaned_job_is_still_listed(self) -> None:
+        orphan = MagicMock()
+        orphan.metadata.name = "floe-orders-orphan01"
+        jobs_api = _make_mock_jobs_api(poll_responses=[_make_job_status(succeeded=1)])
+        jobs_api.list_namespaced_job.return_value.items = [orphan]
+        times = iter(range(0, 10_000, 30))
+
+        with (
+            patch("time.monotonic", side_effect=lambda: next(times)),
+            self.assertRaisesRegex(RuntimeError, "floe-orders-orphan01"),
+        ):
+            self._run_retry(jobs_api)
+
+        jobs_api.create_namespaced_job.assert_not_called()
+
+    def test_a_retry_fails_when_the_orphaned_job_cannot_be_listed_or_deleted(self) -> None:
+        orphan = MagicMock()
+        orphan.metadata.name = "floe-orders-orphan01"
+        for failing in ("list_namespaced_job", "delete_namespaced_job"):
+            with self.subTest(failing=failing):
+                jobs_api = _make_mock_jobs_api(poll_responses=[_make_job_status(succeeded=1)])
+                jobs_api.list_namespaced_job.return_value.items = [orphan]
+                getattr(jobs_api, failing).side_effect = OSError("forbidden")
+
+                with self.assertRaises(OSError):
+                    self._run_retry(jobs_api)
+
+                jobs_api.create_namespaced_job.assert_not_called()
 
     def test_on_kill_before_a_job_exists_does_nothing(self) -> None:
         from airflow_floe.operators import FloeRunOperator
