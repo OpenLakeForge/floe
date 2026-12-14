@@ -467,7 +467,7 @@ def _run_entity(
                     complete.append(f)
                 # a refresh that forced rows out and kept none would replace the table with an empty snapshot
                 if inc.full_refresh and configured.sink.write_mode == "merge_scd1" and plan.forced and not any(r["accepted_count"] or r["status"] == "aborted" for r in files[skipped:]):  # fmt: skip
-                    raise FloeRunError(f"{who} full refresh forced out all {plan.forced} rows (merge key duplicates or nulls): nothing was published", code="run_invalid_input")  # fmt: skip
+                    raise FloeRunError(f"{who} full refresh forced out all {plan.forced} rows (merge key duplicates or nulls): the accepted table was not changed", code="run_invalid_input")  # fmt: skip
                 # before the accepted commit; a retry that rejects the same rows of the same files skips it
                 if plan.rejected_spills:
                     assert plan.rejected_table is not None

@@ -4,6 +4,7 @@ All notable changes to Floe are documented in this file.
 
 ## Unreleased
 
+- A `merge_scd1` `--full-refresh` that forces out every row now fails with "the accepted table was not changed" instead of "nothing was published": with a CSV or Parquet `sink.rejected`, the rejected rows and error report of that run are still written (#1584).
 - A retried run no longer appends a second copy of its rejected rows, including rows forced out under `warn`, to an Iceberg `sink.rejected` table (#1583). The rejected snapshot's `floe.input_hash` now covers the claimed files and the rejected rows (source file, row index, errors), and the write is skipped when a snapshot already carries it. A retry whose files or rejected rows differ (a new file, or a key another writer committed in between) still appends all its rows, so that case stays at-least-once.
 
 ## v1.3.0

@@ -1020,7 +1020,7 @@ def test_a_merge_scd1_full_refresh_that_forces_out_every_row_fails_and_keeps_the
     (tmp_path / "in" / "orders.csv").write_text("id,name\n,x\n,y\n")
     path = tmp_path / "config.yml"
     path.write_text(path.read_text().replace("{name: id, type: int64, nullable: false}", "{name: id, type: int64}"))  # fmt: skip
-    with pytest.raises(FloeRunError, match="full refresh forced out all 2 rows") as err:
+    with pytest.raises(FloeRunError, match=r"full refresh forced out all 2 rows \(merge key duplicates or nulls\): the accepted table was not changed$") as err:  # fmt: skip
         run_project(path, parse_config(path), full_refresh=True)
     assert err.value.code == "run_invalid_input"
     assert rows(catalog) == [(1, "a")]
