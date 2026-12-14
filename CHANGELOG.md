@@ -11,6 +11,7 @@ All notable changes to Floe are documented in this file.
   delete had failed. A failed list or delete of such a Job, or a wait that runs out, now fails the try instead of
   logging a warning; the next try sweeps again. A run without `list` on `jobs` in the Job's namespace therefore
   fails now instead of continuing with a warning; without `delete` it fails only when it finds such a Job.
+- A retried run no longer appends a second copy of its rejected rows, including rows forced out under `warn`, to an Iceberg `sink.rejected` table (#1583). The rejected snapshot's `floe.input_hash` now covers the claimed files and the rejected rows (source file, row index, errors), and the write is skipped when a snapshot already carries it. A retry whose files or rejected rows differ (a new file, or a key another writer committed in between) still appends all its rows, so that case stays at-least-once.
 
 ## v1.3.0
 
