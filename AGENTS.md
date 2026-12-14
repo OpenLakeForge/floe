@@ -84,7 +84,7 @@ Ask on the issue, or ask the user, before writing code when:
 These mirror `.github/workflows/ci.yml`. All must pass. Floe is a `uv` project, Python >= 3.11.
 
 ```bash
-uv sync --all-groups
+uv sync --all-groups --all-extras
 uv run ruff check
 uv run ruff format --check
 uv run pyright                                          # strict
