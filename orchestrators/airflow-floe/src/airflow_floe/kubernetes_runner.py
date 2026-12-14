@@ -34,6 +34,11 @@ _DEFAULT_TIMEOUT_S = 3600
 _DIAGNOSTIC_TIMEOUT_S = 1
 _DIAGNOSTIC_TAIL_LINES = 200
 _TASK_LABEL = "floe-task"
+# ponytail: covers the default 30 s pod grace period plus the runner's shutdown; an orphan with a
+# longer terminationGracePeriodSeconds fails the try instead (the next try waits again). Make it a
+# runner field if that ever bites.
+_ORPHAN_WAIT_TIMEOUT_S = 120
+_ORPHAN_POLL_INTERVAL_S = 2
 
 
 def build_k8s_job_spec(
@@ -349,21 +354,41 @@ def _delete_job(jobs_api: Any, job_name: str, namespace: str) -> None:
 
 def _delete_earlier_tries(jobs_api: Any, namespace: str, task_key: str) -> None:
     """A SIGKILL can land after the server accepted a create but before the kill hook knew of the
-    Job: nothing deletes it, and this try would run beside it on the same tables."""
-    try:
-        jobs = jobs_api.list_namespaced_job(
-            namespace=namespace,
-            label_selector=f"{_TASK_LABEL}={task_key}",
-            _request_timeout=_DIAGNOSTIC_TIMEOUT_S,
-        )
-        items: list[Any] = jobs.items or []
-        names = [_read(_read(job, "metadata", {}), "name", None) for job in items]
-    except Exception:
-        _log.warning("could not list earlier Kubernetes Jobs of this task", exc_info=True)
-        return
-    for name in filter(None, names):
+    Job: nothing deletes it, and this try would run beside it on the same tables. Foreground
+    deletion keeps a Job listed until its pods are gone, so this waits for an empty list; any
+    failure raises, since this try must not start beside a live orphan."""
+    selector = f"{_TASK_LABEL}={task_key}"
+    names = _job_names(jobs_api, namespace, selector)
+    for name in names:
         _log.warning("deleting Kubernetes Job %s/%s left by an earlier try", namespace, name)
-        _delete_job(jobs_api, name, namespace)
+        try:
+            jobs_api.delete_namespaced_job(
+                name,
+                namespace,
+                propagation_policy="Foreground",
+                _request_timeout=_DIAGNOSTIC_TIMEOUT_S,
+            )
+        except Exception as exc:
+            if getattr(exc, "status", None) != 404:  # 404: already gone
+                raise
+    if not names:
+        return
+    deadline = time.monotonic() + _ORPHAN_WAIT_TIMEOUT_S
+    while names := _job_names(jobs_api, namespace, selector):
+        if time.monotonic() >= deadline:
+            raise RuntimeError(
+                f"Kubernetes Jobs {names} left by an earlier try are still in {namespace} "
+                f"after {_ORPHAN_WAIT_TIMEOUT_S} s; not starting a second Job beside them"
+            )
+        time.sleep(_ORPHAN_POLL_INTERVAL_S)
+
+
+def _job_names(jobs_api: Any, namespace: str, selector: str) -> list[str]:
+    jobs = jobs_api.list_namespaced_job(
+        namespace=namespace, label_selector=selector, _request_timeout=_DIAGNOSTIC_TIMEOUT_S
+    )
+    items: list[Any] = jobs.items or []
+    return [name for job in items if (name := _read(_read(job, "metadata", {}), "name", None))]
 
 
 def _delete_job_keeping_its_log(
