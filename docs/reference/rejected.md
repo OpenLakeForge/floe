@@ -105,9 +105,12 @@ rows selected by `__floe_row_index`; the index is only valid for the same bytes 
 
 ## Appending and duplicates
 
-Rejected output is append-only, whatever `sink.write_mode` is. A retried run can write the same rejected row again
-(the Iceberg table is at-least-once), so dedupe on `(__floe_source_uri, __floe_row_index)` and keep the latest
-`__floe_run_id`.
+Rejected output is append-only, whatever `sink.write_mode` is. A CSV or Parquet part is named from its input file, so
+a retry rewrites it. The Iceberg table skips the append when a snapshot already carries the run's `floe.input_hash`
+(the entity and its claimed files), so a retry of the same files after a failed accepted commit, forced-out rows
+included, adds no second copy. A retry that claims a different file set (a new file arrived first) appends its rows
+again, including those the failed run already wrote, so dedupe on `(__floe_source_uri, __floe_row_index)` and keep the
+latest `__floe_run_id`.
 
 ## Pinned by
 

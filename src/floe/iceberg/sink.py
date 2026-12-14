@@ -5,7 +5,7 @@
 
 import time
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import chain
 from pathlib import Path
 from typing import Any, Literal
@@ -39,7 +39,9 @@ from floe.iceberg.catalog import (
 from floe.iceberg.write import (
     SMALL_FILE_THRESHOLD_BYTES,
     IcebergWriteResult,
+    find_committed,
     parquet_properties,
+    write_result,
     write_table,
 )
 from floe.storage.resolve import resolve_path
@@ -243,8 +245,8 @@ def write_rejected_iceberg(
 ) -> IcebergWriteResult:
     """Append `frames` (at least one: `names`, then the `__floe_*` columns) to the rejected table in one commit.
 
-    Every declared column is a string, so the table never drifts with the Silver types. Append-only and
-    at-least-once: a retry after a failed accepted commit appends the rows again (consumers dedupe, see docs).
+    Every declared column is a string, so the table never drifts with the Silver types. Append-only; a snapshot
+    already stamped with `digest` (a retry of the same claimed files after a failed accepted commit) skips the append.
     """
     fields = [*names, ROW_INDEX, ERRORS, "__floe_run_id", "__floe_source_uri"]
     schema = pa.schema([pa.field(n, pa.int64() if n == ROW_INDEX else pa.large_string()) for n in fields])  # fmt: skip
@@ -255,6 +257,8 @@ def write_rejected_iceberg(
         catalog, target.namespace, target.table, iceberg, entity.name, target.location.removeprefix("local://"),
         None, evolution.mode if evolution else "strict", target.catalog.create_database_if_missing,
     )  # fmt: skip
+    if find_committed(table, digest):
+        return replace(write_result(table, []), already_committed=True)
 
     def batches() -> Iterator[pa.RecordBatch]:
         for df in frames:

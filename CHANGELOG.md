@@ -4,6 +4,8 @@ All notable changes to Floe are documented in this file.
 
 ## Unreleased
 
+- A retried run no longer appends a second copy of its rejected rows, including rows forced out under `warn`, to an Iceberg `sink.rejected` table (#1583). The rejected write is skipped when a snapshot already carries the run's `floe.input_hash`, so the table is no longer at-least-once for a retry of the same claimed files; a retry that claims a different file set still appends.
+
 ## v1.3.0
 
 Floe 1.3 accepts configs with `version:` up to `"1.3"` and generates manifests with `spec_version: "1.3"`; use

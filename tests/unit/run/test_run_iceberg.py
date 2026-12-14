@@ -658,6 +658,34 @@ def test_warn_forced_out_rows_reach_the_rejected_sink(tmp_path: Path, catalog: L
     assert "dup" in text and "nullkey" in text
 
 
+def test_a_retry_after_a_failed_merge_writes_the_forced_out_rows_once(tmp_path: Path, catalog: LocalCatalog, merges: Merges, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+    """#1583: the Iceberg rejected table already holds the input hash of the failed run, so the retry skips its append."""
+    (tmp_path / "in").mkdir()
+    (tmp_path / "in" / "orders.csv").write_text("id,name\n1,a\n1,dup\n2,b\n")
+    config(tmp_path, mode="merge_scd1", severity="warn")
+    path = tmp_path / "config.yml"
+    path.write_text(path.read_text().replace("rejected: {format: csv, path: ./out/rejected}", "rejected: {format: iceberg, path: ./out/rejected}"))  # fmt: skip
+    root = parse_config(path)
+    commit = catalog.commit_table
+
+    def accepted_fails(table: Table, *args: Any) -> Any:
+        if table.location().endswith("sales.orders"):
+            raise FloeRunError("commit failed")
+        return commit(table, *args)
+
+    def go(run_id: str) -> None:
+        run_entity(root.entities[0], tmp_path, "0.3", storages=root.storages, emit=Emitter(run_id=run_id), catalogs=root.catalogs)  # fmt: skip
+
+    monkeypatch.setattr(catalog, "commit_table", accepted_fails)
+    with pytest.raises(FloeRunError, match="commit failed"):
+        go("first")
+    monkeypatch.setattr(catalog, "commit_table", commit)
+    go("retry")
+    assert rows(catalog) == [(1, "a"), (2, "b")]
+    got = [(r["__floe_run_id"], r["name"]) for r in catalog.tables["sales.orders_rejected"].scan().to_arrow().to_pylist()]  # fmt: skip
+    assert got == [("first", "dup")]
+
+
 def test_warn_forced_out_rows_without_a_rejected_sink_still_succeed(tmp_path: Path, catalog: LocalCatalog, merges: Merges) -> None:  # fmt: skip
     """`sink.rejected` is required only for reject/abort: a warn merge with a duplicate key commits the accepted rows."""
     (tmp_path / "in").mkdir()
