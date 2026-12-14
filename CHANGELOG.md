@@ -4,6 +4,7 @@ All notable changes to Floe are documented in this file.
 
 ## Unreleased
 
+- A `merge_scd1` `--full-refresh` that forces out every row now fails with "the accepted table was not changed" instead of "nothing was published": with a CSV or Parquet `sink.rejected`, the rejected rows and error report of that run are still written (#1584).
 - **airflow-floe:** a `kubernetes_job` retry that finds a Job an earlier try left behind (`floe-task` label) now
   deletes it with foreground propagation and waits, up to 2 minutes, until the Job and its pods are gone before it
   creates its own (#1582). It used to start its Job at once, beside a pod still terminating or still running if the
