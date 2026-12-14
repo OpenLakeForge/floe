@@ -4,6 +4,8 @@ All notable changes to Floe are documented in this file.
 
 ## Unreleased
 
+- A `merge_scd1` `--full-refresh` that forces out every row now fails with "the accepted table was not changed" instead of "nothing was published": with a CSV or Parquet `sink.rejected`, the rejected rows and error report of that run are still written (#1584).
+
 ## v1.3.0
 
 Floe 1.3 accepts configs with `version:` up to `"1.3"` and generates manifests with `spec_version: "1.3"`; use
