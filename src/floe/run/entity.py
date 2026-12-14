@@ -1,5 +1,6 @@
 """One entity run: inputs, per-file checks, split, outputs, `run.json`."""
 
+import hashlib
 import io
 import tempfile
 import time
@@ -21,6 +22,8 @@ from floe.checks.normalize import (
     source_names,
 )
 from floe.checks.rows import (
+    ERRORS,
+    ROW_INDEX,
     Formatter,
 )
 from floe.checks.unique import (
@@ -91,6 +94,16 @@ def _pulled(
         if frame is None:
             return
         yield frame
+
+
+def _rejected_hash(spills: list[tuple[Path, str]], digest: str) -> str:
+    """The input hash plus which rows were rejected and why: a retry of the same files can reject more rows (another
+    writer committed a key in between), and that write must not be skipped. One spill in memory at a time."""
+    hashed = hashlib.sha256(digest.encode())
+    for path, uri in spills:
+        rows = pl.read_ipc(path, columns=[ROW_INDEX, ERRORS])
+        hashed.update(rows.with_columns(pl.lit(uri).alias("uri")).write_csv().encode())
+    return hashed.hexdigest()
 
 
 def _drain(frames: list[pl.DataFrame]) -> Iterator[pl.DataFrame]:
@@ -455,14 +468,14 @@ def _run_entity(
                 # a refresh that forced rows out and kept none would replace the table with an empty snapshot
                 if inc.full_refresh and configured.sink.write_mode == "merge_scd1" and plan.forced and not any(r["accepted_count"] or r["status"] == "aborted" for r in files[skipped:]):  # fmt: skip
                     raise FloeRunError(f"{who} full refresh forced out all {plan.forced} rows (merge key duplicates or nulls): nothing was published", code="run_invalid_input")  # fmt: skip
-                # before the accepted commit; a retry of the same claimed files finds its input hash and skips it
+                # before the accepted commit; a retry that rejects the same rows of the same files skips it
                 if plan.rejected_spills:
                     assert plan.rejected_table is not None
                     frames = (output(plan, unspill(p)).with_columns(source_columns(plan, uri)) for p, uri in plan.rejected_spills)  # fmt: skip
                     from floe.iceberg.sink import write_rejected_iceberg
 
                     with sink_write(plan, "rejected", "rejected_write_ms"):
-                        write_rejected_iceberg(entity, plan.rejected_table, frames, [plan.out_map.get(n, n) for n in names], emit.run_id, input_hash(entity, complete))  # fmt: skip
+                        write_rejected_iceberg(entity, plan.rejected_table, frames, [plan.out_map.get(n, n) for n in names], emit.run_id, _rejected_hash(plan.rejected_spills, input_hash(entity, complete)))  # fmt: skip
         except Exception as err:
             # the sinks wrap what they read; this error reaches the caller as it is
             failure.append(err)

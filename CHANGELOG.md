@@ -4,7 +4,7 @@ All notable changes to Floe are documented in this file.
 
 ## Unreleased
 
-- A retried run no longer appends a second copy of its rejected rows, including rows forced out under `warn`, to an Iceberg `sink.rejected` table (#1583). The rejected write is skipped when a snapshot already carries the run's `floe.input_hash`, so the table is no longer at-least-once for a retry of the same claimed files; a retry that claims a different file set still appends.
+- A retried run no longer appends a second copy of its rejected rows, including rows forced out under `warn`, to an Iceberg `sink.rejected` table (#1583). The rejected snapshot's `floe.input_hash` now covers the claimed files and the rejected rows (source file, row index, errors), and the write is skipped when a snapshot already carries it. A retry whose files or rejected rows differ (a new file, or a key another writer committed in between) still appends all its rows, so that case stays at-least-once.
 
 ## v1.3.0
 

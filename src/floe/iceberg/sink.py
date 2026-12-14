@@ -246,7 +246,7 @@ def write_rejected_iceberg(
     """Append `frames` (at least one: `names`, then the `__floe_*` columns) to the rejected table in one commit.
 
     Every declared column is a string, so the table never drifts with the Silver types. Append-only; a snapshot
-    already stamped with `digest` (a retry of the same claimed files after a failed accepted commit) skips the append.
+    already stamped with `digest` (a retry that rejects the same rows of the same files) skips the append.
     """
     fields = [*names, ROW_INDEX, ERRORS, "__floe_run_id", "__floe_source_uri"]
     schema = pa.schema([pa.field(n, pa.int64() if n == ROW_INDEX else pa.large_string()) for n in fields])  # fmt: skip
