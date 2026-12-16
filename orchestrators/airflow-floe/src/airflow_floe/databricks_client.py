@@ -5,6 +5,7 @@ Primary auth model: service principal OAuth bearer token supplied by caller.
 
 from __future__ import annotations
 
+import json
 import time
 from dataclasses import dataclass
 from typing import Any, Protocol
@@ -16,6 +17,8 @@ from urllib.parse import urlencode
 FLOE_SETTINGS_VERSION = "1"
 
 _FIND_JOB_MAX_PAGES = 200
+# Databricks rejects run-now `python_params` whose JSON is over this size or not ASCII.
+_PYTHON_PARAMS_MAX_BYTES = 10_000
 
 
 class HttpClient(Protocol):
@@ -94,6 +97,16 @@ class DatabricksJobsClient:
         # `spark_python_task`. Per-run inputs (entity, run id, etc.) are the
         # task argv, sent as `python_params`: they override the argv stored on
         # the job, which belongs to the run that created it.
+        # The stored argv is never a fallback: it would run another run's entities.
+        non_ascii = [param for param in parameters if not param.isascii()]
+        if non_ascii:
+            raise ValueError(f"databricks_job run-now accepts only ASCII arguments; got non-ASCII {non_ascii[0]!r}")
+        size = len(json.dumps(parameters))
+        if size > _PYTHON_PARAMS_MAX_BYTES:
+            raise ValueError(
+                f"databricks_job run-now arguments are {size} bytes, over the {_PYTHON_PARAMS_MAX_BYTES} bytes "
+                "Databricks allows; select fewer entities per run"
+            )
         response = self._call(
             "POST",
             "/api/2.1/jobs/run-now",

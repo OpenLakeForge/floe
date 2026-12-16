@@ -1,3 +1,5 @@
+import pytest
+
 from floe_dagster.databricks_client import DatabricksJobsClient, DatabricksJobSpec
 
 
@@ -125,3 +127,26 @@ def test_databricks_client_run_now_sends_this_runs_parameters_to_an_existing_job
     _, url, body = http.calls[-1]
     assert url.endswith("/api/2.1/jobs/run-now")
     assert body == {"job_id": 7, "python_params": spec.parameters}
+
+
+def _client(http: FakeHttp) -> DatabricksJobsClient:
+    return DatabricksJobsClient(http_client=http, workspace_url="https://adb.example.com", oauth_bearer_token="token")
+
+
+def test_databricks_client_run_now_refuses_argv_over_the_python_params_limit() -> None:
+    http = FakeHttp()
+    entities = ",".join(f"sales.entity_{i:04d}" for i in range(600))
+
+    with pytest.raises(ValueError, match="10000 bytes"):
+        _client(http).run_now(job_id=7, parameters=["run", "--entities", entities])
+
+    assert http.calls == []
+
+
+def test_databricks_client_run_now_refuses_non_ascii_argv() -> None:
+    http = FakeHttp()
+
+    with pytest.raises(ValueError, match="non-ASCII.*café.yml"):
+        _client(http).run_now(job_id=7, parameters=["run", "-c", "dbfs:/café.yml"])
+
+    assert http.calls == []
