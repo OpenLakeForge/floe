@@ -324,6 +324,7 @@ def _make_entity_multi_asset(
             log_format=execution.log_format,
             execution=_for_run(execution, run),
             runner_definition=runner_definition,
+            dagster_run_id=run_id,
             dagster_job_name=dagster_job_name,
             log=context.log.info,
         )

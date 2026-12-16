@@ -86,6 +86,26 @@ def test_run_databricks_job_success_sets_structured_backend_metadata(monkeypatch
     assert client.last_spec.python_file_uri == "dbfs:/floe/bin/floe_entry.py"
 
 
+def test_1078_run_databricks_job_passes_the_dagster_run_as_env_flags(monkeypatch) -> None:
+    monkeypatch.setenv("DATABRICKS_TOKEN", "token")
+    client = FakeDatabricksClient(
+        terminal=DatabricksRunResult(
+            run_id=456, state="TERMINATED", result_state="SUCCESS", state_message="ok", run_page_url=None
+        )
+    )
+
+    run_databricks_job(
+        ["floe", "run", "-c", "cfg.yml"],
+        entity="orders",
+        runner=_runner(),
+        client=client,
+        dagster_run_id="run-1",
+        dagster_job_name="daily",
+    )
+
+    assert client.last_spec.parameters[-4:] == ["--env", "DAGSTER_RUN_ID=run-1", "--env", "DAGSTER_JOB_NAME=daily"]
+
+
 def test_run_databricks_job_failure_maps_to_failed(monkeypatch) -> None:
     monkeypatch.setenv("DATABRICKS_TOKEN", "token")
     client = FakeDatabricksClient(

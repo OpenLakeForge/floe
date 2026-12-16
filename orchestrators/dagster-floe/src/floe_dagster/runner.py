@@ -86,6 +86,7 @@ class Runner:
         execution: ManifestExecution | None = None,
         runner_definition: ManifestRunnerDefinition | None = None,
         manifest_uri: str | None = None,
+        dagster_run_id: str | None = None,
         dagster_job_name: str | None = None,
         log: Callable[[str], None] | None = None,
     ) -> RunResult:
@@ -170,6 +171,7 @@ class LocalRunner(Runner):
         execution: ManifestExecution | None = None,
         runner_definition: ManifestRunnerDefinition | None = None,
         manifest_uri: str | None = None,
+        dagster_run_id: str | None = None,
         dagster_job_name: str | None = None,
         log: Callable[[str], None] | None = None,
     ) -> RunResult:
@@ -211,7 +213,13 @@ class LocalRunner(Runner):
             )
             from .databricks_runner import run_databricks_job
 
-            return run_databricks_job(args, entity=entity, runner=runner_definition)
+            return run_databricks_job(
+                args,
+                entity=entity,
+                runner=runner_definition,
+                dagster_run_id=dagster_run_id,
+                dagster_job_name=dagster_job_name,
+            )
 
         if runner_definition is not None and runner_definition.runner_type != "local_process":
             raise NotImplementedError(
@@ -282,6 +290,7 @@ class InProcessRunner(LocalRunner):
         execution: ManifestExecution | None = None,
         runner_definition: ManifestRunnerDefinition | None = None,
         manifest_uri: str | None = None,
+        dagster_run_id: str | None = None,
         dagster_job_name: str | None = None,
         log: Callable[[str], None] | None = None,
     ) -> RunResult:
@@ -317,7 +326,7 @@ class InProcessRunner(LocalRunner):
         ):
             return super().run_floe_entity(
                 config_uri, run_id, entity, log_format, execution,
-                runner_definition, manifest_uri, dagster_job_name,
+                runner_definition, manifest_uri, dagster_run_id, dagster_job_name,
             )  # fmt: skip
         import floe
 

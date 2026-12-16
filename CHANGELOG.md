@@ -4,6 +4,8 @@ All notable changes to Floe are documented in this file.
 
 ## Unreleased
 
+- New `floe run --env KEY=VALUE` (repeatable) sets an environment variable for the run, over an inherited one; a token without `=` or with an empty key is a usage error. Not for secrets: the command line is visible (#1078).
+- **dagster-floe:** a `databricks_job` run now gets the Dagster lineage parent: the task parameters end with `--env DAGSTER_RUN_ID=<Dagster run id> --env DAGSTER_JOB_NAME=<job>`, so its OpenLineage events carry the `parent` facet and `run_started` the `dagster_run_id` / `dagster_job_name`, as a `kubernetes_job` run does (#1078). Runs after the first reach the task once the job parameters are sent per run (#1601). A custom `Runner` subclass overriding `run_floe_entity` must accept the new `dagster_run_id` keyword.
 - A `merge_scd1` `--full-refresh` that forces out every row now fails with "the accepted table was not changed" instead of "nothing was published": with a CSV or Parquet `sink.rejected`, the rejected rows and error report of that run are still written (#1584).
 - **airflow-floe:** a `kubernetes_job` retry that finds a Job an earlier try left behind (`floe-task` label) now
   deletes it with foreground propagation and waits, up to 2 minutes, until the Job and its pods are gone before it

@@ -14,7 +14,7 @@ from floe_dagster.assets import (
     load_floe_assets,
 )
 from floe_dagster.definitions import build_definitions, build_definitions_from_manifest_paths
-from floe_dagster.manifest import ManifestRunnerDefinition
+from floe_dagster.manifest import ManifestRunnerDefinition, load_manifest
 from floe_dagster.runner import LocalRunner, Runner, RunResult
 
 
@@ -28,10 +28,12 @@ class _NoopRunner(Runner):
         execution=None,
         runner_definition=None,
         manifest_uri: str | None = None,
+        dagster_run_id: str | None = None,
         dagster_job_name: str | None = None,
         log=None,
     ) -> RunResult:
         del config_uri, run_id, entity, log_format, execution, runner_definition, manifest_uri, dagster_job_name, log
+        del dagster_run_id
         return RunResult(stdout="", stderr="", exit_code=0)
 
 
@@ -88,6 +90,40 @@ def test_each_entity_asset_runs_floe_with_its_own_run_id() -> None:
     # one run directory (and summary) per entity; the Kubernetes Job of `orders` keeps the Dagster run id
     digest = hashlib.sha1(b"hr__employees").hexdigest()[:16]
     assert calls == {"employees": f"{run_id}_{digest}", "orders": run_id}
+
+
+def test_1078_each_entity_asset_passes_the_unsuffixed_dagster_run_id() -> None:
+    parents: dict[str, str | None] = {}
+
+    class _Recording(_NoopRunner):
+        def run_floe_entity(self, config_uri, run_id, entity, *args, **kwargs) -> RunResult:
+            parents[entity] = kwargs.get("dagster_run_id")
+            return super().run_floe_entity(config_uri, run_id, entity, *args, **kwargs)
+
+    assets, sources, _ = build_floe_asset_defs(manifest_path=str(FIXTURE), runner=_Recording())
+    run_id = materialize([*assets, *sources], raise_on_error=False).run_id
+    assert parents == {"employees": run_id, "orders": run_id}
+
+
+def test_1078_local_runner_passes_the_dagster_run_to_a_databricks_job() -> None:
+    execution = load_manifest(FIXTURE).execution
+    definition = ManifestRunnerDefinition(
+        runner_type="databricks_job", image=None, namespace=None, service_account=None, env=None,
+        command=None, args=None, timeout_seconds=None, ttl_seconds_after_finished=None,
+        poll_interval_seconds=None, secrets=None,
+    )  # fmt: skip
+    with patch("floe_dagster.databricks_runner.run_databricks_job") as run_job:
+        LocalRunner().run_floe_entity(
+            config_uri="cfg.yml",
+            run_id="run-1_0123456789abcdef",
+            entity="orders",
+            execution=execution,
+            runner_definition=definition,
+            dagster_run_id="run-1",
+            dagster_job_name="daily",
+        )
+    kwargs = run_job.call_args.kwargs
+    assert (kwargs["dagster_run_id"], kwargs["dagster_job_name"]) == ("run-1", "daily")
 
 
 def test_a_run_without_events_reports_the_floe_run_id_it_used() -> None:

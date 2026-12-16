@@ -108,7 +108,15 @@ def _selectors(root: RootConfig, args: argparse.Namespace) -> list[str]:
     return domain_entities(root, args.domain)
 
 
+def _env_pair(token: str) -> tuple[str, str]:
+    key, sep, value = token.partition("=")
+    if not sep or not key:
+        raise argparse.ArgumentTypeError(f"expected KEY=VALUE, got '{token}'")
+    return key, value
+
+
 def _run(args: argparse.Namespace) -> int:
+    os.environ.update(args.env)
     run_id = args.run_id or datetime.now(UTC).strftime("%Y-%m-%dT%H-%M-%S.%fZ")
     console = Console(args.log_format, run_id)
     if args.manifest is not None:
@@ -302,6 +310,7 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("-F", "--full-refresh", action="store_true")
     run.add_argument("--dry-run", action="store_true")
     run.add_argument("--log-format", choices=("off", "text", "json"), default="off")
+    run.add_argument("--env", action="append", type=_env_pair, default=[])
     verbosity = run.add_mutually_exclusive_group()
     verbosity.add_argument("--quiet", action="store_true")
     verbosity.add_argument("--verbose", action="store_true")

@@ -187,7 +187,7 @@ From 0.3.0, remove that patch and set the variables above.
 
 ## Lineage integration
 
-The connector automatically injects two environment variables into every floe run it starts locally or as a `kubernetes_job` (not `databricks_job`):
+The connector automatically injects two environment variables into every floe run it starts locally, as a `kubernetes_job` or as a `databricks_job` (there as `floe run --env` flags, since the task gets no per-run environment):
 
 - `DAGSTER_RUN_ID` — the current Dagster run ID
 - `DAGSTER_JOB_NAME` — the Dagster job name
