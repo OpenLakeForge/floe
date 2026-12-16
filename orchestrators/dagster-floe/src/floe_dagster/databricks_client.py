@@ -88,12 +88,17 @@ class DatabricksJobsClient:
             )
         return job_id
 
-    def run_now(self, *, job_id: int) -> int:
+    def run_now(self, *, job_id: int, parameters: list[str]) -> int:
         # NOTE: Per-run env vars are intentionally not sent here. Databricks
         # `job_parameters` are not surfaced as OS env or argv to a
-        # `spark_python_task`. Per-run inputs (entity, run id, etc.) must be
-        # encoded into `spec.parameters` (task-level argv).
-        response = self._call("POST", "/api/2.1/jobs/run-now", {"job_id": job_id})
+        # `spark_python_task`. Per-run inputs (entity, run id, etc.) are the
+        # task argv, sent as `python_params`: they override the argv stored on
+        # the job, which belongs to the run that created it.
+        response = self._call(
+            "POST",
+            "/api/2.1/jobs/run-now",
+            {"job_id": job_id, "python_params": list(parameters)},
+        )
         return int(response["run_id"])
 
     def poll_run_to_terminal(

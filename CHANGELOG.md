@@ -4,6 +4,10 @@ All notable changes to Floe are documented in this file.
 
 ## Unreleased
 
+- **dagster-floe, airflow-floe:** a `databricks_job` run now executes its own entity and run id (#1601). Once the
+  domain job `floe-{domain}-{env}` existed, every later run started it with the argv stored by the run that created
+  it, so the first run's entity was ingested again under its run id and the asked-for entity was not ingested, while
+  the asset or task reported success. `jobs/run-now` now sends the run's argv as `python_params`.
 - A `merge_scd1` `--full-refresh` that forces out every row now fails with "the accepted table was not changed" instead of "nothing was published": with a CSV or Parquet `sink.rejected`, the rejected rows and error report of that run are still written (#1584).
 - **airflow-floe:** a `kubernetes_job` retry that finds a Job an earlier try left behind (`floe-task` label) now
   deletes it with foreground propagation and waits, up to 2 minutes, until the Job and its pods are gone before it
