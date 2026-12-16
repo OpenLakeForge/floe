@@ -20,6 +20,7 @@ All notable changes to Floe are documented in this file.
   logging a warning; the next try sweeps again. A run without `list` on `jobs` in the Job's namespace therefore
   fails now instead of continuing with a warning; without `delete` it fails only when it finds such a Job.
 - A retried run no longer appends a second copy of its rejected rows, including rows forced out under `warn`, to an Iceberg `sink.rejected` table (#1583). The rejected snapshot's `floe.input_hash` now covers the claimed files and the rejected rows (source file, row index, errors), and the write is skipped when a snapshot already carries it. A retry whose files or rejected rows differ (a new file, or a key another writer committed in between) still appends all its rows, so that case stays at-least-once.
+- `docs/guides/lineage.md` lists, per connector and runner, whether a run's OpenLineage events get the `parent` facet (#1605): airflow-floe's `kubernetes_job` and `databricks_job` runs and dagster-floe's local runs get none, and the dagster-floe README no longer says local runs get `DAGSTER_RUN_ID`. Docs only.
 
 ## v1.3.0
 
