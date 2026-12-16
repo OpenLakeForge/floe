@@ -5,7 +5,13 @@ All notable changes to Floe are documented in this file.
 ## Unreleased
 
 - New `floe run --env KEY=VALUE` (repeatable) sets an environment variable for the run, over an inherited one; a token without `=` or with an empty key is a usage error. Not for secrets: the command line is visible (#1078).
-- **dagster-floe:** a `databricks_job` run now gets the Dagster lineage parent: the task parameters end with `--env DAGSTER_RUN_ID=<Dagster run id> --env DAGSTER_JOB_NAME=<job>`, so its OpenLineage events carry the `parent` facet and `run_started` the `dagster_run_id` / `dagster_job_name`, as a `kubernetes_job` run does (#1078). Runs after the first reach the task once the job parameters are sent per run (#1601). A custom `Runner` subclass overriding `run_floe_entity` must accept the new `dagster_run_id` keyword.
+- **dagster-floe:** a `databricks_job` run now gets the Dagster lineage parent: the task parameters end with `--env DAGSTER_RUN_ID=<Dagster run id> --env DAGSTER_JOB_NAME=<job>`, so its OpenLineage events carry the `parent` facet and `run_started` the `dagster_run_id` / `dagster_job_name`, as a `kubernetes_job` run does (#1078). Runs after the first get these values too, since the run's argv is sent per run (#1601). A custom `Runner` subclass overriding `run_floe_entity` must accept the new `dagster_run_id` keyword.
+- **dagster-floe, airflow-floe:** a `databricks_job` run now executes its own entity and run id (#1601). Once the
+  domain job `floe-{domain}-{env}` existed, every later run started it with the argv stored by the run that created
+  it, so the first run's entity was ingested again under its run id and the asked-for entity was not ingested, while
+  the asset or task reported success. `jobs/run-now` now sends the run's argv as `python_params`. A run whose argv
+  Databricks would reject there (over 10,000 bytes as JSON, or non-ASCII) now fails before submission with an error
+  naming the cause.
 - A `merge_scd1` `--full-refresh` that forces out every row now fails with "the accepted table was not changed" instead of "nothing was published": with a CSV or Parquet `sink.rejected`, the rejected rows and error report of that run are still written (#1584).
 - **airflow-floe:** a `kubernetes_job` retry that finds a Job an earlier try left behind (`floe-task` label) now
   deletes it with foreground propagation and waits, up to 2 minutes, until the Job and its pods are gone before it

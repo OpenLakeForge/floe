@@ -1,3 +1,5 @@
+import pytest
+
 from floe_dagster.databricks_client import DatabricksJobsClient, DatabricksJobSpec
 
 
@@ -55,7 +57,7 @@ def test_databricks_client_ensure_and_run() -> None:
     )
 
     job_id = client.ensure_domain_job(spec)
-    run_id = client.run_now(job_id=job_id)
+    run_id = client.run_now(job_id=job_id, parameters=spec.parameters)
     terminal = client.poll_run_to_terminal(run_id=run_id, poll_interval_seconds=1, timeout_seconds=5)
 
     assert job_id == 42
@@ -91,3 +93,60 @@ def test_databricks_client_find_job_by_name_paginates_until_match() -> None:
     found = client._find_job_by_name("floe-sales-prod")
     assert found is not None
     assert found["job_id"] == 2
+
+
+def test_databricks_client_run_now_sends_this_runs_parameters_to_an_existing_job() -> None:
+    # The job was created by an earlier run (tag matches, so no reset): its stored
+    # argv is that run's. run-now must carry this run's own argv.
+    http = FakeHttp()
+    http.list_jobs = {
+        "jobs": [
+            {
+                "job_id": 7,
+                "settings": {"name": "floe-sales-prod", "tags": {"floe_settings_version": "1"}},
+            }
+        ]
+    }
+    client = DatabricksJobsClient(
+        http_client=http,
+        workspace_url="https://adb.example.com",
+        oauth_bearer_token="token",
+    )
+    spec = DatabricksJobSpec(
+        workspace_url="https://adb.example.com",
+        existing_cluster_id="1111-222222-abc123",
+        python_file_uri="dbfs:/floe/bin/floe_entry.py",
+        job_name="floe-sales-prod",
+        parameters=["run", "-c", "cfg.yml", "--entities", "customers", "--run-id", "r2"],
+    )
+
+    job_id = client.ensure_domain_job(spec)
+    client.run_now(job_id=job_id, parameters=spec.parameters)
+
+    assert not any("/jobs/reset" in url for _, url, _ in http.calls)
+    _, url, body = http.calls[-1]
+    assert url.endswith("/api/2.1/jobs/run-now")
+    assert body == {"job_id": 7, "python_params": spec.parameters}
+
+
+def _client(http: FakeHttp) -> DatabricksJobsClient:
+    return DatabricksJobsClient(http_client=http, workspace_url="https://adb.example.com", oauth_bearer_token="token")
+
+
+def test_databricks_client_run_now_refuses_argv_over_the_python_params_limit() -> None:
+    http = FakeHttp()
+    entities = ",".join(f"sales.entity_{i:04d}" for i in range(600))
+
+    with pytest.raises(ValueError, match="10000 bytes"):
+        _client(http).run_now(job_id=7, parameters=["run", "--entities", entities])
+
+    assert http.calls == []
+
+
+def test_databricks_client_run_now_refuses_non_ascii_argv() -> None:
+    http = FakeHttp()
+
+    with pytest.raises(ValueError, match="non-ASCII.*café.yml"):
+        _client(http).run_now(job_id=7, parameters=["run", "-c", "dbfs:/café.yml"])
+
+    assert http.calls == []
