@@ -234,6 +234,12 @@ Delta on Databricks: a `sink.accepted.format: delta` entity writes a path-based 
 catalog and `sink.accepted.delta`, Floe also registers it in Unity Catalog as an external table
 (see [Unity Catalog](../sinks/delta.md#unity-catalog)).
 
+Runs of the domain job: the connectors create one Databricks job per domain, `floe-{domain}-{env}`, and start
+each entity's run with `jobs/run-now`, sending that run's `floe run` arguments as `python_params`. A run's
+arguments must be ASCII and at most 10,000 bytes as JSON, or the run fails before it is submitted. A run started
+while another run of the job is active waits in the Databricks queue (`queue.enabled: true`) instead of being
+skipped; the time it waits counts against the runner's `timeout_seconds` (default 3600).
+
 Per-run env vars and `existing_cluster_id`:
 
 - Databricks does not allow per-run OS env vars on a `spark_python_task`

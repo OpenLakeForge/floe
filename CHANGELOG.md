@@ -4,6 +4,12 @@ All notable changes to Floe are documented in this file.
 
 ## Unreleased
 
+## v1.4.0
+
+Floe 1.4 accepts configs with `version:` up to `"1.4"` and generates manifests with `spec_version: "1.4"`; use
+dagster-floe 0.11 or airflow-floe 0.9 with it. A `databricks_job` from dagster-floe 0.11 passes `floe run --env`,
+so the Floe installed on the cluster must be 1.4 or newer.
+
 - **dagster-floe, airflow-floe:** a `databricks_job` run started while another run of the same domain job `floe-{domain}-{env}` is active now waits in the Databricks queue instead of being skipped and reported canceled (#1604). The domain job is created with `queue.enabled: true`; an existing one is reset to it on its next run.
 - New `floe run --env KEY=VALUE` (repeatable) sets an environment variable for the run, over an inherited one; a token without `=` or with an empty key is a usage error. Not for secrets: the command line is visible (#1078).
 - **dagster-floe:** per-entity `kubernetes_job` assets of one Dagster run no longer share a Floe run id when the manifest renders `{run_id}` (#1531). Each gets `<Dagster run id>_<digest>`, as the local and Databricks runners do, so each Job writes its own `run.summary.json`; the Job's `DAGSTER_RUN_ID` and `dagster/run-id` label stay the Dagster run id.
