@@ -14,7 +14,7 @@ from urllib.parse import urlencode
 # Bumped whenever floe materially changes the job-settings shape it produces.
 # Stored on the Databricks job as a tag so we can detect drift without comparing
 # server-normalized payloads (which trigger spurious resets every run).
-FLOE_SETTINGS_VERSION = "1"
+FLOE_SETTINGS_VERSION = "2"
 
 _FIND_JOB_MAX_PAGES = 200
 # Databricks rejects run-now `python_params` whose JSON is over this size or not ASCII.
@@ -183,6 +183,8 @@ class DatabricksJobsClient:
         }
         return {
             "max_concurrent_runs": 1,
+            # Queue a run triggered while one is active: without it, Jobs API 2.1 skips it.
+            "queue": {"enabled": True},
             "tasks": [task],
             "tags": {
                 "managed_by": "floe",
