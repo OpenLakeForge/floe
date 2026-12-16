@@ -426,6 +426,24 @@ dagster-floe 0.5 or airflow-floe 0.3 with it.
   instead of spilling. It now caps memory at 4GB and spills to a temporary directory (at most
   50GB, removed afterwards). Size pods at 6 GiB or more (see `docs/write_modes.md`).
 
+## dagster-floe v0.11.0
+
+Use it with Floe 1.4; it still loads 0.8, 0.9, 0.10, 1.0, 1.1, 1.2 and 1.3 manifests. A `databricks_job` runner needs
+Floe 1.4 or newer on the cluster: it passes `floe run --env`, which Floe 1.3 rejects.
+
+- **Accepts Floe 1.4 manifests.** `spec_version` `0.8` to `1.4` load; the `floe` extra now installs
+  `floe-python>=1.4,<2`. The manifest schema is unchanged from 1.3.
+- **`databricks_job` runs execute their own entity and run id** (#1601): `jobs/run-now` sends each run's argv as
+  `python_params`, instead of reusing the argv stored by the run that created the domain job. An argv Databricks
+  would refuse there (non-ASCII, or over 10,000 bytes as JSON) fails before submission.
+- **`databricks_job` runs get the Dagster lineage parent** (#1078): the argv ends with `--env DAGSTER_RUN_ID=...
+  --env DAGSTER_JOB_NAME=...`. A custom `Runner` subclass overriding `run_floe_entity` must accept the new
+  `dagster_run_id` keyword.
+- **A `databricks_job` run started while another run of the domain job is active is queued, not skipped** (#1604).
+  The job is created with `queue.enabled: true`; an existing one is reset on its next run.
+- **Per-entity `kubernetes_job` assets of one Dagster run get their own Floe run id** (#1531) when the manifest
+  renders `{run_id}`: `<Dagster run id>_<digest>`, so each Job writes its own `run.summary.json`.
+
 ## dagster-floe v0.10.0
 
 Use it with Floe 1.3; it still loads 0.8, 0.9, 0.10, 1.0, 1.1 and 1.2 manifests.
