@@ -776,6 +776,20 @@ Use it with Floe 1.1; it still loads 0.8, 0.9, 0.10 and 1.0 manifests.
 - **Accepts Floe 1.1 manifests.** `spec_version` `0.8`, `0.9`, `0.10`, `1.0` and `1.1` load. The manifest schema is
   unchanged from 1.0: a manifest generated from a `floe contract import` project loads like any other.
 
+## airflow-floe v0.9.0
+
+Use it with Floe 1.4; it still loads 0.8, 0.9, 0.10, 1.0, 1.1, 1.2 and 1.3 manifests.
+
+- **Accepts Floe 1.4 manifests.** `spec_version` `0.8` to `1.4` load. The manifest schema is unchanged from 1.3.
+- **`databricks_job` runs execute their own entity and run id** (#1601): `jobs/run-now` sends each run's argv as
+  `python_params`, instead of reusing the argv stored by the run that created the domain job. An argv Databricks
+  would refuse there (non-ASCII, or over 10,000 bytes as JSON) fails before submission.
+- **A `databricks_job` run started while another run of the domain job is active is queued, not skipped** (#1604).
+  The job is created with `queue.enabled: true`; an existing one is reset on its next run.
+- **A `kubernetes_job` retry waits for the Job an earlier try left behind to be gone** (#1582), up to 2 minutes,
+  before it creates its own. A failed list or delete of such a Job, or a wait that runs out, now fails the try; a
+  run without `list` on `jobs` in the Job's namespace therefore fails instead of logging a warning.
+
 ## airflow-floe v0.8.0
 
 Use it with Floe 1.3; it still loads 0.8, 0.9, 0.10, 1.0, 1.1 and 1.2 manifests.
