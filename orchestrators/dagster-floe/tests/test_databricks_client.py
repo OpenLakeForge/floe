@@ -1,6 +1,6 @@
 import pytest
 
-from floe_dagster.databricks_client import DatabricksJobsClient, DatabricksJobSpec
+from floe_dagster.databricks_client import FLOE_SETTINGS_VERSION, DatabricksJobsClient, DatabricksJobSpec
 
 
 class FakeHttp:
@@ -103,7 +103,7 @@ def test_databricks_client_run_now_sends_this_runs_parameters_to_an_existing_job
         "jobs": [
             {
                 "job_id": 7,
-                "settings": {"name": "floe-sales-prod", "tags": {"floe_settings_version": "1"}},
+                "settings": {"name": "floe-sales-prod", "tags": {"floe_settings_version": FLOE_SETTINGS_VERSION}},
             }
         ]
     }
@@ -127,6 +127,41 @@ def test_databricks_client_run_now_sends_this_runs_parameters_to_an_existing_job
     _, url, body = http.calls[-1]
     assert url.endswith("/api/2.1/jobs/run-now")
     assert body == {"job_id": 7, "python_params": spec.parameters}
+
+
+_SPEC = DatabricksJobSpec(
+    workspace_url="https://adb.example.com",
+    existing_cluster_id="1111-222222-abc123",
+    python_file_uri="dbfs:/floe/bin/floe_entry.py",
+    job_name="floe-sales-prod",
+    parameters=["run", "-c", "cfg.yml"],
+)
+
+
+def test_databricks_client_creates_a_job_that_queues_runs_over_max_concurrent_runs() -> None:
+    # Without queueing, a run-now while the domain job is at max_concurrent_runs is SKIPPED.
+    http = FakeHttp()
+
+    _client(http).ensure_domain_job(_SPEC)
+
+    _, url, body = http.calls[-1]
+    assert url.endswith("/api/2.1/jobs/create")
+    assert body is not None
+    assert body["queue"] == {"enabled": True}
+
+
+def test_databricks_client_resets_a_job_with_the_old_settings_version_to_queue_runs() -> None:
+    http = FakeHttp()
+    http.list_jobs = {
+        "jobs": [{"job_id": 7, "settings": {"name": "floe-sales-prod", "tags": {"floe_settings_version": "1"}}}]
+    }
+
+    _client(http).ensure_domain_job(_SPEC)
+
+    resets = [body for _, url, body in http.calls if url.endswith("/api/2.1/jobs/reset")]
+    assert len(resets) == 1
+    assert resets[0] is not None
+    assert resets[0]["new_settings"]["queue"] == {"enabled": True}
 
 
 def _client(http: FakeHttp) -> DatabricksJobsClient:

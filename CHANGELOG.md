@@ -4,6 +4,7 @@ All notable changes to Floe are documented in this file.
 
 ## Unreleased
 
+- **dagster-floe, airflow-floe:** a `databricks_job` run started while another run of the same domain job `floe-{domain}-{env}` is active now waits in the Databricks queue instead of being skipped and reported canceled (#1604). The domain job is created with `queue.enabled: true`; an existing one is reset to it on its next run.
 - New `floe run --env KEY=VALUE` (repeatable) sets an environment variable for the run, over an inherited one; a token without `=` or with an empty key is a usage error. Not for secrets: the command line is visible (#1078).
 - **dagster-floe:** a `databricks_job` run now gets the Dagster lineage parent: the task parameters end with `--env DAGSTER_RUN_ID=<Dagster run id> --env DAGSTER_JOB_NAME=<job>`, so its OpenLineage events carry the `parent` facet and `run_started` the `dagster_run_id` / `dagster_job_name`, as a `kubernetes_job` run does (#1078). Runs after the first get these values too, since the run's argv is sent per run (#1601). A custom `Runner` subclass overriding `run_floe_entity` must accept the new `dagster_run_id` keyword.
 - **dagster-floe, airflow-floe:** a `databricks_job` run now executes its own entity and run id (#1601). Once the
