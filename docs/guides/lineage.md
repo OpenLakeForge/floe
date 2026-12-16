@@ -135,18 +135,34 @@ When a rejected sink is configured, the rejected output dataset carries its own
 
 ### ParentRun facet (Airflow / Dagster)
 
-When Floe is invoked from an Airflow task or Dagster job, the parent run
-context is auto-detected from environment variables and attached as a `parent`
-run facet to all run events — both the top-level run (`START`/`COMPLETE`/`FAIL`)
-and each entity-level job (`START`/`COMPLETE`/`FAIL`):
+Floe reads the parent run from the environment of the `floe run` process and
+attaches it as a `parent` run facet to all run events — both the top-level run
+(`START`/`COMPLETE`/`FAIL`) and each entity-level job (`START`/`COMPLETE`/`FAIL`):
 
 | Orchestrator | Environment variables read                                                    |
 |--------------|-------------------------------------------------------------------------------|
 | Airflow      | `AIRFLOW_CTX_DAG_RUN_ID`, `AIRFLOW_CTX_DAG_ID`, `AIRFLOW_CTX_TASK_ID`       |
 | Dagster      | `DAGSTER_RUN_ID`, `DAGSTER_JOB_NAME`                                          |
 
-A Databricks `spark_python_task` gets no per-run environment, so for a `databricks_job` run dagster-floe passes the
-two Dagster variables on the command line with `floe run --env KEY=VALUE` (see [cli.md](../reference/cli.md)).
+The facet is set only when the run id variable (`AIRFLOW_CTX_DAG_RUN_ID` or
+`DAGSTER_RUN_ID`) is present; the Airflow variables win when both are. Whether
+they reach `floe run` depends on the connector's runner:
+
+| Connector | Runner | Parent facet set? |
+|-----------|--------|-------------------|
+| airflow-floe | `local_process` | Yes. Airflow 3 exports `AIRFLOW_CTX_*` into the task process's environment before `execute`, and the `floe run` subprocess inherits it. |
+| airflow-floe | `kubernetes_job` | No. The Job's container gets only the runner's `env` and `secrets`. |
+| airflow-floe | `databricks_job` | No. Nothing passes the Airflow variables to the Databricks run. |
+| dagster-floe | local / in-process | No, unless `DAGSTER_RUN_ID` is already in the environment of the Dagster process. dagster-floe sets only `DAGSTER_JOB_NAME` here, and Dagster does not set `DAGSTER_RUN_ID` for the process that runs an op. |
+| dagster-floe | `kubernetes_job` | Yes. dagster-floe sets both variables on the Job. |
+| dagster-floe | `databricks_job` | Yes. A Databricks `spark_python_task` gets no per-run environment, so dagster-floe passes both variables with `floe run --env KEY=VALUE` (see [cli.md](../reference/cli.md)). |
+
+Where the connector does not pass them, you can set the variables yourself: in
+the runner's `env` for a `kubernetes_job`, or with `floe run --env KEY=VALUE` in
+the manifest's `execution.base_args` for a `databricks_job`. Both come from the
+manifest, so they are the same for every run. The manifest has no token for the
+Airflow DAG run id (airflow-floe's `{run_id}` is Floe's run id, built from the
+DAG run id and the task id), so a per-run parent cannot be set this way today.
 
 ## Resilience: circuit breaker and retry
 

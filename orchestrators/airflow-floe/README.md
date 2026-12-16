@@ -64,6 +64,16 @@ The example DAG calls `build_floe_tasks(context)` and passes `orchestration_max_
 | `runners.definitions.*.domain_resources` | A domain-scoped task is sized from `domain_resources[<domain>]`, which replaces `resources` wholesale; a domain not listed keeps `resources`. |
 | `resources.cpu_limit`, `resources.memory_limit_mb` | The pod's limits. `cpu` and `memory_mb` are only the requests: a pod with no limit fields has no limits. |
 
+## Lineage parent run
+
+Floe sets the OpenLineage `parent` facet from `AIRFLOW_CTX_DAG_RUN_ID`, `AIRFLOW_CTX_DAG_ID` and
+`AIRFLOW_CTX_TASK_ID` in the environment of `floe run` ([lineage guide](../../docs/guides/lineage.md)).
+Only the `local_process` runner gets them: Airflow 3 exports them into the task process, and the `floe run`
+subprocess inherits its environment. A `kubernetes_job` or `databricks_job` run gets no parent facet: the
+connector does not pass these variables to the Job or the Databricks run. A fixed value can be set with the
+runner's `env` (Kubernetes) or `floe run --env KEY=VALUE` in `execution.base_args` (Databricks), but not the
+current DAG run's id.
+
 ## Quick usage
 
 1. Make sure `floe` is available in PATH (or set `FLOE_CMD`).

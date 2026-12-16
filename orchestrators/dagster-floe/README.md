@@ -190,10 +190,12 @@ From 0.3.0, remove that patch and set the variables above.
 
 ## Lineage integration
 
-The connector automatically injects two environment variables into every floe run it starts locally, as a `kubernetes_job` or as a `databricks_job` (there as `floe run --env` flags, since the task gets no per-run environment):
+The connector injects two environment variables into every floe run it starts as a `kubernetes_job` or as a `databricks_job` (there as `floe run --env` flags, since the task gets no per-run environment):
 
 - `DAGSTER_RUN_ID` — the current Dagster run ID
 - `DAGSTER_JOB_NAME` — the Dagster job name
+
+A run it starts locally (subprocess or in-process) gets only `DAGSTER_JOB_NAME`. Dagster does not set `DAGSTER_RUN_ID` in the process that runs an op, so a local run has no parent facet unless `DAGSTER_RUN_ID` is in the Dagster process's environment.
 
 When lineage is enabled and both variables are present, floe attaches a **parent facet** to its OpenLineage run event. This facet declares that the Floe run is a child of the Dagster run, making the lineage graph show the full Dagster → Floe pipeline hierarchy.
 
