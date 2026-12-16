@@ -21,8 +21,8 @@ class FakeDatabricksClient:
             raise self._exc
         return 123
 
-    def run_now(self, *, job_id):  # type: ignore[no-untyped-def]
-        self.last_run_now = {"job_id": job_id}
+    def run_now(self, *, job_id, parameters):  # type: ignore[no-untyped-def]
+        self.last_run_now = {"job_id": job_id, "parameters": parameters}
         return 456
 
     def poll_run_to_terminal(self, *, run_id, poll_interval_seconds, timeout_seconds):  # type: ignore[no-untyped-def]
@@ -79,7 +79,7 @@ def test_run_databricks_job_success_sets_structured_backend_metadata(monkeypatch
     assert result.backend_metadata["backend_run_id"] == 456
     assert result.backend_metadata["job_id"] == 123
     assert result.backend_metadata["run_page_url"] == "https://example/run/456"
-    assert client.last_run_now == {"job_id": 123}
+    assert client.last_run_now == {"job_id": 123, "parameters": ["floe", "run", "-c", "cfg.yml"]}
     # cmd_args should be passed as task-level parameters (env_parameters
     # cannot reach a spark_python_task on existing clusters).
     assert client.last_spec.parameters == ["floe", "run", "-c", "cfg.yml"]

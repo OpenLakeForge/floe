@@ -61,6 +61,9 @@ class DatabricksRunnerTests(unittest.TestCase):
                 entities=["orders"],
             )
 
+        client.run_now.assert_called_once_with(
+            job_id=123, parameters=["floe", "run", "-c", "dbfs:/floe/config.yml"]
+        )
         self.assertEqual(payload["schema"], "floe.airflow.run.v1")
         self.assertEqual(payload["status"], "success")
         self.assertEqual(payload["backend_type"], "databricks")

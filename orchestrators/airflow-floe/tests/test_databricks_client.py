@@ -67,7 +67,7 @@ class DatabricksClientTests(unittest.TestCase):
         )
 
         job_id = client.ensure_domain_job(spec)
-        run_id = client.run_now(job_id=job_id)
+        run_id = client.run_now(job_id=job_id, parameters=spec.parameters)
         terminal = client.poll_run_to_terminal(
             run_id=run_id, poll_interval_seconds=1, timeout_seconds=5
         )
