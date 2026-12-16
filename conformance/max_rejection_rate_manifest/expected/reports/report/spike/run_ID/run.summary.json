@@ -1,8 +1,8 @@
 {
-  "spec_version": "1.3",
+  "spec_version": "1.4",
   "tool": {
     "name": "floe",
-    "version": "1.3.0"
+    "version": "1.4.0"
   },
   "run": {
     "run_id": "<volatile>",
@@ -15,7 +15,7 @@
   },
   "config": {
     "path": "manifest.json",
-    "version": "1.3"
+    "version": "1.4"
   },
   "report": {
     "path": "<ROOT>/report",

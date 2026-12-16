@@ -72,8 +72,8 @@ Floe sets the OpenLineage `parent` facet from `AIRFLOW_CTX_DAG_RUN_ID`, `AIRFLOW
 Only the `local_process` runner gets them: Airflow 3 exports them into the task process, and the `floe run`
 subprocess inherits its environment. A `kubernetes_job` or `databricks_job` run gets no parent facet: the
 connector does not pass these variables to the Job or the Databricks run. A fixed value can be set with the
-runner's `env` (Kubernetes) or `floe run --env KEY=VALUE` in `execution.base_args` (Databricks; the cluster's Floe must be the first
-release after 1.3.0, which first accepts `floe run --env`), but not the current DAG run's id.
+runner's `env` (Kubernetes) or `floe run --env KEY=VALUE` in `execution.base_args` (Databricks; the cluster's Floe must be 1.4.0
+or newer, the first to accept `floe run --env`), but not the current DAG run's id.
 
 ## Quick usage
 
