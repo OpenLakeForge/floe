@@ -31,7 +31,7 @@ Current model:
 
 Prereqs:
 - Floe 0.8.3 or newer, 0.9 for a 0.9 manifest, 0.10 for a 0.10 manifest, 1.0 for a 1.0 manifest, 1.1 for a 1.1 manifest, 1.2 for a 1.2 manifest, 1.3 for a 1.3 manifest (`pip install floe-python`, **or** Docker with the `ghcr.io/openlakeforge/floe` image).
-- A `databricks_job` runner needs the Floe installed on the cluster to accept `floe run --env` (Floe 1.4.0 or newer):
+- A `databricks_job` runner needs the Floe installed on the cluster to accept `floe run --env` (the first release after 1.3.0):
   the connector passes the Dagster lineage parent with it, and an older Floe rejects the flag, so every run fails.
   Upgrade the cluster's Floe before the connector.
 - Python 3.10+.
