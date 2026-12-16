@@ -194,7 +194,7 @@ class LocalRunner(Runner):
                 args,
                 entity=entity,
                 runner=runner_definition,
-                dagster_run_id=run_id,
+                dagster_run_id=dagster_run_id,
                 dagster_job_name=dagster_job_name,
             )
 

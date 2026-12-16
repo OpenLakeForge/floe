@@ -2,7 +2,7 @@ import hashlib
 import json
 import subprocess
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 from dagster import AssetKey, AssetOut, Definitions, materialize, multi_asset
@@ -87,9 +87,10 @@ def _recorded_run_ids(manifest_path: str) -> tuple[str, dict[str, str | None]]:
 
 def test_each_entity_asset_runs_floe_with_its_own_run_id() -> None:
     run_id, calls = _recorded_run_ids(str(FIXTURE))
-    # one run directory (and summary) per entity; the Kubernetes Job of `orders` keeps the Dagster run id
+    # one run directory (and summary) per entity, whatever its runner (`orders` is a Kubernetes Job)
     digest = hashlib.sha1(b"hr__employees").hexdigest()[:16]
-    assert calls == {"employees": f"{run_id}_{digest}", "orders": run_id}
+    orders = hashlib.sha1(b"sales__orders").hexdigest()[:16]
+    assert calls == {"employees": f"{run_id}_{digest}", "orders": f"{run_id}_{orders}"}
 
 
 def test_1078_each_entity_asset_passes_the_unsuffixed_dagster_run_id() -> None:
@@ -103,6 +104,32 @@ def test_1078_each_entity_asset_passes_the_unsuffixed_dagster_run_id() -> None:
     assets, sources, _ = build_floe_asset_defs(manifest_path=str(FIXTURE), runner=_Recording())
     run_id = materialize([*assets, *sources], raise_on_error=False).run_id
     assert parents == {"employees": run_id, "orders": run_id}
+
+
+def test_1531_per_entity_kubernetes_jobs_of_one_run_get_their_own_floe_run_id(tmp_path) -> None:
+    manifest = json.loads(FIXTURE.read_text())
+    for entity in manifest["entities"]:
+        entity["runner"] = "k8s"  # both entities run as Kubernetes Jobs; the fixture renders `--run-id {run_id}`
+    path = tmp_path / "manifest.json"
+    path.write_text(json.dumps(manifest))
+    jobs_api, core_api = MagicMock(), MagicMock()
+    jobs_api.read_namespaced_job.return_value = {"status": {"succeeded": 1, "conditions": []}}
+    core_api.list_namespaced_pod.return_value.items = []
+
+    assets, sources, _ = build_floe_asset_defs(manifest_path=str(path), runner=LocalRunner())
+    with (
+        patch("floe_dagster.kubernetes_runner._make_batch_client", return_value=jobs_api),
+        patch("floe_dagster.kubernetes_runner._make_core_client", return_value=core_api),
+    ):
+        run_id = materialize([*assets, *sources], raise_on_error=False).run_id
+
+    containers = [
+        c.kwargs["body"]["spec"]["template"]["spec"]["containers"][0]
+        for c in jobs_api.create_namespaced_job.call_args_list
+    ]
+    floe_run_ids = [c["args"][c["args"].index("--run-id") + 1] for c in containers]
+    assert len(set(floe_run_ids)) == 2  # one run directory (and summary) per entity Job
+    assert [{e["name"]: e["value"] for e in c["env"]}["DAGSTER_RUN_ID"] for c in containers] == [run_id] * 2
 
 
 def test_1078_local_runner_passes_the_dagster_run_to_a_databricks_job() -> None:
