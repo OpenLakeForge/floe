@@ -182,6 +182,30 @@ def test_unknown_entity_exits_one(
     assert capsys.readouterr().err == "Error: entities not found: zz\n"
 
 
+def test_1078_env_sets_the_variables_the_run_reads(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:  # fmt: skip
+    config = write(tmp_path, {"a": "id\n1\n"})
+    # `--env` wins over an inherited value; monkeypatch restores both after the test
+    monkeypatch.setenv("DAGSTER_RUN_ID", "inherited")
+    monkeypatch.setenv("DAGSTER_JOB_NAME", "inherited")
+    env = ["--env", "DAGSTER_RUN_ID=r1", "--env", "DAGSTER_JOB_NAME=daily"]
+    assert floe(monkeypatch, "run", "-c", str(config), "--log-format", "json", *env) == 0  # fmt: skip
+    events = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    started = next(e for e in events if e["event"] == "run_started")
+    assert (started["dagster_run_id"], started["dagster_job_name"]) == ("r1", "daily")
+
+
+@pytest.mark.parametrize("token", ["NOEQUALS", "=v"])
+def test_1078_env_without_a_key_is_a_usage_error(
+    token: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:  # fmt: skip
+    with pytest.raises(SystemExit) as exit_:
+        floe(monkeypatch, "run", "-c", "config.yml", "--env", token)
+    assert exit_.value.code == 64
+    assert f"argument --env: expected KEY=VALUE, got '{token}'" in capsys.readouterr().err  # fmt: skip
+
+
 def two_domains(tmp_path: Path) -> Path:
     (tmp_path / "in").mkdir()
     config = 'version: "0.3"\ndomains:\n  - name: d\n  - name: e\nentities:\n'

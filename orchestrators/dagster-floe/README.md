@@ -31,6 +31,9 @@ Current model:
 
 Prereqs:
 - Floe 0.8.3 or newer, 0.9 for a 0.9 manifest, 0.10 for a 0.10 manifest, 1.0 for a 1.0 manifest, 1.1 for a 1.1 manifest, 1.2 for a 1.2 manifest, 1.3 for a 1.3 manifest (`pip install floe-python`, **or** Docker with the `ghcr.io/openlakeforge/floe` image).
+- A `databricks_job` runner needs the Floe installed on the cluster to accept `floe run --env` (the first release after 1.3.0):
+  the connector passes the Dagster lineage parent with it, and an older Floe rejects the flag, so every run fails.
+  Upgrade the cluster's Floe before the connector.
 - Python 3.10+.
 
 ```bash
@@ -187,7 +190,7 @@ From 0.3.0, remove that patch and set the variables above.
 
 ## Lineage integration
 
-The connector automatically injects two environment variables into every floe run it starts locally or as a `kubernetes_job` (not `databricks_job`):
+The connector automatically injects two environment variables into every floe run it starts locally, as a `kubernetes_job` or as a `databricks_job` (there as `floe run --env` flags, since the task gets no per-run environment):
 
 - `DAGSTER_RUN_ID` — the current Dagster run ID
 - `DAGSTER_JOB_NAME` — the Dagster job name

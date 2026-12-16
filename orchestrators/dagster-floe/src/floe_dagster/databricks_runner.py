@@ -17,6 +17,8 @@ def run_databricks_job(
     entity: str,
     runner: ManifestRunnerDefinition,
     client: DatabricksJobsClient | None = None,
+    dagster_run_id: str | None = None,
+    dagster_job_name: str | None = None,
 ) -> RunResult:
     workspace_url = runner.workspace_url
     existing_cluster_id = runner.existing_cluster_id
@@ -42,7 +44,7 @@ def run_databricks_job(
         existing_cluster_id=existing_cluster_id,
         python_file_uri=python_file_uri,
         job_name=_render_job_name(runner.job_name or "floe-{domain}-{env}", domain=domain, env=env_name),
-        parameters=list(cmd_args),
+        parameters=[*cmd_args, *_parent_env_args(dagster_run_id, dagster_job_name)],
         poll_interval_seconds=runner.poll_interval_seconds or 10,
         timeout_seconds=runner.timeout_seconds or 3600,
     )
@@ -103,6 +105,12 @@ def run_databricks_job(
         failure_reason=None,
         backend_metadata=backend_metadata,
     )
+
+
+def _parent_env_args(dagster_run_id: str | None, dagster_job_name: str | None) -> list[str]:
+    """`floe run --env` flags for the lineage parent: the task gets no per-run environment on an existing cluster."""
+    pairs = {"DAGSTER_RUN_ID": dagster_run_id, "DAGSTER_JOB_NAME": dagster_job_name}
+    return [arg for key, value in pairs.items() if value for arg in ("--env", f"{key}={value}")]
 
 
 def _map_status(terminal: DatabricksRunResult) -> str:

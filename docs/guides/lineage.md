@@ -145,6 +145,9 @@ and each entity-level job (`START`/`COMPLETE`/`FAIL`):
 | Airflow      | `AIRFLOW_CTX_DAG_RUN_ID`, `AIRFLOW_CTX_DAG_ID`, `AIRFLOW_CTX_TASK_ID`       |
 | Dagster      | `DAGSTER_RUN_ID`, `DAGSTER_JOB_NAME`                                          |
 
+A Databricks `spark_python_task` gets no per-run environment, so for a `databricks_job` run dagster-floe passes the
+two Dagster variables on the command line with `floe run --env KEY=VALUE` (see [cli.md](../reference/cli.md)).
+
 ## Resilience: circuit breaker and retry
 
 Floe uses a circuit breaker to avoid blocking long pipelines when the lineage
