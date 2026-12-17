@@ -110,6 +110,11 @@ floe run      -c config.yml   # run the pipeline
 The documentation starts at [docs/README.md](docs/README.md) and is published at
 [openlakeforge.dev/floe](https://openlakeforge.dev/floe/).
 
+## Contributing
+
+Start with [Your first contribution](docs/contributing/first-contribution.md), then
+[CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md).
+
 ## License
 
 MIT
