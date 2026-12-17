@@ -39,7 +39,7 @@ from floe.config.types import (
     SourceOptions,
     SourcePartitioning,
 )
-from floe.config.validate import FLOE_VERSION
+from floe.config.validate import FLOE_VERSION, check_on_changed_file
 from floe.errors import NOT_SUPPORTED, FloeConfigError, FloeIoError
 from floe.storage.paths import normalize_local_path, parse_s3_uri, split_uri
 from floe.storage.resolve import read_object
@@ -227,7 +227,7 @@ def _entity(m: Json, named_local: bool) -> EntityConfig:
     )
     # an older manifest has no policy: `skip`, as before it existed
     on_changed = _pick(m.get("on_changed_file", _ABSENT), _ON_CHANGED_FILE, "skip", name, "on_changed_file")  # fmt: skip
-    return EntityConfig.model_validate(
+    entity = EntityConfig.model_validate(
         {
             "id": m["name"],
             "name": (m.get("asset_key") or [m["name"]])[-1],
@@ -256,6 +256,8 @@ def _entity(m: Json, named_local: bool) -> EntityConfig:
             "pii": _pii(m),
         }
     )
+    check_on_changed_file(entity)  # before any write, as `floe validate` would
+    return entity
 
 
 def _section(

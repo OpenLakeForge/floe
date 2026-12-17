@@ -839,6 +839,11 @@ def _check_state(entity: EntityConfig) -> None:
             "use incremental_mode=archive or remove sink.archive",
             code="config_conflict",
         )
+    check_on_changed_file(entity)
+
+
+def check_on_changed_file(entity: EntityConfig) -> None:
+    """Also run on a manifest, which skips validation."""
     # Floe never deletes the old rows, so only an operator who removed them may re-queue an append (`floe state forget`)
     if entity.incremental.on_changed_file == "reprocess" and entity.sink.write_mode == "append":  # fmt: skip
         raise _fail(

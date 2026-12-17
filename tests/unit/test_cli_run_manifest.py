@@ -697,6 +697,25 @@ def test_on_changed_file_reprocess_survives_the_manifest(tmp_path: Path, monkeyp
     assert load_manifest("m.json")[1][0].incremental.on_changed_file == "skip"
 
 
+def test_a_manifest_pairing_reprocess_with_append_fails_before_any_write(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+    """#1367: a manifest run skips `floe validate`, so the loader refuses the pair a hand edit can make."""
+    work = copy_case("incremental_file", tmp_path / "w")
+    monkeypatch.chdir(work)
+    assert floe(monkeypatch, "manifest", "generate", "-c", "config.yml", "-o", "m.json") == 0  # fmt: skip
+    m = json.loads((work / "m.json").read_text())
+    m["entities"][0] |= {"write_mode": "append", "on_changed_file": "reprocess"}
+    (work / "m.json").write_text(json.dumps(m))
+    with pytest.raises(FloeConfigError) as err:
+        load_manifest("m.json")
+    assert err.value.code == "config_conflict"
+    assert str(err.value) == (
+        "entity.name=orders incremental.on_changed_file=reprocess conflicts with sink.write_mode=append: "
+        "the old rows would stay; remove them and run `floe state forget` instead"
+    )
+    assert floe(monkeypatch, "run", "--manifest", "m.json", "--run-id", "r") == 1
+    assert not (work / "out").exists()
+
+
 def test_manifest_errors_carry_codes(tmp_path: Path) -> None:
     from floe.errors import FloeConfigError, FloeIoError
     from floe.manifest_run import load_manifest
