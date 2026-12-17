@@ -51,13 +51,14 @@ def list_source(entity: EntityConfig, config_dir: Path, storages: StoragesConfig
         at, state_client = state_uri(entity, config_dir, storages)
         state = read_state(state_client, at, entity.name)
     start = window(p, entity.name, root, state) if p else None
+    skip = archive[0] if archive else src.exclude and resolve_path(storages, config_dir, src.storage, src.exclude, f"entity.name={entity.name} sink.archive.storage")[0].rstrip("/")  # fmt: skip
     after = listing_start(p, start) if p and start else None
 
     def source() -> ResolvedInputs:
         try:
             inputs = resolve_inputs(
                 config_dir, src.path if uri.startswith("local://") else uri, src.format, entity.name,
-                src.storage or "local", client, glob_override=src.options.glob, exclude=archive and archive[0],
+                src.storage or "local", client, glob_override=src.options.glob, exclude=skip,
                 recursive=bool(src.options.recursive) or p is not None,  # partitioning lists recursively
                 after=f"{root}/{after}" if after else "",
             )  # fmt: skip
