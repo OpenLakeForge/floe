@@ -76,8 +76,9 @@ def build_summary(
     report_path: str,
     metadata: ProjectMetadata | None = None,
     domain: str | None = None,
+    local: list[str] | None = None,
 ) -> dict[str, Any]:
-    """`reports` are the entity `run.json` dicts in run order, each with its `id_path`; `domain` is the run's one domain."""
+    """`reports` are the entity `run.json` dicts in run order, each with its `id_path`; `domain` is the run's one domain; `local` the settings `--local` dropped."""
     run_path = run_dir(report_path, run_id, domain)
     totals = {k: sum(r["results"][k] for _, r in reports) for k in _TOTALS}
     outcomes = [entity_outcome(r) for _, r in reports]
@@ -110,7 +111,7 @@ def build_summary(
         "report": {"path": report_path, "report_file": f"{run_path}/run.summary.json"},
         "results": totals,
         "entities": entities,
-    }
+    } | ({"local": {"dropped": local}} if local is not None else {})
 
 
 def _claim(claim: Mapping[str, str]) -> dict[str, Any]:

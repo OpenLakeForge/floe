@@ -49,6 +49,7 @@ Golden example files live under `example/report/run_2026-01-19T10-23-45Z/`.
 - `report`: Report base path and the full summary report file path.
 - `results`: Totals for files, rows, accepted/rejected rows, warnings, errors.
 - `entities`: Per-entity totals + entity report file paths.
+- `local`: present only for a `floe run --local` run. `local.dropped` lists, in order, each setting the local rewrite dropped or changed (`sales.orders: merge_scd2 → overwrite: merge behaviour not tested`), an empty list when none was. See [CLI](cli.md).
 
 ### Entity report (`<entity>/run.json`)
 
