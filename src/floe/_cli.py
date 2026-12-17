@@ -28,6 +28,7 @@ from floe.maintain import FLOOR_DAYS, FLOOR_SNAPSHOTS, ORPHAN_DELAY_DAYS, mainta
 from floe.manifest_run import load_manifest, shown
 from floe.run import domain_entities, select_entities
 from floe.run.incremental import state_uri
+from floe.run.local import localize
 from floe.run.sources import resolve_source
 from floe.state import EntityState, dump_state, forget, read_state, reset
 from floe.storage.partitioning import partition_date, source_root, window
@@ -149,9 +150,18 @@ def _run(args: argparse.Namespace) -> int:
             raise
         observed, job, config_uri = root.entities, str(path), None
     try:
+        selectors = _selectors(root, args)
+        if args.local is not None:
+            # the configured contract, before the rewrite drops what it checks
+            if args.manifest is None:
+                validate_config(root)
+            sample = args.input and Path(os.path.abspath(args.input))
+            root = localize(root, selectors, Path(os.path.abspath(args.local)), sample)
+            for setting in root.local or ():
+                print(f"Local run: {setting}", file=sys.stderr)
         outcome = run_with_lineage(
             path, root, observed, job, console, validate=args.manifest is None,
-            run_id=run_id, entities=_selectors(root, args), dry_run=args.dry_run, full_refresh=args.full_refresh,
+            run_id=run_id, entities=selectors, dry_run=args.dry_run, full_refresh=args.full_refresh,
             config_uri=config_uri,
         )  # fmt: skip
     except FloeError as e:
@@ -322,6 +332,8 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("--dry-run", action="store_true")
     run.add_argument("--log-format", choices=("off", "text", "json"), default="off")
     run.add_argument("--env", action="append", type=_env_pair, default=[])
+    run.add_argument("--local")
+    run.add_argument("--input")
     verbosity = run.add_mutually_exclusive_group()
     verbosity.add_argument("--quiet", action="store_true")
     verbosity.add_argument("--verbose", action="store_true")
@@ -397,6 +409,8 @@ def main() -> int:
         parser.error(
             "argument -p/--profile: not allowed with argument --manifest (the manifest is already compiled)"
         )
+    if args.command == "run" and args.input is not None and args.local is None:
+        parser.error("argument --input: requires --local")
     if extra:  # clap's wording for an unknown flag
         print(f"error: unexpected argument '{extra[0]}' found\n\nFor more information, try '--help'.", file=sys.stderr)  # fmt: skip
         return EX_USAGE
