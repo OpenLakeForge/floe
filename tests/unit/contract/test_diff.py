@@ -1,7 +1,11 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
+
+import pytest
 
 from floe.config.parse import parse_config
 from floe.contract.changes import classify
@@ -140,3 +144,43 @@ entities:
         render_diff("orders", "s.csv", [], "text")
         == "orders: s.csv matches the contract"
     )
+
+
+def test_json_selector_with_xml_path_characters_is_a_top_level_key(
+    tmp_path: Path,
+) -> None:
+    source = "{format: json, path: in}"
+    schema = '{columns: [{name: ab, type: int64, source: "a/b"}, {name: c, type: string, source: "x@y"}]}'  # fmt: skip
+    assert findings(tmp_path, source, schema, '[{"a/b": 1, "x@y": "z"}]', "json") == []
+
+
+def test_ragged_csv_rows_are_breaking(tmp_path: Path) -> None:
+    schema = "{columns: [{name: id, type: int64}]}"
+    assert findings(tmp_path, CSV, schema, "id\n1,unexpected\n2\n") == [
+        ("breaking", "file")
+    ]
+
+
+def test_csv_is_read_chunk_by_chunk(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from floe.contract import diff
+    from floe.read.csv import read_csv
+
+    read: list[int] = []
+    read_when_checked: list[int] = []
+
+    def chunks(entity: Any, path: Path, names: list[str]) -> Iterator[Any]:
+        for c in read_csv(path, entity.source.options, names, chunk_rows=1):
+            read.append(c.offset)
+            yield c.offset, c.df, c.ragged
+
+    def normalize(df: Any, strategy: str | None) -> Any:
+        read_when_checked.append(len(read))
+        return df
+
+    monkeypatch.setattr(diff, "read_chunks", chunks)
+    monkeypatch.setattr(diff, "normalize_columns", normalize)
+    sample = "id,amount,status\n1,2,A\n2,3,B\n3,4,C\n"
+    assert findings(tmp_path, CSV, ORDERS, sample) == []
+    assert read_when_checked == [1, 2, 3]  # no chunk is read ahead of its check

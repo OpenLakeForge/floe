@@ -1,8 +1,8 @@
 """`floe contract diff`: does a sample file still match an entity's contract."""
 
 import json
-import re
 from dataclasses import asdict
+from itertools import chain
 from pathlib import Path
 from typing import get_args
 
@@ -16,10 +16,23 @@ from floe.checks.normalize import (
 )
 from floe.config.types import EntityConfig
 from floe.contract.changes import Change, Kind
+from floe.read import json as json_read
+from floe.read import xml as xml_read
 from floe.read.xml import xml_columns
 from floe.run.file import read_chunks
 
 _KINDS: tuple[Kind, ...] = get_args(Kind)
+
+
+def _root(fmt: str, selector: str) -> str:
+    """The top-level key a JSON or XML selector reads; "" for an XML attribute of the row."""
+    try:
+        if fmt == "json":
+            return str(json_read.parse_selector(selector)[0])
+        attribute, name = xml_read.parse_selector(selector)[0]
+        return "" if attribute else name
+    except ValueError:  # the reader rejects it
+        return selector
 
 
 def diff_entity(entity: EntityConfig, path: Path) -> list[Change]:
@@ -34,29 +47,33 @@ def diff_entity(entity: EntityConfig, path: Path) -> list[Change]:
         probe = xml_columns(path, src.options)
     else:
         first = next(chunks)
-        probe, chunks = list(first[1].columns), iter([first, *chunks])
+        probe, chunks = list(first[1].columns), chain([first], chunks)
     declared = declared_names(entity)
     # a JSON file without records has no columns to compare, as in the run
     mismatch = plan_mismatch(entity, declared, declared if probe is None else probe)
     # a nested selector is matched by its top-level key, which the run does not compare
     nested = src.format in ("json", "xml")
     pairs = list(zip(names, columns, strict=True))
-    roots = {n: normalize_name(re.split(r"[.\[/@]", c.source or c.name)[0], strategy) for n, c in pairs if nested}  # fmt: skip
+    roots = {n: normalize_name(_root(src.format, c.source or c.name), strategy) for n, c in pairs if nested}  # fmt: skip
     inputs = {normalize_name(n, strategy) for n in probe or []}
     gone = {n for n, r in roots.items() if probe is not None and r not in ("", n, *inputs)}  # fmt: skip
     missing = set(mismatch.missing) | gone
     out = [Change("breaking", f"schema.columns[{c.name}]", "missing from the file") for n, c in pairs if n in missing]  # fmt: skip
     out += [Change("additive", f"schema.columns[{n}]", "extra in the file") for n in mismatch.extra if n not in roots.values()]  # fmt: skip
     present = [(n, c) for n, c in pairs if n not in missing]
-    rows, bad, nulls = 0, dict.fromkeys(names, 0), dict.fromkeys(names, 0)
-    for _, raw, _ in chunks:
+    rows, ragged_rows = 0, 0
+    bad, nulls = dict.fromkeys(names, 0), dict.fromkeys(names, 0)
+    for _, raw, ragged in chunks:
         df = normalize_columns(raw, strategy)
         rows += df.height
+        ragged_rows += 0 if ragged is None else int(ragged.sum())
         for n, c in present:
             if n in df.columns:
                 mask = cast_column(n, c.column_type, src.cast_mode, df.schema[n])[1]
                 bad[n] += int(df.select(mask.sum()).item() or 0)
                 nulls[n] += df[n].null_count()
+    if ragged_rows:  # the run rejects them as `csv_read_error`
+        out.append(Change("breaking", "file", f"{ragged_rows} of {rows} row(s) have more fields than the header"))  # fmt: skip
     for n, c in present:
         if bad[n]:  # the run would reject them as `cast_error`
             out.append(Change("breaking", f"schema.columns[{c.name}].type", f"{c.column_type}: {bad[n]} of {rows} value(s) do not cast"))  # fmt: skip

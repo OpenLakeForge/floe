@@ -109,12 +109,12 @@ malformed argument), reported before anything runs.
 - `floe contract diff -c config.yml --entity <name> --input <file> [--format text|json] [-p profile]`
   - Read-only: checks whether a local sample file still matches the entity's contract, and never writes the config. The file is read with the entity's own `source` options and reader, and its columns are matched as `floe run` matches them (`source`, `normalize_columns`; a JSON or XML nested selector is matched by its top-level key).
   - Each finding is classed as the contract edit it would need, with the classes of `floe contract import`:
-    - `breaking`: a declared column missing from the file, or values the declared `type` does not cast (as `cast_error` would reject them in a run; never under `cast_mode: coerce`);
+    - `breaking`: a declared column missing from the file, values the declared `type` does not cast (as `cast_error` would reject them in a run; never under `cast_mode: coerce`), or CSV rows with more fields than the header (`csv_read_error` in a run);
     - `loosening`: nulls in a `nullable: false` column;
     - `additive`: a column in the file that the contract does not declare.
   - Value checks (`min`, `pattern`, `allowed_values`, ...) are not evaluated: a scratch run covers them.
   - Exit code: `1` when any finding is `breaking` (or on an error), else `0`.
-  - `--format json` prints one object: `{"entity": <name>, "input": <file>, "findings": [{"kind": ..., "path": ..., "detail": ...}]}`. `kind` is `breaking`, `tightening`, `loosening`, `additive` or `metadata` (only the three above occur today); `path` is `schema.columns[<name>]`, `schema.columns[<name>].type` or `schema.columns[<name>].nullable`, with the file's column name for an `additive` one; `detail` is human text. Findings are sorted by `kind`, then `path`.
+  - `--format json` prints one object: `{"entity": <name>, "input": <file>, "findings": [{"kind": ..., "path": ..., "detail": ...}]}`. `kind` is `breaking`, `tightening`, `loosening`, `additive` or `metadata` (only the three above occur today); `path` is `schema.columns[<name>]`, `schema.columns[<name>].type`, `schema.columns[<name>].nullable` or `file` (rows with more fields than the header), with the file's column name for an `additive` one; `detail` is human text. Findings are sorted by `kind`, then `path`.
 
 ### Dry-run behavior
 
