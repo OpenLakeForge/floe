@@ -35,5 +35,5 @@ Floe is the validation gate of [OpenLakeForge](https://openlakeforge.dev), where
 it loads Bronze files into Silver Iceberg tables, but it is a standalone Python
 package: nothing on these pages needs OpenLakeForge.
 
-To change Floe itself, start with [CONTRIBUTING.md](../CONTRIBUTING.md) and
-[AGENTS.md](../AGENTS.md).
+To change Floe itself, start with [Your first contribution](contributing/first-contribution.md),
+then [CONTRIBUTING.md](../CONTRIBUTING.md) and [AGENTS.md](../AGENTS.md).

@@ -50,3 +50,6 @@ sections:
       - docs/reference/errors.md
       - docs/reference/stability.md
       - docs/reference/support-matrix.md
+  - label: Contribute
+    items:
+      - docs/contributing/first-contribution.md
