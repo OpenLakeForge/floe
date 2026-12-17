@@ -38,11 +38,14 @@ def declared_names(entity: EntityConfig) -> list[str]:
     if entity.source.format not in ("json", "xml"):
         return source_names(schema.columns, strategy)
     # Nested selectors are not file columns; only the top-level ones are compared.
-    names = [
-        normalize_name(c.source or c.name, strategy)
+    # an XML selector is matched by its local name, as the reader does
+    xml = entity.source.format == "xml"
+    selectors = [
+        c.source or c.name
         for c in schema.columns
         if not any(t in (c.source or c.name) for t in _NESTED[entity.source.format])
     ]
+    names = [normalize_name(s.rpartition(":")[2] if xml else s, strategy) for s in selectors]  # fmt: skip
     if len(set(names)) != len(names):
         dup = next(n for n in names if names.count(n) > 1)
         raise FloeConfigError(
