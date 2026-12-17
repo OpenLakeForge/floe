@@ -74,7 +74,7 @@ def _entity(e: EntityConfig, out: Path, sample: Path | None, dropped: list[str])
     if schema.schema_evolution is not None:
         drop("schema.schema_evolution dropped: schema evolution not tested")
         schema = schema.model_copy(update={"schema_evolution": None})
-    source = e.source.model_copy(update={"storage": None})
+    source = e.source.model_copy(update={"storage": None, "exclude": sink.archive and sink.archive.path})  # fmt: skip
     if sample is not None:
         listing = source.options.model_copy(update={"glob": None})
         source = source.model_copy(update={"path": str(sample), "options": listing})

@@ -167,6 +167,7 @@ class SourceConfig(_Model):
     source_ref: str | None
     resource: str | None
     partitioning: SourcePartitioning | None = None
+    exclude: str | None = None  # `floe run --local`: the dropped archive, still unlisted; not a config key  # fmt: skip
 
 
 class SinkOptions(_Model):

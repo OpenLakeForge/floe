@@ -107,7 +107,7 @@ class ConfigSchemaTest(unittest.TestCase):
             types.ColumnConfig: "column", types.PredicateCheck: "predicate_check",
             types.PredicateCondition: "predicate_condition",
         }  # `duckdb` stays raw in the model (D1) and has no binding.
-        internal = {project.RootConfig: {"config_files", "entity_workers", "local"}, project.DomainConfig: {"resolved_incoming_dir"}, types.EntityConfig: {"id"}, types.SinkTarget: {"write_mode"}}
+        internal = {project.RootConfig: {"config_files", "entity_workers", "local"}, project.DomainConfig: {"resolved_incoming_dir"}, types.EntityConfig: {"id"}, types.SourceConfig: {"exclude"}, types.SinkTarget: {"write_mode"}}
         aliases = {types.SourceConfig: {"source_ref": "ref"}, types.ColumnConfig: {"column_type": "type"}}
         wire_extras = {
             project.RootConfig: {"sources", "include", "filesystems"},

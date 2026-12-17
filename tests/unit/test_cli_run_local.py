@@ -123,3 +123,16 @@ def test_input_requires_local(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, c
         floe(monkeypatch, "-c", "config.yml", "--input", "sample.csv")
     assert exit_.value.code == EX_USAGE
     assert "floe: error: argument --input: requires --local\n" in capsys.readouterr().err  # fmt: skip
+
+
+def test_a_recursive_source_still_skips_its_archive(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+    archived = HAND_CONVERTED.replace("path: sample.csv, options: {", "path: in, options: {recursive: true, ").replace(
+        "      rejected:", "      archive: {path: in/archive}\n      rejected:"
+    )  # fmt: skip
+    (tmp_path / "in/archive").mkdir(parents=True)
+    (tmp_path / "config.yml").write_text(archived)
+    (tmp_path / "in/new.csv").write_text("id,name\n1,a\n")
+    (tmp_path / "in/archive/old.csv").write_text("id,name\n2,b\n")
+    assert floe(monkeypatch, "-c", str(tmp_path / "config.yml"), "--local", str(tmp_path / "out")) == 0  # fmt: skip
+    report = entity_report(tmp_path / "out/report")
+    assert [Path(f["input_file"]).name for f in report["files"]] == ["new.csv"]
