@@ -124,6 +124,16 @@ malformed argument), reported before anything runs.
   - `-c config.yml` validates the project as it would be after the import (in a temporary copy) before writing, and lists engineer settings that weaken the contract. Failures that only name `TODO_` placeholders are reported as "complete `_domain.yml`, then run `floe validate`"; any other failure blocks. `--output-dir` must be inside the config's directory.
   - See [Business contract](../guides/business-contract.md).
 
+- `floe contract diff -c config.yml --entity <name> --input <file> [--format text|json] [-p profile]`
+  - Read-only: checks whether a local sample file still matches the entity's contract, and never writes the config. The file is read with the entity's own `source` options and reader, and its columns are matched as `floe run` matches them (`source`, `normalize_columns`; a JSON nested selector is matched by its top-level key). XML entities are refused (not supported yet, #1621).
+  - Each finding is classed as the contract edit it would need, with the classes of `floe contract import`:
+    - `breaking`: a declared column missing from the file, values the declared `type` does not cast (as `cast_error` would reject them in a run; never under `cast_mode: coerce`, where such a value becomes null: it is then reported only on a `nullable: false` column, as `loosening`, and not at all on a nullable one), or CSV rows with more fields than the header (`csv_read_error` in a run);
+    - `loosening`: nulls in a `nullable: false` column, counted after the cast as the run's `not_null` check does (a value that does not cast in strict mode is reported once, as `breaking`);
+    - `additive`: a column in the file that the contract does not declare.
+  - Value checks (`min`, `pattern`, `allowed_values`, ...) are not evaluated: a scratch run covers them.
+  - Exit code: `1` when any finding is `breaking` (or on an error), else `0`.
+  - `--format json` prints one object: `{"entity": <name>, "input": <file>, "findings": [{"kind": ..., "path": ..., "detail": ...}]}`. `kind` is `breaking`, `tightening`, `loosening`, `additive` or `metadata` (only the three above occur today); `path` is `schema.columns[<name>]`, `schema.columns[<name>].type`, `schema.columns[<name>].nullable` or `file` (rows with more fields than the header), with the file's column name for an `additive` one; `detail` is human text. Findings are sorted by `kind`, then `path`.
+
 ### Dry-run behavior
 
 - Dry-run resolves input files/objects using the same planning path as real runs.
