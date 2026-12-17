@@ -25,9 +25,17 @@ def localize(root: RootConfig, selectors: Sequence[str], out: Path, sample: Path
         dropped.append(f"storages dropped: every path is local, outputs under {out}")
     if root.lineage:
         dropped.append("lineage dropped: no lineage event is posted")
-    entities = [_entity(e, out / e.id, sample, dropped) for e in selected]
+    entities = [_entity(e, _inside(out, e.id), sample, dropped) for e in selected]
     report = root.report.model_copy(update={"path": str(out / "report"), "storage": None})  # fmt: skip
     return root.model_copy(update={"storages": None, "catalogs": None, "lineage": None, "entities": entities, "report": report, "local": dropped})  # fmt: skip
+
+
+def _inside(out: Path, entity_id: str) -> Path:
+    """`out / entity_id`, refused if the id (a 0.2 name may hold `/`, `..` or be absolute) leaves `out`."""
+    target = (out / entity_id).resolve()
+    if target == out.resolve() or not target.is_relative_to(out.resolve()):
+        raise FloeConfigError(f"entity {entity_id!r} cannot run with --local: its id is not a folder name inside {out}", code="config_conflict")  # fmt: skip
+    return target
 
 
 def _entity(e: EntityConfig, out: Path, sample: Path | None, dropped: list[str]) -> EntityConfig:  # fmt: skip

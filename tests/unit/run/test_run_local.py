@@ -139,3 +139,12 @@ def test_input_replaces_the_source_path_and_its_glob(tmp_path: Path) -> None:
 def test_input_needs_one_entity(tmp_path: Path) -> None:
     with pytest.raises(FloeConfigError, match=r"^--input needs exactly one selected entity \(got 2\); pick it with --entities$"):  # fmt: skip
         localize(config(tmp_path), [], tmp_path / "out", tmp_path / "sample.csv")
+
+
+@pytest.mark.parametrize("entity_id", ["../escaped", "/abs/escaped", "."])
+def test_an_id_that_leaves_the_dir_is_refused(tmp_path: Path, entity_id: str) -> None:
+    root = config(tmp_path)
+    orders = root.entities[0].model_copy(update={"id": entity_id, "name": entity_id})
+    root = root.model_copy(update={"entities": [orders]})
+    with pytest.raises(FloeConfigError, match="not a folder name inside"):
+        localize(root, [], tmp_path / "out", None)
