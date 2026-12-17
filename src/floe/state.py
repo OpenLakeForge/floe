@@ -4,7 +4,7 @@ import copy
 import json
 import random
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import asdict, dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import NamedTuple
@@ -327,15 +327,21 @@ def release(client: StorageClient, uri: str, run_id: str, claimed: Loaded, resto
     _mutate(client, uri, claimed, apply)
 
 
-def renew(client: StorageClient, uri: str, run_id: str, claimed: Loaded) -> None:
+def renew(client: StorageClient, uri: str, run_id: str, claimed: Loaded, held: Collection[str] = ()) -> list[str]:  # fmt: skip
+    """The URIs of `held` this run no longer claims: another run took them over."""
+    lost: list[str] = []
+
     def apply(state: EntityState, ours: set[str]) -> None:
         expires_at = _now(CLAIM_TTL_SECONDS)
         for u, c in state.claims.items():
             if c.run_id == run_id and u in ours:
                 c.expires_at = expires_at
         state.updated_at = _now()
+        # from the attempt that wrote
+        lost[:] = [u for u in held if (c := state.claims.get(u)) is None or c.run_id != run_id]  # fmt: skip
 
     _mutate(client, uri, claimed, apply)
+    return lost
 
 
 def reset(client: StorageClient, uri: str, entity: str) -> bool:

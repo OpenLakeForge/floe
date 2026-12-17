@@ -269,6 +269,18 @@ class Incremental:
         at = [datetime.fromisoformat(c.acquired_at) for f in pending if (c := claims.get(f.source_uri))]  # fmt: skip
         return int(min(at).timestamp() * 1000) if at else None
 
+    def fence(self, pending: list[InputFile]) -> None:
+        """Just before the sink commits: renew this run's claims on `pending`, or fail if another run took one over.
+
+        A run that stalled past its lease may have lost a claim; the new owner's rows must not be overwritten.
+        ponytail: the claim is checked, not the commit fenced; a stall over the TTL between here and the commit still slips through.
+        """
+        if self.claimed and (lost := renew(self.client, self.uri, self.run_id, self.claimed, [f.source_uri for f in pending])):  # fmt: skip
+            raise FloeRunError(
+                f"entity.name={self.entity.name} incremental_mode=file this run's claim expired and another run took over: {', '.join(lost)}; nothing was committed",
+                code="run_state_conflict",
+            )
+
     def _settle(self, done: list[InputFile], emit: Emitter) -> list[dict[str, Any]]:
         # promote now, so a later failure of the other inputs can't release them
         if done and self.claimed:
