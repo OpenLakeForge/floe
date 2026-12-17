@@ -136,3 +136,13 @@ def test_a_recursive_source_still_skips_its_archive(tmp_path: Path, monkeypatch:
     assert floe(monkeypatch, "-c", str(tmp_path / "config.yml"), "--local", str(tmp_path / "out")) == 0  # fmt: skip
     report = entity_report(tmp_path / "out/report")
     assert [Path(f["input_file"]).name for f in report["files"]] == ["new.csv"]
+
+
+def test_a_remote_archive_needs_no_exclusion(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+    remote = REMOTE.replace("incremental_mode: file", "incremental_mode: archive").replace(
+        "      rejected:", "      archive: {path: \"s3://warehouse/floe/in/archive\"}\n      rejected:"
+    )  # fmt: skip
+    (tmp_path / "config.yml").write_text(remote)
+    (tmp_path / "sample.csv").write_text("id,name\n1,a\n")
+    monkeypatch.chdir(tmp_path)
+    assert floe(monkeypatch, "-c", "config.yml", "--local", str(tmp_path / "out"), "--input", "sample.csv") == 0  # fmt: skip
