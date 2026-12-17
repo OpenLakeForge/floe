@@ -4,6 +4,8 @@ All notable changes to Floe are documented in this file.
 
 ## Unreleased
 
+- An Avro input is now read one group of whole data blocks at a time instead of whole, so its memory no longer grows with the file: reading a 1 GiB Avro file with 8,000-row blocks peaks at about 490 MiB RSS instead of 2.5 GiB (#1460). A file written as a single data block is still read whole.
+
 ## v1.4.0
 
 Floe 1.4 accepts configs with `version:` up to `"1.4"` and generates manifests with `spec_version: "1.4"`; use
