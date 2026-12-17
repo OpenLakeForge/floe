@@ -93,6 +93,7 @@ class ConfigSchemaTest(unittest.TestCase):
             project.DomainConfig: "domain", types.EntityConfig: "entity_base",
             types.PiiConfig: "pii", pii.PiiColumn: "pii_column",
             types.EntityMetadata: "entity_metadata", types.EntityStateConfig: "entity_state",
+            types.IncrementalConfig: "entity_incremental",
             types.SourceConfig: "source_fragment", types.SourceOptions: "source_options",
             types.SourcePartitioning: "source_partitioning",
             types.SinkConfig: "sink", types.SinkTarget: "sink_accepted_fragment",
