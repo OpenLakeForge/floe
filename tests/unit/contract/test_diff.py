@@ -10,6 +10,7 @@ import pytest
 from floe.config.parse import parse_config
 from floe.contract.changes import classify
 from floe.contract.diff import diff_entity, render_diff
+from floe.errors import FloeConfigError, FloeRunError
 
 
 def findings(tmp_path: Path, source: str, schema: str, sample: str, ext: str = "csv") -> list[tuple[str, str]]:  # fmt: skip
@@ -186,19 +187,41 @@ def test_csv_is_read_chunk_by_chunk(
     assert read_when_checked == [1, 2, 3]  # no chunk is read ahead of its check
 
 
-XML = "{format: xml, path: in, options: {row_tag: row}}"
+def test_xml_entities_are_refused(tmp_path: Path) -> None:
+    source = "{format: xml, path: in, options: {row_tag: row}}"
+    with pytest.raises(FloeConfigError) as err:
+        findings(tmp_path, source, "{columns: [{name: id, type: string}]}", "<rows/>", "xml")  # fmt: skip
+    assert str(err.value) == "contract diff does not support XML entities yet (#1621)"
+    assert err.value.code == "config_not_supported"
 
 
-def test_xml_nested_selector_is_not_missing_when_only_a_later_row_has_it(
-    tmp_path: Path,
-) -> None:
-    schema = '{columns: [{name: order_id, type: int64, source: "order/id"}]}'
-    sample = "<rows><row/><row><order><id>1</id></order></row></rows>"
-    assert findings(tmp_path, XML, schema, sample, "xml") == []
+def test_coerce_mode_counts_nulls_after_the_cast(tmp_path: Path) -> None:
+    source = '{format: csv, path: in, options: {separator: ","}, cast_mode: coerce}'
+    schema = "{columns: [{name: id, type: int64, nullable: false}]}"
+    assert findings(tmp_path, source, schema, "id\nabc\n") == [
+        ("loosening", "schema.columns[id].nullable")
+    ]
 
 
-def test_xml_namespaced_selector_matches_the_local_name(tmp_path: Path) -> None:
-    source = "{format: xml, path: in, options: {row_tag: row, namespace: 'urn:x'}}"
-    schema = '{columns: [{name: order_id, type: int64, source: "ns:order/ns:id"}]}'
-    sample = '<rows xmlns="urn:x"><row><order><id>1</id></order></row></rows>'
-    assert findings(tmp_path, source, schema, sample, "xml") == []
+def test_a_cast_polars_cannot_do_is_a_run_error(tmp_path: Path) -> None:
+    import datetime
+
+    import polars as pl
+
+    data = tmp_path / "sample.parquet"
+    pl.DataFrame({"d": [datetime.date(2026, 1, 1)]}).write_parquet(data)
+    config = tmp_path / "config.yml"
+    config.write_text("""\
+version: "0.1"
+entities:
+  - name: orders
+    source: {format: parquet, path: in}
+    sink: {accepted: {format: parquet, path: out}}
+    policy: {severity: reject}
+    schema: {columns: [{name: d, type: boolean}]}
+""")
+    [entity] = parse_config(config, {}).entities
+    with pytest.raises(FloeRunError) as err:
+        diff_entity(entity, data)
+    assert str(err.value).startswith("entity.name=orders cast failed: ")
+    assert err.value.code == "run_invalid_input"

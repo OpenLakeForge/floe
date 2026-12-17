@@ -6,6 +6,8 @@ from itertools import chain
 from pathlib import Path
 from typing import get_args
 
+import polars as pl
+
 from floe.checks.cast import cast_column
 from floe.checks.mismatch import declared_names, json_input_columns, plan_mismatch
 from floe.checks.normalize import (
@@ -16,23 +18,17 @@ from floe.checks.normalize import (
 )
 from floe.config.types import EntityConfig
 from floe.contract.changes import Change, Kind
-from floe.read import json as json_read
-from floe.read import xml as xml_read
-from floe.read.xml import xml_columns
+from floe.errors import FloeConfigError, FloeRunError
+from floe.read.json import parse_selector
 from floe.run.file import read_chunks
 
 _KINDS: tuple[Kind, ...] = get_args(Kind)
 
 
-def _root(fmt: str, selector: str) -> str:
-    """The top-level key a JSON or XML selector reads; "" for an XML attribute of the row."""
+def _root(selector: str) -> str:
+    """The top-level key a JSON selector reads."""
     try:
-        if fmt == "json":
-            return str(json_read.parse_selector(selector)[0])
-        attribute, name = xml_read.parse_selector(selector)[0]
-        return (
-            "" if attribute else name.rpartition(":")[2]
-        )  # local name, as the reader matches
+        return str(parse_selector(selector)[0])
     except ValueError:  # the reader rejects it
         return selector
 
@@ -40,13 +36,16 @@ def _root(fmt: str, selector: str) -> str:
 def diff_entity(entity: EntityConfig, path: Path) -> list[Change]:
     """Each difference between the file and the contract, classed as the contract edit it calls for."""
     src, columns = entity.source, entity.schema_.columns
+    if src.format == "xml":
+        raise FloeConfigError(
+            "contract diff does not support XML entities yet (#1621)",
+            code="config_not_supported",
+        )
     strategy = resolve_strategy(entity.schema_)
     names = source_names(columns, strategy)
     chunks = read_chunks(entity, path, names)
     if src.format == "json":
         probe = json_input_columns(path, src.options.json_mode or "array")
-    elif src.format == "xml":
-        probe = xml_columns(path, src.options)
     else:
         first = next(chunks)
         probe, chunks = list(first[1].columns), chain([first], chunks)
@@ -54,12 +53,10 @@ def diff_entity(entity: EntityConfig, path: Path) -> list[Change]:
     # a JSON file without records has no columns to compare, as in the run
     mismatch = plan_mismatch(entity, declared, declared if probe is None else probe)
     # a nested selector is matched by its top-level key, which the run does not compare
-    nested = src.format in ("json", "xml")
     pairs = list(zip(names, columns, strict=True))
-    roots = {n: normalize_name(_root(src.format, c.source or c.name), strategy) for n, c in pairs if nested}  # fmt: skip
+    roots = {n: normalize_name(_root(c.source or c.name), strategy) for n, c in pairs if src.format == "json"}  # fmt: skip
     inputs = {normalize_name(n, strategy) for n in probe or []}
-    # the XML probe sees only the first row, so a nested XML selector is never reported missing, as in the run
-    gone = {n for n, r in roots.items() if src.format == "json" and probe is not None and r not in ("", n, *inputs)}  # fmt: skip
+    gone = {n for n, r in roots.items() if probe is not None and r not in (n, *inputs)}  # fmt: skip
     missing = set(mismatch.missing) | gone
     out = [Change("breaking", f"schema.columns[{c.name}]", "missing from the file") for n, c in pairs if n in missing]  # fmt: skip
     out += [Change("additive", f"schema.columns[{n}]", "extra in the file") for n in mismatch.extra if n not in roots.values()]  # fmt: skip
@@ -70,11 +67,21 @@ def diff_entity(entity: EntityConfig, path: Path) -> list[Change]:
         df = normalize_columns(raw, strategy)
         rows += df.height
         ragged_rows += 0 if ragged is None else int(ragged.sum())
-        for n, c in present:
-            if n in df.columns:
-                mask = cast_column(n, c.column_type, src.cast_mode, df.schema[n])[1]
-                bad[n] += int(df.select(mask.sum()).item() or 0)
-                nulls[n] += df[n].null_count()
+        checked = [(n, c) for n, c in present if n in df.columns]
+        try:  # nulls on the typed value, as the run's not_null; a value that does not cast is reported once, as a cast error
+            casts = [cast_column(n, c.column_type, src.cast_mode, df.schema[n]) for n, c in checked]  # fmt: skip
+            counts = df.select(
+                *(m.sum().alias(f"bad{i}") for i, (_, m) in enumerate(casts)),
+                *((t.is_null() & ~m).sum().alias(f"null{i}") for i, (t, m) in enumerate(casts)),
+            ).row(0) if casts else ()  # fmt: skip
+        except pl.exceptions.InvalidOperationError as err:
+            raise FloeRunError(
+                f"entity.name={entity.name} cast failed: {err}",
+                code="run_invalid_input",
+            ) from err
+        for i, (n, _) in enumerate(checked):
+            bad[n] += int(counts[i] or 0)
+            nulls[n] += int(counts[len(checked) + i] or 0)
     if ragged_rows:  # the run rejects them as `csv_read_error`
         out.append(Change("breaking", "file", f"{ragged_rows} of {rows} row(s) have more fields than the header"))  # fmt: skip
     for n, c in present:
