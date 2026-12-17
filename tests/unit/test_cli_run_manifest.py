@@ -677,6 +677,26 @@ def test_a_manifest_run_enforces_min_rows(
     assert floe(monkeypatch, "run", "--manifest", "m.json", "--run-id", "r") == code
 
 
+def test_on_changed_file_reprocess_survives_the_manifest(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+    """#1367: a manifest run re-reads a changed file under `reprocess`; an older manifest without the field is `skip`."""
+    work = copy_case("incremental_file", tmp_path / "w")
+    monkeypatch.chdir(work)
+    config = work / "config.yml"
+    config.write_text(config.read_text().replace("    incremental_mode: file\n", "    incremental_mode: file\n    incremental: {on_changed_file: reprocess}\n"))  # fmt: skip
+    assert floe(monkeypatch, "manifest", "generate", "-c", "config.yml", "-o", "m.json") == 0  # fmt: skip
+    m = json.loads((work / "m.json").read_text())
+    assert m["entities"][0]["on_changed_file"] == "reprocess"
+    assert floe(monkeypatch, "run", "--manifest", "m.json", "--run-id", "r1") == 0
+    (work / "in/orders.csv").write_text((work / "in/orders.csv").read_text() + "99,late\n")  # fmt: skip
+    assert floe(monkeypatch, "run", "--manifest", "m.json", "--run-id", "r2") == 0
+    (report,) = work.glob("report/**/run_r2/**/run.json")
+    f = json.loads(report.read_text())["files"][0]
+    assert (f["status"], "reprocessed" in f) == ("success", True)
+    del m["entities"][0]["on_changed_file"]
+    (work / "m.json").write_text(json.dumps(m))
+    assert load_manifest("m.json")[1][0].incremental.on_changed_file == "skip"
+
+
 def test_manifest_errors_carry_codes(tmp_path: Path) -> None:
     from floe.errors import FloeConfigError, FloeIoError
     from floe.manifest_run import load_manifest

@@ -4,7 +4,7 @@ All notable changes to Floe are documented in this file.
 
 ## Unreleased
 
-- New optional `incremental.on_changed_file: skip | fail | reprocess` for `incremental_mode: file` entities: what a run does with a previously ingested file whose size or mtime changed (#1367). `skip` is the default and today's behaviour. `fail` reports the file `failed`, unread, so the run exits 1. `reprocess` reads it again, and its report entry carries `reprocessed: {size, mtime, processed_at}`, the record it replaces; `floe validate` refuses it with `sink.write_mode: append`.
+- New optional `incremental.on_changed_file: skip | fail | reprocess` for `incremental_mode: file` entities: what a run does with a previously ingested file whose size or mtime changed (#1367). `skip` is the default and today's behaviour. `fail` reports the file `failed`, unread, so the run exits 1. `reprocess` reads it again, and its report entry carries `reprocessed: {size, mtime, processed_at}`, the record it replaces; `floe validate` refuses it with `sink.write_mode: append`. The manifest carries it as `on_changed_file`, omitted at `skip`; a manifest without it runs with `skip`.
 
 ## v1.4.0
 

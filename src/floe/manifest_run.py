@@ -50,6 +50,7 @@ _CLOUD = ("s3://", "gs://", "gcs://", "az://", "abfss://", "abfs://")
 _WRITE_MODES = ("overwrite", "append", "merge_scd1", "merge_scd2")
 _SEVERITIES = ("warn", "reject", "abort")
 _INCREMENTAL_MODES = ("none", "archive", "file")
+_ON_CHANGED_FILE = ("skip", "fail", "reprocess")
 _ABSENT = object()  # an omitted field keeps its default; an explicit `null` is refused
 
 
@@ -224,6 +225,8 @@ def _entity(m: Json, named_local: bool) -> EntityConfig:
         name,
         "incremental_mode",
     )
+    # an older manifest has no policy: `skip`, as before it existed
+    on_changed = _pick(m.get("on_changed_file", _ABSENT), _ON_CHANGED_FILE, "skip", name, "on_changed_file")  # fmt: skip
     return EntityConfig.model_validate(
         {
             "id": m["name"],
@@ -231,6 +234,7 @@ def _entity(m: Json, named_local: bool) -> EntityConfig:
             "metadata": _entity_metadata(m),
             "domain": m.get("domain"),
             "incremental_mode": incremental,
+            "incremental": {"on_changed_file": on_changed},
             "state": {"path": m["state_path"]} if m.get("state_path") else None,
             "source": source,
             "sink": sink,

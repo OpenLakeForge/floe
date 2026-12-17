@@ -117,6 +117,7 @@
       "policy_severity": "warn",
       "write_mode": "overwrite",
       "incremental_mode": "file",
+      "on_changed_file": "fail",
       "schema": {
         "columns": [
           {
