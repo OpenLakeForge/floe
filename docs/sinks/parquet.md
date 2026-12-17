@@ -64,6 +64,10 @@ Polars cause most of it, neither a leak:
 - Polars' allocator (jemalloc) keeps freed buffers resident for a while, one cache per worker
   thread, so the more cores, the larger the retained memory.
 
+An Avro input is decoded one group of whole data blocks at a time, up to one input chunk of rows,
+so its memory does not grow with the file. A block is never split: an Avro file written as a single
+data block is read whole, with a peak RSS of about three times the file size.
+
 These environment variables lower the peak at some cost in speed:
 
 | Variable | Effect | Cost |

@@ -5,6 +5,8 @@ All notable changes to Floe are documented in this file.
 ## Unreleased
 
 - New optional `incremental.on_changed_file: skip | fail | reprocess` for `incremental_mode: file` entities: what a run does with a previously ingested file whose size or mtime changed (#1367). `skip` is the default and today's behaviour. `fail` reports the file `failed`, unread, so the run exits 1. `reprocess` reads it again, and its report entry carries `reprocessed: {size, mtime, processed_at}`, the record it replaces; `floe validate` refuses it with `sink.write_mode: append`. The manifest carries it as `on_changed_file`, omitted at `skip`; a manifest without it runs with `skip`.
+- A `json_mode: array` source is now decoded one element at a time instead of as one in-memory document (#1461): peak memory no longer grows with the file (a 500 MiB array read in about 110 MiB instead of 6.5 GiB). Rows, exact decimal tokens and error codes are unchanged; a JSON syntax error still fails the file before any row is written. A file whose root is not an array is still parsed whole.
+- An Avro input is now read one group of whole data blocks at a time instead of whole, so its memory no longer grows with the file: reading a 1 GiB Avro file with 8,000-row blocks peaks at about 490 MiB RSS instead of 2.5 GiB (#1460). A file written as a single data block is still read whole.
 
 ## v1.4.0
 
