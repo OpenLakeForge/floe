@@ -4,6 +4,8 @@ All notable changes to Floe are documented in this file.
 
 ## Unreleased
 
+- New `floe run --local <dir> [--input <file>]` tests the selected entities against local data (#1512). It validates the config as written, then runs a copy of the resolved entities that writes the outputs, the state and the reports only under `<dir>`: storage bindings, catalogs and lineage are dropped, accepted sinks become Parquet and rejected sinks CSV, merges become `overwrite`, and settings Parquet refuses (schema evolution, Iceberg/Delta, merge and partition settings) and `sink.archive` are dropped. Each dropped setting is printed and listed in `run.summary.json` under the new optional `local.dropped`. `--input` reads a local sample instead of `source.path`.
+
 ## v1.4.0
 
 Floe 1.4 accepts configs with `version:` up to `"1.4"` and generates manifests with `spec_version: "1.4"`; use
