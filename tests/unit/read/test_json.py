@@ -7,7 +7,8 @@ import pytest
 
 from floe.config.types import ColumnConfig, SourceOptions
 from floe.errors import FloeIoError
-from floe.read.json import JsonChunk, parse_selector, read_json
+from floe.read import json as json_module
+from floe.read.json import JsonChunk, json_records, parse_selector, read_json
 
 
 def column(name: str, source: str | None = None, kind: str = "string") -> ColumnConfig:
@@ -199,3 +200,100 @@ def test_decimal_column_keeps_the_json_number_token(tmp_path: Path) -> None:
         "123456789012345678901234.5",
         "0.1",
     )
+
+
+STREAMED = (
+    ' \n[ {"id":1,"amt":12345.678901234567890,"n":{"a":[1,[2,{"b":"]}"}]]}},\n'
+    '{"id":22,"amt":-0.10,"s":"q\\"[{,é😀\\u00e9"} ,{"id":333,"amt":1E+2,"s":null}]\n'
+)
+
+
+@pytest.mark.parametrize("block", [1, 2, 3, 5, 1 << 20])
+def test_array_streams_elements_across_block_edges(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, block: int
+) -> None:
+    monkeypatch.setattr(json_module, "JSON_ARRAY_BLOCK_CHARS", block)
+    (chunk,) = read(
+        tmp_path,
+        STREAMED,
+        column("id"),
+        column("amt", kind="decimal(38,20)"),
+        column("b", "n.a[1][1].b"),
+        column("s"),
+        cast_mode="coerce",
+    )
+    assert chunk.df.rows() == [
+        ("1", "12345.678901234567890", "]}", None),
+        ("22", "-0.10", None, 'q"[{,é😀é'),
+        ("333", "1E+2", None, None),
+    ]
+
+
+def test_array_yields_records_before_reading_the_rest(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(json_module, "JSON_ARRAY_BLOCK_CHARS", 4)
+    path = tmp_path / "in.json"
+    path.write_text('[{"a":1},{"a":2},' + " " * 64 + "{")
+    records = json_records(path, "array")
+    assert next(records) == ("index 0", {"a": 1})
+    assert next(records) == ("index 1", {"a": 2})
+    with pytest.raises(FloeIoError, match="json parse error: "):
+        next(records)
+
+
+@pytest.mark.parametrize(
+    ("content", "message"),
+    [
+        (
+            '[{"a":1},\n {"a":2} {"a":3}]',
+            "Expecting ',' delimiter: line 2 column 10 (char 19)",
+        ),
+        ('[{"a":1},\n{"a":2}', "Expecting ',' delimiter: line 2 column 8 (char 17)"),
+        ('[{"a":1},]', "Expecting value: line 1 column 10 (char 9)"),
+        (
+            '[{"a":1},\n  {"a":"x',
+            "Unterminated string starting at: line 2 column 8 (char 17)",
+        ),
+        ('[{"a":1}]\n {"b":2}', "Extra data: line 2 column 2 (char 11)"),
+        ('[1, {"a":2} x]', "Expecting ',' delimiter: line 1 column 13 (char 12)"),
+        (
+            '[{"a":"\\ud800"}, {"a":2} x]',
+            "Expecting ',' delimiter: line 1 column 26 (char 25)",
+        ),
+        ('{"a":1} x', "Extra data: line 1 column 9 (char 8)"),
+        ("", "Expecting value: line 1 column 1 (char 0)"),
+    ],
+)
+@pytest.mark.parametrize("block", [1, 3, 1 << 20])
+def test_array_parse_errors_keep_whole_file_positions(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    content: str,
+    message: str,
+    block: int,
+) -> None:
+    """A syntax error wins over an earlier non-object or surrogate, as in one whole-file parse."""
+    monkeypatch.setattr(json_module, "JSON_ARRAY_BLOCK_CHARS", block)
+    with pytest.raises(FloeIoError) as e:
+        read(tmp_path, content, column("a"))
+    assert (str(e.value), e.value.code) == (
+        f"json parse error: {message}",
+        "io_read_error",
+    )
+
+
+@pytest.mark.parametrize(
+    ("content", "message"),
+    [
+        ('[{"a":1}, 2, {"a":"\\ud800"}]', "json parse error: "),
+        ('[{"a":1}, 2, {"a":3}]', "expected json object at index 1"),
+        ('  {"a":1}  ', "expected json array at root"),
+    ],
+)
+def test_array_semantic_errors_come_after_the_whole_parse(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, content: str, message: str
+) -> None:
+    monkeypatch.setattr(json_module, "JSON_ARRAY_BLOCK_CHARS", 2)
+    with pytest.raises(FloeIoError, match=message):
+        read(tmp_path, content, column("a"))

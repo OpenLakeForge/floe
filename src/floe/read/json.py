@@ -2,10 +2,11 @@
 
 import json
 import math
+import re
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, NoReturn, Self
+from typing import Any, NoReturn, Self, TextIO
 
 import polars as pl
 
@@ -20,6 +21,8 @@ JSON_CHUNK_ROWS = 1_000_000
 # in memory, so 8 MiB costs about 130 MiB); larger files parse twice (key pass, then chunks).
 # Upgrade path: build the first chunk's rows while probing.
 JSON_SINGLE_PASS_BYTES = 8 * 1024 * 1024
+JSON_ARRAY_BLOCK_CHARS = 1 << 20
+_JSON_NON_WS = re.compile(r"[^ \t\n\r]")
 
 
 @dataclass(frozen=True)
@@ -149,13 +152,93 @@ def _int(text: str) -> float:
 
 def json_loads(text: str) -> Any:
     """`json.loads` with serde's rules: no NaN/Infinity, big numbers kept, unpaired surrogates rejected."""
-    value = json.loads(
-        text, parse_constant=_reject_constant, parse_float=_float, parse_int=_int
+    return _no_surrogates(
+        json.loads(
+            text, parse_constant=_reject_constant, parse_float=_float, parse_int=_int
+        )
     )
+
+
+def _no_surrogates(value: Any) -> Any:
     # serde rejects unpaired surrogate escapes; Python keeps them and only fails later
     # ponytail: a second pass over each value; a parse_string hook would avoid it
     json.dumps(value, ensure_ascii=False).encode("utf-8")
     return value
+
+
+_DECODER = json.JSONDecoder(
+    parse_constant=_reject_constant, parse_float=_float, parse_int=_int
+)
+
+
+def _array_items(handle: TextIO, block: int) -> Iterator[Any]:
+    """The root array's elements one by one, decoded as `json_loads` decodes the whole file.
+
+    `buf[pos:]` is still unread; `skipped` characters and `lines` newlines were dropped before `buf`,
+    so errors carry whole-file positions.
+    """
+    buf, pos, skipped, lines, line_start, eof = "", 0, 0, 0, 0, False
+
+    def fill() -> bool:
+        nonlocal buf, pos, skipped, lines, line_start, eof
+        newline = buf.rfind("\n", 0, pos)
+        if newline >= 0:
+            lines += buf.count("\n", 0, pos)
+            line_start = skipped + newline + 1
+        # read at least what is held, so an element longer than a block is decoded O(log n) times
+        more = handle.read(max(block, len(buf) - pos))
+        buf, skipped, pos, eof = buf[pos:] + more, skipped + pos, 0, not more
+        return not eof
+
+    def fail(message: str, at: int) -> NoReturn:
+        newline = buf.rfind("\n", 0, at)
+        column = at - newline if newline >= 0 else skipped + at - line_start + 1
+        line = lines + buf.count("\n", 0, at) + 1
+        raise ValueError(
+            f"{message}: line {line} column {column} (char {skipped + at})"
+        )
+
+    def next_char() -> str:
+        nonlocal pos
+        while not (found := _JSON_NON_WS.search(buf, pos)):
+            pos = len(buf)
+            if not fill():
+                return ""
+        pos = found.start()
+        return buf[pos]
+
+    if next_char() != "[":
+        # ponytail: an object or scalar root is parsed whole to report the same error; it never yields rows
+        handle.seek(0)
+        json_loads(handle.read())
+        raise FloeIoError("expected json array at root", code="io_read_error")
+    pos += 1
+    if next_char() == "]":
+        pos += 1
+    else:
+        while True:
+            next_char()
+            try:
+                value, end = _DECODER.raw_decode(buf, pos)
+            except json.JSONDecodeError as err:
+                if eof:
+                    fail(err.msg, err.pos)
+                fill()
+                continue
+            # a number cut at a block edge (`1`, `1.`, `1e+`) decodes; it is whole only with 3 chars after it
+            if end + 3 > len(buf) and not eof:
+                fill()
+                continue
+            pos = end
+            yield value
+            separator = next_char()
+            pos += 1
+            if separator == "]":
+                break
+            if separator != ",":
+                fail("Expecting ',' delimiter", pos - 1)
+    if next_char():
+        fail("Extra data", pos)
 
 
 def json_records(path: Path, mode: str) -> Iterator[tuple[str, Any]]:
@@ -181,23 +264,35 @@ def json_records(path: Path, mode: str) -> Iterator[tuple[str, Any]]:
                         )
                     yield f"line {number}", value
             return
-        # ponytail: array mode parses the whole file in memory; stream if arrays outgrow it
-        try:
-            array: Any = json_loads(path.read_text(encoding="utf-8"))
-        except ValueError as err:
-            raise FloeIoError(f"json parse error: {err}", code="io_read_error") from err
+        # reported once the whole array parsed, in the order a single parse found them:
+        # syntax errors, then unpaired surrogates, then non-objects
+        unpaired: ValueError | None = None
+        bad: int | None = None
+        with path.open(encoding="utf-8") as handle:
+            try:
+                for index, value in enumerate(
+                    _array_items(handle, JSON_ARRAY_BLOCK_CHARS)
+                ):
+                    try:
+                        _no_surrogates(value)
+                    except ValueError as err:
+                        unpaired = unpaired or err
+                    if bad is None and not _is(value, dict):
+                        bad = index
+                    if unpaired is None and bad is None:
+                        yield f"index {index}", value
+                if unpaired is not None:
+                    raise unpaired
+            except ValueError as err:  # includes UnicodeDecodeError
+                raise FloeIoError(
+                    f"json parse error: {err}", code="io_read_error"
+                ) from err
     except OSError as err:
         raise FloeIoError(
             f"failed to read json at {path}: {err}", code="io_read_error"
         ) from err
-    if not _is(array, list):
-        raise FloeIoError("expected json array at root", code="io_read_error")
-    for index, value in enumerate(array):
-        if not _is(value, dict):
-            raise FloeIoError(
-                f"expected json object at index {index}", code="io_read_error"
-            )
-        yield f"index {index}", value
+    if bad is not None:
+        raise FloeIoError(f"expected json object at index {bad}", code="io_read_error")
 
 
 def read_json(

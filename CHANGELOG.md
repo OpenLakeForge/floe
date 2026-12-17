@@ -4,6 +4,8 @@ All notable changes to Floe are documented in this file.
 
 ## Unreleased
 
+- A `json_mode: array` source is now decoded one element at a time instead of as one in-memory document (#1461): peak memory no longer grows with the file (a 500 MiB array read in about 110 MiB instead of 6.5 GiB). Rows, exact decimal tokens and error codes are unchanged; a JSON syntax error still fails the file before any row is written. A file whose root is not an array is still parsed whole.
+
 ## v1.4.0
 
 Floe 1.4 accepts configs with `version:` up to `"1.4"` and generates manifests with `spec_version: "1.4"`; use
