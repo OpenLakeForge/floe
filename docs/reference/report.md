@@ -63,6 +63,7 @@ Golden example files live under `example/report/run_2026-01-19T10-23-45Z/`.
 - `results`: Totals for files, rows, accepted/rejected rows, warnings, errors.
 - `files`: Per-file outcomes and validation summary.
   - `input_size` (integer or `null`) and `input_mtime` (string or `null`): the size in bytes and modification time listed for `input_file`, the values that feed the incremental state and `input_hash`. `null` when the storage does not report them. Use them to check that the file behind `input_file` is still the one that was validated.
+  - `reprocessed` (optional): present when `incremental.on_changed_file: reprocess` read a changed file again. It holds the state record the run replaces: `size`, `mtime` and `processed_at` of the earlier ingestion. `floe state forget` does not set it.
 - `timings_ms`: Where the entity spent wall-clock time (see below).
 
 ### `timings_ms` (entity report)
@@ -148,10 +149,13 @@ Per-file status:
 - `success`: No errors for the file.
 - `rejected`: Rows were rejected and written to the rejected output.
 - `aborted`: The file triggered abort behavior.
-- `failed`: Technical error (I/O, parsing, unexpected failure).
+- `failed`: Technical error (I/O, parsing, unexpected failure), or, with
+  `incremental.on_changed_file: fail`, a previously ingested file whose size or mtime changed: it was not read,
+  carries `skip_reason: already_ingested_changed`, and counts one error.
 - `skipped`: The file was not read. `skip_reason` says why:
   - `already_ingested`: `incremental_mode: file` state already holds the file.
-  - `already_ingested_changed`: the same, but its size or mtime changed (with a warning).
+  - `already_ingested_changed`: the same, but its size or mtime changed (with a warning). See
+    `incremental.on_changed_file` in [config](config.md#incremental-optional).
   - `active_claim`: another live run has claimed the file.
   - `already_committed` (0.8): an `append` to Iceberg retried a batch whose rows a dead run
     already committed (the snapshot's `floe.input_hash` matches), so the file is marked done

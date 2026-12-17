@@ -162,11 +162,14 @@ def claim_inputs(
     inputs: list[InputFile],
     barrier: bool = False,
     dated: Callable[[str], date | None] | None = None,
+    reprocess: bool = False,
 ) -> ClaimOutcome:
     """`barrier` (merge modes): while another run's claim is live, every input waits as `active_claim`.
 
     `dated`: an input's partition date; an unclaimed one dated before `pruned_before` is dropped, as a later
     window would not list it (a run that listed before another pruned would re-ingest it).
+
+    `reprocess`: a `files` entry whose size or mtime changed is pending again; its record stays until `promote`.
     """
     if not inputs:
         return ClaimOutcome([], None, [], [], {})
@@ -189,8 +192,9 @@ def claim_inputs(
             # a claimed one is a retry: the window is held back to it
             if day and day.isoformat() < (state.pruned_before or "") and f.source_uri not in expired and f.source_uri not in state.claims:  # fmt: skip
                 continue
-            if f.source_uri in state.files:
-                processed.append((f, state.files[f.source_uri]))
+            rec = state.files.get(f.source_uri)
+            if rec is not None and not (reprocess and (rec.size, rec.mtime) != (f.source_size, f.source_mtime)):  # fmt: skip
+                processed.append((f, rec))
             elif blocked or f.source_uri in state.claims:
                 active.append(f.source_uri)
             else:

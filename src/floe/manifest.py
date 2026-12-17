@@ -200,6 +200,7 @@ def _entity(entity: EntityConfig, ctx: _Context, default_domain: str | None) -> 
     )
     accepted = _Target(ctx, sink.accepted)
     rejected = sink.rejected and _Target(ctx, sink.rejected)
+    on_changed = entity.incremental.on_changed_file
     tags = {
         k: v
         for k, v in (
@@ -257,6 +258,7 @@ def _entity(entity: EntityConfig, ctx: _Context, default_domain: str | None) -> 
             "policy_severity": entity.policy.severity,
             "write_mode": sink.write_mode,
             "incremental_mode": entity.incremental_mode,
+            **_put({}, on_changed_file=on_changed if on_changed != "skip" else None),
             "schema": _put(
                 {
                     "columns": [

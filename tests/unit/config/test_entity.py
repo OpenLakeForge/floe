@@ -720,3 +720,31 @@ def test_min_rows_per_file_parses_with_its_rule_severity() -> None:
 def test_min_rows_per_file_errors(value: object, expected: str) -> None:
     overrides = {"policy": {"severity": "warn", "min_rows_per_file": value}}
     assert message(entity(**overrides)) == expected
+
+
+@pytest.mark.parametrize("policy", ["skip", "fail", "reprocess"])
+def test_on_changed_file_values(policy: str) -> None:
+    parsed = parse_entity(
+        entity(incremental={"on_changed_file": f" {policy.title()} "})
+    )
+    assert parsed.incremental.on_changed_file == policy
+
+
+def test_on_changed_file_defaults_to_skip() -> None:
+    assert parse_entity(entity()).incremental.on_changed_file == "skip"
+    assert parse_entity(entity(incremental={})).incremental.on_changed_file == "skip"
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (
+            {"on_changed_file": "retry"},
+            "unsupported value at entity.incremental.on_changed_file: retry (allowed: skip, fail, reprocess)",
+        ),
+        ({"bogus": 1}, "unknown field entity.incremental.bogus"),
+        ([], "expected map at entity.incremental"),
+    ],
+)
+def test_on_changed_file_errors(value: object, expected: str) -> None:
+    assert message(entity(incremental=value)) == expected

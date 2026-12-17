@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from floe.pii import PiiColumn
 
 IncrementalMode = Literal["none", "archive", "file"]
+OnChangedFile = Literal["skip", "fail", "reprocess"]
 PolicySeverity = Literal["warn", "reject", "abort"]
 SchemaEvolutionMode = Literal["strict", "add_columns"]
 SchemaEvolutionIncompatibleAction = Literal["fail"]
@@ -28,6 +29,10 @@ class EntityMetadata(_Model):
 
 class EntityStateConfig(_Model):
     path: str | None
+
+
+class IncrementalConfig(_Model):
+    on_changed_file: OnChangedFile = "skip"
 
 
 class PolicyConfig(_Model):
@@ -255,6 +260,7 @@ class EntityConfig(_Model):
     domain: str | None
     runner: str | None = None
     incremental_mode: IncrementalMode
+    incremental: IncrementalConfig = IncrementalConfig()
     state: EntityStateConfig | None
     source: SourceConfig
     sink: SinkConfig

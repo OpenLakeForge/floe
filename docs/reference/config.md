@@ -23,6 +23,8 @@ entities:
     domain: "sales"
     metadata: { ... }
     incremental_mode: "file"
+    incremental:
+      on_changed_file: "skip"
     state:
       path: "./state/customer.json"
     source:
@@ -251,6 +253,20 @@ otherwise (and in all `0.1`/`0.2` configs) its identity is the bare `name`.
 - For backward compatibility, `sink.archive` without `incremental_mode` is still
   treated as archive mode, but new configs should set `incremental_mode: archive`
   explicitly.
+
+### `incremental` (optional)
+
+- `incremental.on_changed_file` (optional): what an `incremental_mode: file` run does with a file already in the
+  state whose size or mtime changed (a partner re-sent a corrected file under the same URI).
+  - `skip` (default): the file is `skipped` with `skip_reason: already_ingested_changed` and a warning.
+  - `fail`: the file is reported `failed`, unread, with `skip_reason: already_ingested_changed`, and the run
+    exits `1`. The entity's other files are still written and recorded.
+  - `reprocess`: the file is read again as a pending file. Its report entry carries `reprocessed`, the record it
+    replaces (see [Run report](report.md)). Under `merge_scd1` / `merge_scd2` the re-sent rows become current,
+    even over values that newer files wrote since; under `overwrite` the output is the batch the run lists.
+    Refused with `sink.write_mode: append`, because Floe does not delete the old rows: remove them and run
+    `floe state forget` instead.
+- See [Re-ingest A Changed File](../concepts/incremental.md#re-ingest-a-changed-file).
 
 ### `state` (optional)
 

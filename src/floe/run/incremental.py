@@ -80,7 +80,9 @@ def state_uri(entity: EntityConfig, config_dir: Path, storages: StoragesConfig |
     return uri, storage_client(definition)
 
 
-def skipped_report(uri: str, reason: str, warning: str | None = None) -> dict[str, Any]:
+def skipped_report(uri: str, reason: str, warning: str | None = None, status: str = "skipped") -> dict[str, Any]:  # fmt: skip
+    """A file that was not read; `status` "failed" counts `warning` as the error."""
+    failed = status == "failed"
     mismatch: dict[str, Any] = {
         "declared_columns_count": 0,
         "input_columns_count": 0,
@@ -92,7 +94,7 @@ def skipped_report(uri: str, reason: str, warning: str | None = None) -> dict[st
         mismatch["warning"] = warning
     return {
         "input_file": uri,
-        "status": "skipped",
+        "status": status,
         "row_count": 0,
         "accepted_count": 0,
         "rejected_count": 0,
@@ -104,7 +106,11 @@ def skipped_report(uri: str, reason: str, warning: str | None = None) -> dict[st
             "errors_path": None,
             "archived_path": None,
         },
-        "validation": {"errors": 0, "warnings": int(bool(warning)), "rules": []},
+        "validation": {
+            "errors": int(failed),
+            "warnings": int(bool(warning) and not failed),
+            "rules": [],
+        },
     }
 
 
@@ -118,11 +124,15 @@ def skipped_reports(
         if (rec.size, rec.mtime) == (f.source_size, f.source_mtime):
             out.append(skipped_report(f.source_uri, "already_ingested"))
             continue
-        msg = (
-            f"entity.name={entity.name} incremental_mode=file skipping previously ingested file with changed metadata: {f.source_uri} "
-            f"(recorded size={rec.size}, mtime={rec.mtime}; current size={f.source_size}, mtime={f.source_mtime}); "
+        change = (
+            f"{f.source_uri} (recorded size={rec.size}, mtime={rec.mtime}; current size={f.source_size}, mtime={f.source_mtime}); "
             f"run `floe state forget --entity {entity.name} --file {f.source_uri}` to re-ingest it"
         )  # fmt: skip
+        if entity.incremental.on_changed_file == "fail":
+            msg = f"entity.name={entity.name} incremental.on_changed_file=fail previously ingested file changed: {change}"  # fmt: skip
+            out.append(skipped_report(f.source_uri, "already_ingested_changed", msg, "failed"))  # fmt: skip
+            continue
+        msg = f"entity.name={entity.name} incremental_mode=file skipping previously ingested file with changed metadata: {change}"  # fmt: skip
         out.append(skipped_report(f.source_uri, "already_ingested_changed", msg))
     out += [
         skipped_report(
@@ -136,7 +146,7 @@ def skipped_reports(
 
 def _emit_skipped(emit: Emitter, entity: str, reports: list[dict[str, Any]]) -> None:
     for r in reports:
-        emit("file_finished", entity=entity, input=r["input_file"], status="skipped",
+        emit("file_finished", entity=entity, input=r["input_file"], status=r["status"],
              skip_reason=r["skip_reason"], rows=0, accepted=0, rejected=0, elapsed_ms=0)  # fmt: skip
 
 
@@ -159,6 +169,8 @@ class Incremental:
         self.uri = ""
         self.claimed: Loaded | None = None
         self.expired: dict[str, Claim] = {}  # the dead runs' claims this run took over
+        # `on_changed_file: reprocess`: the records this run replaces, by URI
+        self.reprocessed: dict[str, FileState] = {}
         # the file reports, set once the sink step is done
         self.committed: list[dict[str, Any]] | None = None
         self.writing = False  # the accepted sink write started
@@ -178,11 +190,13 @@ class Incremental:
             claimed, self.expired = claim_all(self.client, self.uri, e.name, self.run_id, inputs)  # fmt: skip
             self._hold(claimed, emit)
             return inputs, []
-        got = claim_inputs(self.client, self.uri, e.name, self.run_id, inputs, e.sink.write_mode.startswith("merge"), self.dated)  # fmt: skip
+        got = claim_inputs(self.client, self.uri, e.name, self.run_id, inputs, e.sink.write_mode.startswith("merge"), self.dated, e.incremental.on_changed_file == "reprocess")  # fmt: skip
         reports = skipped_reports(e, got.already_processed, got.active_claims)
         _emit_skipped(emit, e.name, reports)
         self.expired = got.expired
         if got.claimed:
+            done = got.claimed.state.files
+            self.reprocessed = {f.source_uri: done[f.source_uri] for f in got.pending if f.source_uri in done}  # fmt: skip
             self._hold(got.claimed, emit)
         return got.pending, reports
 
@@ -310,7 +324,8 @@ class Incremental:
         An abort still writes the files before it, so it promotes those and releases the rest;
         under `overwrite` it releases them all, as the retry rebuilds the output from every file.
         """
-        status, _ = run_outcome([f["status"] for f in files])
+        # a file failed unread (`on_changed_file: fail`) holds no claim, so the others still promote
+        status, _ = run_outcome([f["status"] for f in files if "skip_reason" not in f])
         if status == "failed" or (status == "aborted" and self.entity.sink.write_mode == "overwrite"):  # fmt: skip
             return self.release()
         if claimed := self._end():

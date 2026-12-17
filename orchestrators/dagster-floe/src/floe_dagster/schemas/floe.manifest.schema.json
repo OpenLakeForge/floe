@@ -946,6 +946,14 @@
               "file"
             ]
           },
+          "on_changed_file": {
+            "type": "string",
+            "enum": [
+              "skip",
+              "fail",
+              "reprocess"
+            ]
+          },
           "schema": {
             "type": "object",
             "additionalProperties": false,

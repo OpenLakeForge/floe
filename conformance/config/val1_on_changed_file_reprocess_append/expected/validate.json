@@ -1,0 +1,4 @@
+{
+  "ok": false,
+  "error": "entity.name=orders incremental.on_changed_file=reprocess conflicts with sink.write_mode=append: the old rows would stay; remove them and run `floe state forget` instead"
+}
