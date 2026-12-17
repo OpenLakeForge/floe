@@ -214,11 +214,13 @@ def _in_namespace(tag: str, namespace: str | None) -> bool:
     return namespace is None or tag[1:].partition("}")[0] == namespace
 
 
-def xml_columns(path: Path, options: SourceOptions) -> list[str]:
-    """Sorted child element names of the first row: the column probe."""
+def xml_columns(path: Path, options: SourceOptions, rows: int = 1) -> list[str]:
+    """Sorted child element names of the first `rows` rows: the column probe."""
     row_tag, namespace, _ = _options(options)
+    seen: set[str] = set()
+    count = 0
     try:
-        row = None  # the first matching element in document order, read once it closes
+        row = None  # the next matching element in document order, read once it closes
         for event, element in ET.iterparse(path, events=("start", "end")):
             if (
                 row is None
@@ -227,17 +229,22 @@ def xml_columns(path: Path, options: SourceOptions) -> list[str]:
             ):
                 row = element
             elif element is row and event == "end":
-                return sorted(
-                    {
-                        c.tag.rpartition("}")[2]
-                        for c in element
-                        if _in_namespace(c.tag, namespace)
-                    }
+                seen.update(
+                    c.tag.rpartition("}")[2]
+                    for c in element
+                    if _in_namespace(c.tag, namespace)
                 )
+                count += 1
+                if count >= rows:
+                    break
+                row = None
+                element.clear()  # bounded memory over the sample
     except ET.ParseError as err:
         raise FloeIoError(f"xml parse error: {err}", code="io_read_error") from err
     except OSError as err:
         raise FloeIoError(
             f"failed to read xml at {path}: {err}", code="io_read_error"
         ) from err
-    raise FloeIoError(f"row_tag={row_tag} not found in xml", code="io_read_error")
+    if not count:
+        raise FloeIoError(f"row_tag={row_tag} not found in xml", code="io_read_error")
+    return sorted(seen)
