@@ -220,11 +220,14 @@ def _array_items(handle: TextIO, block: int) -> Iterator[Any]:
             next_char()
             try:
                 value, end = _DECODER.raw_decode(buf, pos)
-            except json.JSONDecodeError as err:
-                if eof:
+            # a hook's ValueError may be a cut token too (`1000` of `1000e-300` is out of range)
+            except ValueError as err:
+                if not eof:
+                    fill()
+                    continue
+                if isinstance(err, json.JSONDecodeError):
                     fail(err.msg, err.pos)
-                fill()
-                continue
+                raise
             # a number cut at a block edge (`1`, `1.`, `1e+`) decodes; it is whole only with 3 chars after it
             if end + 3 > len(buf) and not eof:
                 fill()

@@ -297,3 +297,14 @@ def test_array_semantic_errors_come_after_the_whole_parse(
     monkeypatch.setattr(json_module, "JSON_ARRAY_BLOCK_CHARS", 2)
     with pytest.raises(FloeIoError, match=message):
         read(tmp_path, content, column("a"))
+
+
+@pytest.mark.parametrize("block", [1, 4, 1 << 20])
+def test_array_number_cut_inside_an_out_of_range_mantissa_is_read_whole(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, block: int
+) -> None:
+    """A block edge in `1000…0e-300` must not surface the prefix's "number out of range"."""
+    monkeypatch.setattr(json_module, "JSON_ARRAY_BLOCK_CHARS", block)
+    content = '[{"n":' + " " * ((1 << 20) - 316) + "1" + "0" * 309 + "e-300}]"
+    (chunk,) = read(tmp_path, content, column("n"))
+    assert chunk.df.rows() == [("1000000000.0",)]
