@@ -53,10 +53,8 @@ def diff_entity(entity: EntityConfig, path: Path) -> list[Change]:
     chunks = read_chunks(entity, path, names)
     if src.format == "json":
         probe = json_input_columns(path, src.options.json_mode or "array")
-    elif (
-        src.format == "xml"
-    ):  # a union over the sample: one row cannot show a column is absent
-        probe = xml_columns(path, src.options, _XML_PROBE_ROWS)
+    elif src.format == "xml":  # the run compares the first row's columns
+        probe = xml_columns(path, src.options)
     else:
         first = next(chunks)
         probe, chunks = list(first[1].columns), chain([first], chunks)
@@ -71,8 +69,16 @@ def diff_entity(entity: EntityConfig, path: Path) -> list[Change]:
     ):  # an attribute selector reads no element, so the probe cannot judge it
         xml_roots = {n: _xml_root(c.source or c.name) for n, c in pairs}
         roots = {n: normalize_name(r, strategy) for n, r in xml_roots.items() if r is not None}  # fmt: skip
-    inputs = {normalize_name(n, strategy) for n in probe or []}
-    gone = {n for n, r in roots.items() if probe is not None and r not in (n, *inputs)}  # fmt: skip
+    # a nested selector is judged over the sample: one row cannot show it is absent
+    seen = (
+        xml_columns(path, src.options, _XML_PROBE_ROWS)
+        if src.format == "xml"
+        else probe
+    )
+    inputs = {normalize_name(n, strategy) for n in seen or []}
+    # an XML root is judged on its own: a nested selector may normalise to its root's name
+    exempt = src.format == "json"
+    gone = {n for n, r in roots.items() if probe is not None and r not in ((n, *inputs) if exempt else inputs)}  # fmt: skip
     missing = set(mismatch.missing) | gone
     out = [Change("breaking", f"schema.columns[{c.name}]", "missing from the file") for n, c in pairs if n in missing]  # fmt: skip
     out += [Change("additive", f"schema.columns[{n}]", "extra in the file") for n in mismatch.extra if n not in roots.values()]  # fmt: skip

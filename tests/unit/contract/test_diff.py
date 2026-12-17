@@ -202,10 +202,19 @@ def test_xml_nested_selector_absent_from_the_sample_is_missing(tmp_path: Path) -
     ]
 
 
-def test_xml_top_level_column_in_a_later_row_is_not_missing(tmp_path: Path) -> None:
+def test_xml_nested_selector_normalising_to_its_root_is_still_missing(tmp_path: Path) -> None:  # fmt: skip
+    schema = "{columns: [{name: o, source: order/_, type: string}], normalize_columns: {enabled: true, strategy: snake_case}}"  # fmt: skip
+    assert findings(tmp_path, XML, schema, "<rows><row/></rows>", "xml") == [
+        ("breaking", "schema.columns[o]")
+    ]
+
+
+def test_xml_top_level_column_absent_from_the_first_row_is_missing_as_in_the_run(tmp_path: Path) -> None:  # fmt: skip
     schema = "{columns: [{name: id, type: int64}]}"
     sample = "<rows><row/><row><id>1</id></row></rows>"
-    assert findings(tmp_path, XML, schema, sample, "xml") == []
+    assert findings(tmp_path, XML, schema, sample, "xml") == [
+        ("breaking", "schema.columns[id]")
+    ]
 
 
 def test_xml_attribute_selector_is_not_judged_by_element_names(tmp_path: Path) -> None:  # fmt: skip
