@@ -10,6 +10,7 @@ import pytest
 
 from floe.config.parse import parse_config
 from floe.errors import FloeConfigError, FloeRunError
+from floe.report.summary import entity_outcome
 from floe.run import entity as entity_module  # `floe.run` is the public function
 from floe.run import incremental as incremental_module
 from floe.run import run
@@ -147,6 +148,32 @@ def test_an_abort_promotes_the_files_written_before_it(
     assert [f.get("skip_reason") for f in rerun["files"]] == [*skipped, None]
     accepted = pl.read_parquet(tmp_path / "out/accepted/*.parquet")
     assert sorted(accepted["id"].to_list()) == [1, 2, 3]
+
+
+def test_on_changed_file_fail_fails_the_changed_file_and_promotes_the_others(tmp_path: Path) -> None:  # fmt: skip
+    """#1367: the changed file is `failed` unread, so the entity fails; the new file's rows are written, so it is promoted."""
+    setup(tmp_path, state="incremental: {on_changed_file: fail}")
+    config = tmp_path / "config.yml"
+    config.write_text(config.read_text().replace("    sink:", "    sink:\n      write_mode: append"))  # fmt: skip
+    entity = parse_config(config).entities[0]
+    go(entity, tmp_path, "r1")
+    recorded = state(tmp_path)["files"]
+    (tmp_path / "in/orders.csv").write_text("id\n1\n2\n3\n")
+    (tmp_path / "in/new.csv").write_text("id\n4\n")
+    report = go(entity, tmp_path, "r2").report
+    changed, new = (next(f for f in report["files"] if f["input_file"].endswith(n)) for n in ("orders.csv", "new.csv"))  # fmt: skip
+    assert (changed["status"], changed["skip_reason"]) == ("failed", "already_ingested_changed")  # fmt: skip
+    assert changed["mismatch"]["warning"].startswith("entity.name=orders incremental.on_changed_file=fail previously ingested file changed: ")  # fmt: skip
+    assert (changed["validation"]["errors"], changed["validation"]["warnings"]) == (
+        1,
+        0,
+    )
+    assert new["status"] == "success"
+    assert report["results"]["errors_total"] == 1
+    assert entity_outcome(report) == ("failed", 1)
+    files = state(tmp_path)["files"]
+    assert files[changed["input_file"]] == recorded[changed["input_file"]]
+    assert new["input_file"] in files and state(tmp_path)["claims"] == {}
 
 
 @pytest.mark.parametrize(

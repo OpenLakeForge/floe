@@ -184,9 +184,10 @@ mode a run lists only the new files, so the output holds just the latest batch: 
 `append` or a merge mode. Either way the claims are settled
 before the next entity starts, which runs as usual (D36).
 
-If a file URI is already in `files` but its size or mtime changed, Floe reports it as
-`skipped` with `skip_reason: already_ingested_changed` and a warning, and still skips it. The URI is the identity;
-Floe does not automatically reprocess changed files. To ingest the new version, see
+If a file URI is already in `files` but its size or mtime changed, Floe by default reports it as
+`skipped` with `skip_reason: already_ingested_changed` and a warning, and still skips it. The URI is the identity.
+`incremental.on_changed_file` changes that: `fail` reports the file `failed` (exit `1`), and `reprocess` reads it again
+(not with `append`). See [config](../reference/config.md#incremental-optional). To ingest the new version by hand, see
 [Re-ingest A Changed File](#re-ingest-a-changed-file).
 
 ### Re-ingest A Changed File

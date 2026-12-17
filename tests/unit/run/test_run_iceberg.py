@@ -456,6 +456,29 @@ def test_merge_scd1_upserts_and_reports_the_counts(tmp_path: Path, catalog: Loca
     assert out["merge_elapsed_ms"] >= 0 and out["snapshot_id"] is not None
 
 
+def test_on_changed_file_reprocess_merges_a_corrected_file(tmp_path: Path, catalog: LocalCatalog, merges: Merges) -> None:  # fmt: skip
+    """#1367: a re-sent file under `reprocess` is claimed again, and its rows become current."""
+    config(tmp_path, mode="merge_scd1")
+    path = tmp_path / "config.yml"
+    path.write_text(path.read_text().replace("    domain: Sales\n", "    domain: Sales\n    incremental_mode: file\n    incremental: {on_changed_file: reprocess}\n"))  # fmt: skip
+    root = parse_config(path)
+    (tmp_path / "in").mkdir()
+
+    def go(rows: str) -> dict[str, Any]:
+        (tmp_path / "in" / "orders.csv").write_text(rows)
+        return run_entity(root.entities[0], tmp_path, "0.3", storages=root.storages, catalogs=root.catalogs).report  # fmt: skip
+
+    first = go("id,name\n1,a\n2,b\n")["files"][0]
+    f = go("id,name\n1,a\n2,corrected\n")["files"][0]
+    assert f["status"] == "success"
+    assert rows(catalog) == [(1, "a"), (2, "corrected")]
+    old = f["reprocessed"]
+    assert (old["size"], old["mtime"]) == (first["input_size"], first["input_mtime"])
+    assert old["processed_at"] and "reprocessed" not in first
+    state = json.loads((tmp_path / "in/.floe/state/Sales/Orders/state.json").read_text())  # fmt: skip
+    assert state["files"][f["input_file"]]["size"] == f["input_size"]
+
+
 def test_a_merge_forces_out_a_null_key_under_warn(tmp_path: Path, catalog: LocalCatalog, merges: Merges, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
     """NULL never matches in the MERGE's ON, so a merged null key would be inserted again on every run."""
     batches: list[list[Any]] = []

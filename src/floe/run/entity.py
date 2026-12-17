@@ -559,6 +559,8 @@ def _run_entity(
     for r in files:  # the listed size and mtime, the values `input_hash` uses; null for an entry not listed
         m = meta.get(r["input_file"])
         r["input_size"], r["input_mtime"] = (m.source_size, m.source_mtime) if m else (None, None)  # fmt: skip
+        if old := inc.reprocessed.get(r["input_file"]):  # the record this run replaces
+            r["reprocessed"] = {"size": old.size, "mtime": old.mtime, "processed_at": old.processed_at}  # fmt: skip
     by_uri = {r["input_file"]: r for r in files}
     order = {f.source_uri: i for i, f in enumerate(inputs.files)}
     _write_mtime_index(plan)

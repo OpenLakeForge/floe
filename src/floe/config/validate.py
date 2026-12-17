@@ -839,6 +839,14 @@ def _check_state(entity: EntityConfig) -> None:
             "use incremental_mode=archive or remove sink.archive",
             code="config_conflict",
         )
+    # Floe never deletes the old rows, so only an operator who removed them may re-queue an append (`floe state forget`)
+    if entity.incremental.on_changed_file == "reprocess" and entity.sink.write_mode == "append":  # fmt: skip
+        raise _fail(
+            entity,
+            "incremental.on_changed_file=reprocess conflicts with sink.write_mode=append: "
+            "the old rows would stay; remove them and run `floe state forget` instead",
+            code="config_conflict",
+        )
 
 
 def _pii_error(

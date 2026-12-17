@@ -15,10 +15,12 @@ from floe.config.types import (
     EntityStateConfig,
     IcebergPartitionField,
     IcebergSinkOptions,
+    IncrementalConfig,
     IncrementalMode,
     MergeOptions,
     MergeScd2Options,
     NormalizeColumnsConfig,
+    OnChangedFile,
     PiiConfig,
     PolicyConfig,
     PolicySeverity,
@@ -110,6 +112,13 @@ def _state(value: object) -> EntityStateConfig:
     h = yaml_hash(value, "entity.state")
     validate_known_keys(h, "entity.state", ("path",))
     return EntityStateConfig(path=opt_string(h, "path", "entity.state"))
+
+
+def _incremental(value: object) -> IncrementalConfig:
+    h = yaml_hash(value, "entity.incremental")
+    validate_known_keys(h, "entity.incremental", ("on_changed_file",))
+    policy = _or(opt_string(h, "on_changed_file", "entity.incremental"), "skip")
+    return IncrementalConfig(on_changed_file=_choice(policy, get_args(OnChangedFile), "entity.incremental.on_changed_file"))  # fmt: skip
 
 
 def _rate(h: dict[object, object], key: str, ctx: str) -> float | None:
@@ -625,6 +634,7 @@ def parse_entity(
             "domain",
             "runner",
             "incremental_mode",
+            "incremental",
             "state",
             "source",
             "sink",
@@ -646,6 +656,9 @@ def parse_entity(
         if mode is None
         else _choice(mode, get_args(IncrementalMode), "entity.incremental_mode")
     )
+    incremental = (
+        _incremental(h["incremental"]) if "incremental" in h else IncrementalConfig()
+    )
     state = _state(h["state"]) if "state" in h else None
     source = _source(get_value(h, "source", "entity"), source_ref, resource)
     sink = _sink(get_value(h, "sink", "entity"))
@@ -659,6 +672,7 @@ def parse_entity(
         domain=domain,
         runner=opt_string(h, "runner", "entity"),
         incremental_mode=incremental_mode,
+        incremental=incremental,
         state=state,
         source=source,
         sink=sink,
