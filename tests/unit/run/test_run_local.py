@@ -148,3 +148,13 @@ def test_an_id_that_leaves_the_dir_is_refused(tmp_path: Path, entity_id: str) ->
     root = root.model_copy(update={"entities": [orders]})
     with pytest.raises(FloeConfigError, match="not a folder name inside"):
         localize(root, [], tmp_path / "out", None)
+
+
+@pytest.mark.parametrize("other", ["./orders", "orders/accepted"])
+def test_ids_giving_overlapping_folders_are_refused(tmp_path: Path, other: str) -> None:
+    root = config(tmp_path)
+    orders = root.entities[0].model_copy(update={"id": "orders"})
+    twin = root.entities[0].model_copy(update={"id": other, "name": other})
+    root = root.model_copy(update={"entities": [orders, twin]})
+    with pytest.raises(FloeConfigError, match="overlapping folders"):
+        localize(root, [], tmp_path / "out", None)
