@@ -37,6 +37,8 @@ $defs:
         - string
         - 'null'
         pattern: ^\s*(?:[nN][oO][nN][eE]|[aA][rR][cC][hH][iI][vV][eE]|[fF][iI][lL][eE])\s*$
+      incremental:
+        $ref: '#/$defs/entity_incremental'
       state:
         $ref: '#/$defs/entity_state'
       source:
@@ -79,6 +81,15 @@ $defs:
         - 'null'
         items:
           type: string
+  entity_incremental:
+    type: object
+    additionalProperties: false
+    properties:
+      on_changed_file:
+        type:
+        - string
+        - 'null'
+        pattern: ^\s*(?:[sS][kK][iI][pP]|[fF][aA][iI][lL]|[rR][eE][pP][rR][oO][cC][eE][sS][sS])\s*$
   entity_state:
     type: object
     additionalProperties: false
