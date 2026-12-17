@@ -84,7 +84,7 @@ def sink_write(plan: "Plan", sink: str, phase: str) -> Generator[None]:
     plan.sinks[sink] = "committed"
 
 
-def _chunks(entity: EntityConfig, path: Path, names: list[str], head: list[tuple[str, Any]] | None = None) -> Chunks:  # fmt: skip
+def read_chunks(entity: EntityConfig, path: Path, names: list[str], head: list[tuple[str, Any]] | None = None) -> Chunks:  # fmt: skip
     src = entity.source
     match src.format:
         case "csv" | "tsv":
@@ -349,7 +349,7 @@ def run_file(plan: Plan, file: InputFile, path: Path, spill: Path) -> tuple[dict
     file_names = plan.names[: len(plan.names) - len(derived)]
     derived = [e.alias(n) for e, n in zip(derived, plan.names[len(file_names) :], strict=True)]  # fmt: skip
     declared = [n for n in declared_names(entity) if n not in plan.names[len(file_names) :]]  # fmt: skip
-    chunks = _chunks(entity, path, file_names)
+    chunks = read_chunks(entity, path, file_names)
     keys = plan.tracker.snapshot()
 
     def failed(err: FloeIoError, mismatch: MismatchOutcome | None) -> tuple[dict[str, Any], Iterable[pl.DataFrame]]:  # fmt: skip
@@ -373,7 +373,7 @@ def run_file(plan: Plan, file: InputFile, path: Path, spill: Path) -> tuple[dict
             # every record's top-level keys; only a file without records has nothing to compare
             # a file listed as small is parsed once: the read reuses the probe's records (limit 0 keeps none)
             json_keys, head = json_probe(path, entity.source.options.json_mode or "array", JSON_CHUNK_ROWS if file.source_size is not None and file.source_size <= JSON_SINGLE_PASS_BYTES else 0)  # fmt: skip
-            chunks = _chunks(entity, path, file_names, head)
+            chunks = read_chunks(entity, path, file_names, head)
             first, probe = [], declared if json_keys is None else json_keys
         else:  # the first chunk's columns are the input columns the plan compares
             first = [next(chunks)]

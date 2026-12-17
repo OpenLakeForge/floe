@@ -208,9 +208,14 @@ an entity aborted by policy, `1` an error (`error_code` in the message and in
 ## Maintain a contract
 
 Use a new sample, a failing or high-reject run, or a changed workbook as the
-trigger. Reproduce it with a scratch run. Also run an older sample against the
-unedited contract, from a fresh scratch directory, and keep its report as the
-baseline. Then classify the change:
+trigger. For a new sample, start with
+`floe contract diff -c config.yml --entity E --input <sample> --format json`: it
+lists the missing and extra columns, values the declared type does not cast and
+nulls in `nullable: false` columns, each with its class (`breaking`, `loosening`,
+`additive`), and exits non-zero on a breaking one. Then reproduce it with a
+scratch run. Also run an older sample against the unedited contract, from a
+fresh scratch directory, and keep its report as the baseline. Then classify the
+change:
 
 | Observed | Change | Who decides |
 |---|---|---|

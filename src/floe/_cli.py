@@ -20,6 +20,7 @@ from floe.config.profile import (
 from floe.config.project import RootConfig
 from floe.config.types import EntityConfig
 from floe.config.validate import REMOTE_URIS, validate_config
+from floe.contract.diff import diff_entity, render_diff
 from floe.contract.importer import run_import
 from floe.errors import FloeConfigError, FloeError, FloeIoError
 from floe.lineage.observer import run_with_lineage
@@ -210,6 +211,16 @@ def _add_entity(args: argparse.Namespace) -> int:
     return 0
 
 
+def _contract(args: argparse.Namespace) -> int:
+    if args.contract_command == "import":
+        return run_import(args.workbook, args.output_dir, args.domain, args.dry_run, args.check, args.accept_breaking, args.config)  # fmt: skip
+    path = _realpath(args.config)
+    [entity] = select_entities(_load(path, _profile(args.profile), check_runners=False), [args.entity])  # fmt: skip
+    changes = diff_entity(entity, Path(args.input))
+    print(render_diff(entity.name, args.input, changes, args.format))
+    return int(any(c.kind == "breaking" for c in changes))
+
+
 def _forget(args: argparse.Namespace, entity: EntityConfig, root: RootConfig, path: Path, uri: str, client: StorageClient) -> int:  # fmt: skip
     if entity.incremental_mode != "file":
         raise FloeConfigError(
@@ -350,6 +361,12 @@ def _parser() -> argparse.ArgumentParser:
     imp.add_argument("-c", "--config")
     for flag in ("--dry-run", "--check", "--accept-breaking"):
         imp.add_argument(flag, action="store_true")
+    diff = contract.add_parser("diff")
+    diff.add_argument("-c", "--config", required=True)
+    diff.add_argument("-p", "--profile")
+    diff.add_argument("--entity", required=True)
+    diff.add_argument("--input", required=True)
+    diff.add_argument("--format", choices=("text", "json"), default="text")
     state = commands.add_parser("state").add_subparsers(dest="state_command", required=True)  # fmt: skip
     for name in ("inspect", "reset", "forget"):
         command = state.add_parser(name)
@@ -389,7 +406,7 @@ def main() -> int:
         if args.command == "add-entity":
             return _add_entity(args)
         if args.command == "contract":
-            return run_import(args.workbook, args.output_dir, args.domain, args.dry_run, args.check, args.accept_breaking, args.config)  # fmt: skip
+            return _contract(args)
         if args.command == "state":
             return _state(args)
         if args.command == "maintain":

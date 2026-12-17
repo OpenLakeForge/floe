@@ -4,6 +4,8 @@ All notable changes to Floe are documented in this file.
 
 ## Unreleased
 
+- New `floe contract diff -c config.yml --entity <name> --input <file> [--format json]` checks a sample file against an entity's contract without writing anything (#1513). It reports declared columns missing from the file, extra columns, values the declared type does not cast and nulls in a `nullable: false` column, classed `breaking`, `loosening` or `additive` as `floe contract import` classes changes, and exits non-zero on a breaking finding.
+
 ## v1.4.0
 
 Floe 1.4 accepts configs with `version:` up to `"1.4"` and generates manifests with `spec_version: "1.4"`; use
