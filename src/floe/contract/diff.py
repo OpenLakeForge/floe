@@ -18,11 +18,23 @@ from floe.checks.normalize import (
 )
 from floe.config.types import EntityConfig
 from floe.contract.changes import Change, Kind
-from floe.errors import FloeConfigError, FloeRunError
+from floe.errors import FloeRunError
 from floe.read.json import parse_selector
+from floe.read.xml import parse_selector as parse_xml_selector
+from floe.read.xml import xml_columns
 from floe.run.file import read_chunks
 
 _KINDS: tuple[Kind, ...] = get_args(Kind)
+_XML_PROBE_ROWS = 10_000  # the sample rows whose element names are unioned
+
+
+def _xml_root(selector: str) -> str | None:
+    """The row child element an XML selector reads first (its local name); None for an attribute."""
+    try:
+        is_attribute, name = parse_xml_selector(selector)[0]
+    except ValueError:  # the reader rejects it
+        return None
+    return None if is_attribute else name.rpartition(":")[2]
 
 
 def _root(selector: str) -> str:
@@ -36,16 +48,13 @@ def _root(selector: str) -> str:
 def diff_entity(entity: EntityConfig, path: Path) -> list[Change]:
     """Each difference between the file and the contract, classed as the contract edit it calls for."""
     src, columns = entity.source, entity.schema_.columns
-    if src.format == "xml":
-        raise FloeConfigError(
-            "contract diff does not support XML entities yet (#1621)",
-            code="config_not_supported",
-        )
     strategy = resolve_strategy(entity.schema_)
     names = source_names(columns, strategy)
     chunks = read_chunks(entity, path, names)
     if src.format == "json":
         probe = json_input_columns(path, src.options.json_mode or "array")
+    elif src.format == "xml":  # the run compares the first row's columns
+        probe = xml_columns(path, src.options)
     else:
         first = next(chunks)
         probe, chunks = list(first[1].columns), chain([first], chunks)
@@ -55,8 +64,21 @@ def diff_entity(entity: EntityConfig, path: Path) -> list[Change]:
     # a nested selector is matched by its top-level key, which the run does not compare
     pairs = list(zip(names, columns, strict=True))
     roots = {n: normalize_name(_root(c.source or c.name), strategy) for n, c in pairs if src.format == "json"}  # fmt: skip
-    inputs = {normalize_name(n, strategy) for n in probe or []}
-    gone = {n for n, r in roots.items() if probe is not None and r not in (n, *inputs)}  # fmt: skip
+    if (
+        src.format == "xml"
+    ):  # an attribute selector reads no element, so the probe cannot judge it
+        xml_roots = {n: _xml_root(c.source or c.name) for n, c in pairs}
+        roots = {n: normalize_name(r, strategy) for n, r in xml_roots.items() if r is not None}  # fmt: skip
+    # a nested selector is judged over the sample: one row cannot show it is absent
+    seen = (
+        xml_columns(path, src.options, _XML_PROBE_ROWS)
+        if src.format == "xml"
+        else probe
+    )
+    inputs = {normalize_name(n, strategy) for n in seen or []}
+    # an XML root is judged on its own: a nested selector may normalise to its root's name
+    exempt = src.format == "json"
+    gone = {n for n, r in roots.items() if probe is not None and r not in ((n, *inputs) if exempt else inputs)}  # fmt: skip
     missing = set(mismatch.missing) | gone
     out = [Change("breaking", f"schema.columns[{c.name}]", "missing from the file") for n, c in pairs if n in missing]  # fmt: skip
     out += [Change("additive", f"schema.columns[{n}]", "extra in the file") for n in mismatch.extra if n not in roots.values()]  # fmt: skip

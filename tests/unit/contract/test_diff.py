@@ -10,7 +10,7 @@ import pytest
 from floe.config.parse import parse_config
 from floe.contract.changes import classify
 from floe.contract.diff import diff_entity, render_diff
-from floe.errors import FloeConfigError, FloeRunError
+from floe.errors import FloeRunError
 
 
 def findings(tmp_path: Path, source: str, schema: str, sample: str, ext: str = "csv") -> list[tuple[str, str]]:  # fmt: skip
@@ -187,12 +187,48 @@ def test_csv_is_read_chunk_by_chunk(
     assert read_when_checked == [1, 2, 3]  # no chunk is read ahead of its check
 
 
-def test_xml_entities_are_refused(tmp_path: Path) -> None:
-    source = "{format: xml, path: in, options: {row_tag: row}}"
-    with pytest.raises(FloeConfigError) as err:
-        findings(tmp_path, source, "{columns: [{name: id, type: string}]}", "<rows/>", "xml")  # fmt: skip
-    assert str(err.value) == "contract diff does not support XML entities yet (#1621)"
-    assert err.value.code == "config_not_supported"
+XML = "{format: xml, path: in, options: {row_tag: row}}"
+ORDER_ID = "{columns: [{name: oid, source: order/id, type: int64}]}"
+
+
+def test_xml_nested_selector_present_in_a_later_row_is_not_missing(tmp_path: Path) -> None:  # fmt: skip
+    sample = "<rows><row/><row><order><id>1</id></order></row></rows>"
+    assert findings(tmp_path, XML, ORDER_ID, sample, "xml") == []
+
+
+def test_xml_nested_selector_absent_from_the_sample_is_missing(tmp_path: Path) -> None:  # fmt: skip
+    assert findings(tmp_path, XML, ORDER_ID, "<rows><row/></rows>", "xml") == [
+        ("breaking", "schema.columns[oid]")
+    ]
+
+
+def test_xml_nested_selector_normalising_to_its_root_is_still_missing(tmp_path: Path) -> None:  # fmt: skip
+    schema = "{columns: [{name: o, source: order/_, type: string}], normalize_columns: {enabled: true, strategy: snake_case}}"  # fmt: skip
+    assert findings(tmp_path, XML, schema, "<rows><row/></rows>", "xml") == [
+        ("breaking", "schema.columns[o]")
+    ]
+
+
+def test_xml_top_level_column_absent_from_the_first_row_is_missing_as_in_the_run(tmp_path: Path) -> None:  # fmt: skip
+    schema = "{columns: [{name: id, type: int64}]}"
+    sample = "<rows><row/><row><id>1</id></row></rows>"
+    assert findings(tmp_path, XML, schema, sample, "xml") == [
+        ("breaking", "schema.columns[id]")
+    ]
+
+
+def test_xml_attribute_selector_is_not_judged_by_element_names(tmp_path: Path) -> None:  # fmt: skip
+    schema = "{columns: [{name: id, source: '@id', type: int64}]}"
+    assert findings(tmp_path, XML, schema, '<rows><row id="1"/></rows>', "xml") == []
+
+
+def test_xml_type_and_null_checks(tmp_path: Path) -> None:
+    schema = "{columns: [{name: id, type: int64}, {name: n, type: string, nullable: false}]}"  # fmt: skip
+    sample = "<rows><row><id>x</id><n/></row></rows>"
+    assert findings(tmp_path, XML, schema, sample, "xml") == [
+        ("breaking", "schema.columns[id].type"),
+        ("loosening", "schema.columns[n].nullable"),
+    ]
 
 
 def test_coerce_mode_counts_nulls_after_the_cast(tmp_path: Path) -> None:
