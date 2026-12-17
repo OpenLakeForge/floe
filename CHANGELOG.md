@@ -5,6 +5,8 @@ All notable changes to Floe are documented in this file.
 ## Unreleased
 
 - New `floe contract diff -c config.yml --entity <name> --input <file> [--format json]` checks a sample file against an entity's contract without writing anything (#1513). It reports declared columns missing from the file, extra columns, values the declared type does not cast and nulls in a `nullable: false` column, classed `breaking`, `loosening` or `additive` as `floe contract import` classes changes, and exits non-zero on a breaking finding. XML entities are not supported yet (#1621).
+- A `json_mode: array` source is now decoded one element at a time instead of as one in-memory document (#1461): peak memory no longer grows with the file (a 500 MiB array read in about 110 MiB instead of 6.5 GiB). Rows, exact decimal tokens and error codes are unchanged; a JSON syntax error still fails the file before any row is written. A file whose root is not an array is still parsed whole.
+- An Avro input is now read one group of whole data blocks at a time instead of whole, so its memory no longer grows with the file: reading a 1 GiB Avro file with 8,000-row blocks peaks at about 490 MiB RSS instead of 2.5 GiB (#1460). A file written as a single data block is still read whole.
 
 ## v1.4.0
 

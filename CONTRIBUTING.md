@@ -4,6 +4,9 @@ Thanks for helping improve Floe! Humans and AI agents follow the same rules: **r
 [`AGENTS.md`](AGENTS.md) before your first change.** It covers scope (one issue per PR), the
 size budget, the required checks, and what the PR body must contain.
 
+First time here? [Your first contribution](docs/contributing/first-contribution.md) walks from a
+fresh clone to a pipeline run, a test and a PR in about 15 minutes.
+
 ## Quick start
 
 1. Open or pick an issue. Every PR closes exactly one.
