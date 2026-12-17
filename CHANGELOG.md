@@ -808,6 +808,13 @@ Use it with Floe 1.1; it still loads 0.8, 0.9, 0.10 and 1.0 manifests.
 - **Accepts Floe 1.1 manifests.** `spec_version` `0.8`, `0.9`, `0.10`, `1.0` and `1.1` load. The manifest schema is
   unchanged from 1.0: a manifest generated from a `floe contract import` project loads like any other.
 
+## airflow-floe v0.10.0
+
+Use it with Floe 1.5; it still loads 0.8, 0.9, 0.10, 1.0, 1.1, 1.2, 1.3 and 1.4 manifests.
+
+- **Accepts Floe 1.5 manifests.** `spec_version` `0.8` to `1.5` load. The manifest schema gains an entity's optional
+  `on_changed_file` (#1367); a manifest without it runs with `skip`.
+
 ## airflow-floe v0.9.0
 
 Use it with Floe 1.4; it still loads 0.8, 0.9, 0.10, 1.0, 1.1, 1.2 and 1.3 manifests.
