@@ -30,7 +30,9 @@ def _root(fmt: str, selector: str) -> str:
         if fmt == "json":
             return str(json_read.parse_selector(selector)[0])
         attribute, name = xml_read.parse_selector(selector)[0]
-        return "" if attribute else name
+        return (
+            "" if attribute else name.rpartition(":")[2]
+        )  # local name, as the reader matches
     except ValueError:  # the reader rejects it
         return selector
 
@@ -56,7 +58,8 @@ def diff_entity(entity: EntityConfig, path: Path) -> list[Change]:
     pairs = list(zip(names, columns, strict=True))
     roots = {n: normalize_name(_root(src.format, c.source or c.name), strategy) for n, c in pairs if nested}  # fmt: skip
     inputs = {normalize_name(n, strategy) for n in probe or []}
-    gone = {n for n, r in roots.items() if probe is not None and r not in ("", n, *inputs)}  # fmt: skip
+    # the XML probe sees only the first row, so a nested XML selector is never reported missing, as in the run
+    gone = {n for n, r in roots.items() if src.format == "json" and probe is not None and r not in ("", n, *inputs)}  # fmt: skip
     missing = set(mismatch.missing) | gone
     out = [Change("breaking", f"schema.columns[{c.name}]", "missing from the file") for n, c in pairs if n in missing]  # fmt: skip
     out += [Change("additive", f"schema.columns[{n}]", "extra in the file") for n in mismatch.extra if n not in roots.values()]  # fmt: skip

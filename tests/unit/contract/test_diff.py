@@ -184,3 +184,21 @@ def test_csv_is_read_chunk_by_chunk(
     sample = "id,amount,status\n1,2,A\n2,3,B\n3,4,C\n"
     assert findings(tmp_path, CSV, ORDERS, sample) == []
     assert read_when_checked == [1, 2, 3]  # no chunk is read ahead of its check
+
+
+XML = "{format: xml, path: in, options: {row_tag: row}}"
+
+
+def test_xml_nested_selector_is_not_missing_when_only_a_later_row_has_it(
+    tmp_path: Path,
+) -> None:
+    schema = '{columns: [{name: order_id, type: int64, source: "order/id"}]}'
+    sample = "<rows><row/><row><order><id>1</id></order></row></rows>"
+    assert findings(tmp_path, XML, schema, sample, "xml") == []
+
+
+def test_xml_namespaced_selector_matches_the_local_name(tmp_path: Path) -> None:
+    source = "{format: xml, path: in, options: {row_tag: row, namespace: 'urn:x'}}"
+    schema = '{columns: [{name: order_id, type: int64, source: "ns:order/ns:id"}]}'
+    sample = '<rows xmlns="urn:x"><row><order><id>1</id></order></row></rows>'
+    assert findings(tmp_path, source, schema, sample, "xml") == []
