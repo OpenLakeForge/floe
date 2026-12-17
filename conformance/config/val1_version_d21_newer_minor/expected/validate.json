@@ -1,4 +1,4 @@
 {
   "ok": false,
-  "error": "root.version=1.5 is unsupported (newer than Floe 1.4)"
+  "error": "root.version=1.6 is unsupported (newer than Floe 1.5)"
 }
