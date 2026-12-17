@@ -29,8 +29,8 @@ orchestrate jobs.
   rejected rows instead.
 - **Respect ownership.** A file starting with `# floe-contract: sha256:` is
   generated from a workbook: see [Workbook-managed entities](#workbook-managed-entities).
-- **Scratch runs are free; real runs need approval.** Run freely against a
-  scratch copy with local outputs (see [Test against data](#test-against-data)).
+- **Scratch runs are free; real runs need approval.** Run freely with
+  `floe run --local` (see [Test against data](#test-against-data)).
   Ask before any command that writes to the project's real sinks, state or
   tables: `floe run` on the real config, `floe state reset|forget`,
   `floe maintain`, `--full-refresh`, `floe contract import --accept-breaking`.
@@ -158,33 +158,33 @@ inherited. See [`docs/guides/projects.md`](https://github.com/OpenLakeForge/floe
 
 `floe validate` checks the YAML without reading data, and
 `floe run --dry-run` only lists inputs (`rows=0`). Neither tells you whether
-the data fits the contract. To find out, run on a scratch copy:
+the data fits the contract. To find out, run it locally against a sample:
 
-1. Copy the config (and its included files) and a sample input into a
-   temporary directory. Do not pass the project's profile (`-p`). Set
-   `report.formatter: json` so `__floe_errors` can be parsed.
-2. Make every input and output local. A path alone is not enough: a
-   `storage:` binding (on the source, a sink, `report`, or inherited from
-   `storages.default` or domain defaults) turns the path into a key in that
-   bucket. Remove those bindings, then point `source.path`, `sink.*.path`,
-   `state.path` and `report.path` at paths inside the temporary directory.
-3. Make the accepted sink `format: parquet` and the rejected sink
-   `format: csv`, and drop what they refuse: use `write_mode: overwrite`
-   instead of `merge_scd1`/`merge_scd2`, and remove `schema.schema_evolution`,
-   `sink.accepted.iceberg|delta|merge|partition_by|partition_spec` and
-   `sink.rejected.iceberg`. If `floe validate` still names a backend-only key,
-   remove it too. This tests the row checks, not merge or schema-evolution
-   behaviour. The scratch target also starts empty, so key checks against rows
-   already accepted (`append` with keys) and the merge modes' handling of
-   duplicate keys are not reproduced: judge those against the production write
-   mode and target, and say so in the summary.
-4. Check with `floe run -c config.yml --dry-run` first: if it shows an
-   `s3://`, `gs://` or `abfss://` URI, a binding is left; stop and fix it.
-   Then `floe validate -c config.yml && floe run -c config.yml` there.
+```bash
+floe run -c config.yml --entities orders --local ./scratch --input ./samples/orders.csv
+```
+
+`--local` validates the config as written, then runs a copy of the resolved
+entity that reads the sample and writes the outputs, the state and the reports
+only under `./scratch`. It drops every storage binding and catalog, writes the
+accepted rows as Parquet and the rejected rows as CSV, and drops what those
+refuse (`merge_scd1`/`merge_scd2` become `overwrite`; `schema.schema_evolution`,
+Iceberg/Delta, merge and partition settings, `sink.archive` and `lineage` go).
+The project's real sinks, state and tables are never touched, so this counts as
+a scratch run. Each dropped setting is printed and listed in `run.summary.json`
+under `local.dropped`.
+
+This tests the row checks, not merge or schema-evolution behaviour. The scratch
+target also starts empty, so key checks against rows already accepted (`append`
+with keys) and the merge modes' handling of duplicate keys are not reproduced:
+judge those against the production write mode and target, and say so in the
+summary. Use a fresh `--local` directory per run: an `incremental_mode: file`
+entity skips the files its scratch state already lists. Without `--input`,
+`source.path` is read as a local path relative to the config.
 
 Then read the entity report
 `<entity>/run.json` inside the run folder; `run.summary.json` sits in the
-run folder itself:
+run folder itself (`<report.path>` is `<dir>/report` for a `--local` run):
 
 - every selected entity in one domain:
   `<report.path>/<domain>/run_<run_id>/<domain>/<entity>/run.json`

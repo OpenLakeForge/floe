@@ -169,7 +169,7 @@ def run(
         summary = build_summary(
             root.version, [], run_id=run_id, started_at=started, finished_at=_rfc3339(),
             duration_ms=0, config_path=config, report_path=report_path,
-            metadata=root.metadata, domain=domain,
+            metadata=root.metadata, domain=domain, local=root.local,
         )  # fmt: skip
         summary["report"]["report_file"] = "disabled (dry-run)"
         return RunOutcome(run_id, summary, scanned, report_path, run_path, [])
@@ -235,7 +235,7 @@ def run(
             run_id=run_id, started_at=started, finished_at=_rfc3339(),
             duration_ms=int((time.monotonic() - timer) * 1000),
             config_path=config, report_path=report_path,
-            metadata=root.metadata, domain=domain,
+            metadata=root.metadata, domain=domain, local=root.local,
         )  # fmt: skip
         writing = time.monotonic()
         write_reports(summary, [], client)
