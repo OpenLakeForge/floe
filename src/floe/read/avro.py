@@ -51,6 +51,8 @@ def _decoded_groups(f: BinaryIO, chunk_rows: int) -> Iterator[pl.DataFrame]:
         count, size = _long(f), _long(f)
         if count < 0 or size < 0:
             raise ValueError("negative Avro block count or size")
+        if size > _left(f):
+            raise ValueError("truncated Avro file")
         f.seek(size, 1)
         if _bytes(f, 16) != header[-16:]:
             raise ValueError("Avro sync marker mismatch")
@@ -107,8 +109,17 @@ def _long(f: BinaryIO) -> int:
             return (n >> 1) ^ -(n & 1)
 
 
+def _left(f: BinaryIO) -> int:
+    """Bytes from the current position to the end of the file."""
+    here = f.tell()
+    end = f.seek(0, 2)
+    f.seek(here)
+    return end - here
+
+
 def _bytes(f: BinaryIO, size: int) -> bytes:
-    data = f.read(size) if size >= 0 else b""
+    # a corrupt length must not size the read: past 64 KiB it is checked against the file first
+    data = f.read(size) if 0 <= size and (size < 1 << 16 or size <= _left(f)) else b""
     if len(data) != size:
         raise ValueError("truncated Avro file")
     return data

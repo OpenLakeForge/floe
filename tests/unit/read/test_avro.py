@@ -102,3 +102,24 @@ def test_a_wrong_sync_marker_is_an_io_error(tmp_path: Path) -> None:
         FloeIoError, match="avro read failed: Avro sync marker mismatch"
     ):
         list(read_avro(path))
+
+
+HUGE = b"\xff" * 8 + b"\x01"  # zig-zag varint tail of 2**63 - 1 after a 0xfe byte
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        pytest.param(b"Obj\x01\x02\xfe" + HUGE, id="metadata key of 2**63 - 1 bytes"),
+        pytest.param(
+            b"Obj\x01\x00" + b"\x00" * 16 + b"\x02\xfe" + HUGE,
+            id="block of 2**63 - 1 bytes",
+        ),
+    ],
+)
+def test_a_huge_corrupt_length_is_an_io_error(tmp_path: Path, data: bytes) -> None:
+    path = tmp_path / "corrupt.avro"
+    path.write_bytes(data)
+    with pytest.raises(FloeIoError) as err:
+        list(read_avro(path))
+    assert err.value.code == "io_read_error"
