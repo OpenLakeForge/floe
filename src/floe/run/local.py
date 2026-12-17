@@ -29,6 +29,10 @@ def localize(root: RootConfig, selectors: Sequence[str], out: Path, sample: Path
     for a in folders:  # two ids naming one folder, or one inside the other, would share outputs and state
         if folders.count(a) > 1 or any(b != a and b.is_relative_to(a) for b in folders):
             raise FloeConfigError(f"entities cannot run together with --local: their ids give overlapping folders under {out}", code="config_conflict")  # fmt: skip
+    # a symlink already in `out` (say `orders/accepted -> /elsewhere`) would take the writes out of it
+    for path in [out / "report", *(f / name for f in folders for name in ("accepted", "rejected", "state.json"))]:  # fmt: skip
+        if not path.resolve().is_relative_to(out.resolve()):
+            raise FloeConfigError(f"cannot run with --local: {path} is a symlink that leaves {out}", code="config_conflict")  # fmt: skip
     entities = [_entity(e, folder, sample, dropped) for e, folder in zip(selected, folders, strict=True)]  # fmt: skip
     report = root.report.model_copy(update={"path": str(out / "report"), "storage": None})  # fmt: skip
     return root.model_copy(update={"storages": None, "catalogs": None, "lineage": None, "entities": entities, "report": report, "local": dropped})  # fmt: skip

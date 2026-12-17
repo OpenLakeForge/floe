@@ -158,3 +158,16 @@ def test_ids_giving_overlapping_folders_are_refused(tmp_path: Path, other: str) 
     root = root.model_copy(update={"entities": [orders, twin]})
     with pytest.raises(FloeConfigError, match="overlapping folders"):
         localize(root, [], tmp_path / "out", None)
+
+
+@pytest.mark.parametrize(
+    "link", ["sales.orders/accepted", "sales.orders/state.json", "report"]
+)
+def test_a_symlink_out_of_the_dir_is_refused(tmp_path: Path, link: str) -> None:
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (tmp_path / "out" / link).parent.mkdir(parents=True, exist_ok=True)
+    (tmp_path / "out" / link).symlink_to(elsewhere)
+    with pytest.raises(FloeConfigError, match="leaves") as e:
+        local(tmp_path)
+    assert e.value.code == "config_conflict"
