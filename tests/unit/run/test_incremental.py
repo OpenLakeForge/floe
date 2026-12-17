@@ -209,8 +209,9 @@ def test_claims_are_renewed_while_the_entity_runs(tmp_path: Path, monkeypatch: p
     entity = setup(tmp_path)
     renewed: list[str] = []
 
-    def fake_renew(_client: object, _uri: str, run_id: str, _claimed: object) -> None:
+    def fake_renew(_client: object, _uri: str, run_id: str, _claimed: object, held: object = ()) -> list[str]:  # fmt: skip
         renewed.append(run_id)
+        return []
 
     monkeypatch.setattr(incremental_module, "RENEW_INTERVAL_S", 0.01)
     monkeypatch.setattr(incremental_module, "renew", fake_renew)
@@ -374,8 +375,10 @@ def test_a_failed_renewal_emits_a_heartbeat_failed_warning(tmp_path: Path, monke
     entity = setup(tmp_path)
     events: list[dict[str, Any]] = []
 
-    def broken(*_: Any) -> None:
-        raise OSError("store down")
+    def broken(*a: Any) -> list[str]:
+        if len(a) == 4:  # the heartbeat; the pre-commit check passes `held`
+            raise OSError("store down")
+        return []
 
     monkeypatch.setattr(incremental_module, "RENEW_INTERVAL_S", 0.01)
     monkeypatch.setattr(incremental_module, "renew", broken)
@@ -391,3 +394,34 @@ def test_a_failed_renewal_emits_a_heartbeat_failed_warning(tmp_path: Path, monke
     assert beats
     assert beats[0]["event"] == "log" and beats[0]["log_level"] == "warn"
     assert beats[0]["entity"] == "orders" and "store down" in beats[0]["message"]
+
+
+def test_a_run_whose_reprocess_claim_was_taken_over_does_not_commit(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+    """#1626: A's claim expires mid-read, B takes it over and promotes a later correction; A must not commit its stale rows."""
+    setup(tmp_path)
+    config = tmp_path / "config.yml"
+    config.write_text(config.read_text().replace("    source:", "    incremental: {on_changed_file: reprocess}\n    source:"))  # fmt: skip
+    entity = parse_config(config).entities[0]
+    src = tmp_path / "in/orders.csv"
+    go(entity, tmp_path, "r0")
+    src.write_text("id\n3\n")  # the first correction, which A reads
+    real = entity_module.run_file
+
+    def stall(*a: Any) -> Any:
+        out = real(*a)
+        monkeypatch.setattr(entity_module, "run_file", real)
+        doc = state(tmp_path)  # A stalls past its lease
+        for c in doc["claims"].values():
+            c["expires_at"] = c["acquired_at"]
+        (tmp_path / "in/.floe/state/d/orders/state.json").write_text(json.dumps(doc))
+        src.write_text("id\n4\n5\n")  # a later correction, which B reads and promotes
+        assert go(entity, tmp_path, "rB").report["files"][0]["status"] == "success"
+        return out
+
+    monkeypatch.setattr(entity_module, "run_file", stall)
+    with pytest.raises(FloeRunError, match="another run took over"):
+        go(entity, tmp_path, "rA")
+    assert pl.read_parquet(tmp_path / "out/accepted/*.parquet")["id"].to_list() == [4, 5]  # fmt: skip
+    after = state(tmp_path)
+    assert after["claims"] == {}
+    assert after["files"][f"local://{src}"]["size"] == src.stat().st_size
