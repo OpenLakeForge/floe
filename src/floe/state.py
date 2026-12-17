@@ -170,6 +170,7 @@ def claim_inputs(
     window would not list it (a run that listed before another pruned would re-ingest it).
 
     `reprocess`: a `files` entry whose size or mtime changed is pending again; its record stays until `promote`.
+    So is one a dead run claimed with other size or mtime than the record (`skip_committed` then tells if it committed).
     """
     if not inputs:
         return ClaimOutcome([], None, [], [], {})
@@ -193,13 +194,16 @@ def claim_inputs(
             if day and day.isoformat() < (state.pruned_before or "") and f.source_uri not in expired and f.source_uri not in state.claims:  # fmt: skip
                 continue
             rec = state.files.get(f.source_uri)
-            if rec is not None and not (reprocess and (rec.size, rec.mtime) != (f.source_size, f.source_mtime)):  # fmt: skip
+            # a dead run's claim with other metadata than the record: it may have committed what `promote` never recorded
+            was = expired.get(f.source_uri)
+            changed = reprocess and rec is not None and (rec.size, rec.mtime) != (f.source_size, f.source_mtime)  # fmt: skip
+            died = reprocess and rec is not None and was is not None and (rec.size, rec.mtime) != (was.size, was.mtime)  # fmt: skip
+            if rec is not None and not (changed or died):
                 processed.append((f, rec))
             elif blocked or f.source_uri in state.claims:
                 active.append(f.source_uri)
             else:
                 # a dead run's batch can't have committed before its first claim: keep that bound
-                was = expired.get(f.source_uri)
                 since = was.acquired_at if was else acquired_at
                 state.claims[f.source_uri] = Claim(
                     run_id, since, expires_at, f.source_size, f.source_mtime

@@ -226,6 +226,26 @@ def test_claim_removes_expired_claims_before_acquiring(tmp_path: Path) -> None:
     assert restored is not None and restored.claims == old.claims
 
 
+def test_reprocess_claims_a_restored_file_whose_dead_claim_held_other_metadata(tmp_path: Path) -> None:  # fmt: skip
+    """#1624: v1 committed, the run died before `promote`, v0 was restored byte for byte; the record is v0's."""
+    uri, client, f = str(tmp_path / "state.json"), LocalClient(), _input()
+    v0 = FileState("2026-04-22T09:00:00Z", f.source_size, f.source_mtime)
+    dead = Claim("crashed", "2000-01-01T00:00:00Z", "2000-01-01T01:00:00Z", 43, "2026-04-23T08:00:00Z")  # fmt: skip
+    seed = EntityState("sales", None, {f.source_uri: v0}, {f.source_uri: dead})
+    client.write_conditional(uri, None, dump_state(seed))
+    outcome = claim_inputs(client, uri, "sales", "run-b", [f], reprocess=True)
+    assert outcome.pending == [f] and outcome.already_processed == []
+    assert outcome.expired == {f.source_uri: dead}
+    # without the policy, or with a dead claim that matches the record, the file stays skipped
+    uri = str(tmp_path / "c.json")
+    client.write_conditional(uri, None, dump_state(seed))
+    assert claim_inputs(client, uri, "sales", "run-c", [f]).pending == []
+    seed.claims[f.source_uri] = Claim("crashed", dead.acquired_at, dead.expires_at, f.source_size, f.source_mtime)  # fmt: skip
+    uri = str(tmp_path / "d.json")
+    client.write_conditional(uri, None, dump_state(seed))
+    assert claim_inputs(client, uri, "sales", "run-d", [f], reprocess=True).pending == []  # fmt: skip
+
+
 def test_claim_with_unparsable_expiry_is_treated_as_expired(tmp_path: Path) -> None:
     uri, client, f = str(tmp_path / "state.json"), LocalClient(), _input()
     old = EntityState("sales", None, {}, {f.source_uri: _claim("x", "not-a-date")})
