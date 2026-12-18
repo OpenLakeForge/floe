@@ -260,11 +260,14 @@ def _resources_by_name(data: dict[str, Any], key: str) -> dict[str, ManifestRunn
     raw = data.get(key)
     if raw is not None and not isinstance(raw, dict):
         raise ValueError(f"runners.definitions.*.{key} must be object or null")
-    return {
-        name: ManifestRunnerResources.from_dict(value)
-        for name, value in (raw or {}).items()
-        if isinstance(value, dict)
-    } or None
+    sized: dict[str, ManifestRunnerResources] = {}
+    for name, value in (raw or {}).items():
+        if value is None:  # the schema allows a null entry: the name keeps `resources`
+            continue
+        if not isinstance(value, dict):
+            raise ValueError(f"runners.definitions.*.{key}.{name} must be object or null")
+        sized[name] = ManifestRunnerResources.from_dict(value)
+    return sized or None
 
 
 @dataclass(frozen=True)
