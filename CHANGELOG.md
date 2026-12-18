@@ -4,6 +4,11 @@ All notable changes to Floe are documented in this file.
 
 ## Unreleased
 
+## v1.6.0
+
+Floe 1.6 accepts configs with `version:` up to `"1.6"` and generates manifests with `spec_version: "1.6"`; use
+dagster-floe 0.13 or airflow-floe 0.11 with it.
+
 - The XML column probe used by `floe run` and `floe contract diff` now rejects a DOCTYPE like the reader does, instead of expanding its internal entities first (#1634).
 - An XML source with `options.namespace` no longer reports an unqualified child element whose name is the namespace with a leading character (such as `xns` for `ns`) as a column of the row (#1633).
 - An XML column whose `source` has surrounding spaces, such as `source: " id "`, is no longer reported as a missing column by `floe run` and `floe contract diff` (#1632). The selector is compared stripped, as the reader parses it.

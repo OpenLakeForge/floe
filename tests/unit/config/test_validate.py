@@ -159,10 +159,10 @@ def test_d21_version_follows_floe(tmp_path: Path) -> None:
     check(tmp_path, f"{{{COLS}}}", "0.9")
     check(tmp_path, f"{{{COLS}}}", "0.10")
     check(tmp_path, f"{{{COLS}}}", "1.0")
-    check(tmp_path, f"{{{COLS}}}", "1.5")
+    check(tmp_path, f"{{{COLS}}}", "1.6")
     with pytest.raises(FloeConfigError) as err:
-        check(tmp_path, f"{{{COLS}}}", "1.6")
-    assert str(err.value) == "root.version=1.6 is unsupported (newer than Floe 1.5)"
+        check(tmp_path, f"{{{COLS}}}", "1.7")
+    assert str(err.value) == "root.version=1.7 is unsupported (newer than Floe 1.6)"
 
 
 def test_json_column_limit(tmp_path: Path) -> None:
