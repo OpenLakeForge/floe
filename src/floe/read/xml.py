@@ -239,7 +239,8 @@ def xml_columns(path: Path, options: SourceOptions, rows: int = 1) -> list[str]:
                     break
                 parser.feed(block)
     except ET.ParseError as err:
-        raise FloeIoError(f"xml parse error: {err}", code="io_read_error") from err
+        if len(target.rows) < rows:  # past the sample, the reader reports it
+            raise FloeIoError(f"xml parse error: {err}", code="io_read_error") from err
     except OSError as err:
         raise FloeIoError(
             f"failed to read xml at {path}: {err}", code="io_read_error"

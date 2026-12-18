@@ -124,6 +124,12 @@ def test_probe_refuses_a_dtd_before_expanding_entities(tmp_path: Path) -> None:
         xml_columns(write(tmp_path, bomb), opts())
 
 
+def test_probe_ignores_a_parse_error_after_the_sampled_rows(tmp_path: Path) -> None:
+    # the reader reports it; the probe, like iterparse before it, stops at the sample
+    path = write(tmp_path, "<r><item><n>1</n></item><broken></r>")
+    assert xml_columns(path, opts()) == ["n"]
+
+
 def test_probe_fails_on_a_truncated_document_shorter_than_the_sample(
     tmp_path: Path,
 ) -> None:
