@@ -4,6 +4,11 @@ All notable changes to Floe are documented in this file.
 
 ## Unreleased
 
+## v1.5.0
+
+Floe 1.5 accepts configs with `version:` up to `"1.5"` and generates manifests with `spec_version: "1.5"`; use
+dagster-floe 0.12 or airflow-floe 0.10 with it.
+
 - A namespaced single-element XML selector such as `source: "ns:id"` is no longer reported as a missing column (and its local name `id` as an extra one) by `floe run` and `floe contract diff` (#1620). The selector is now compared by its local name, as the reader matches it.
 - An `incremental_mode: file` run whose claim on a file expired while it ran, and was taken over by another run, now fails with `run_state_conflict` before its sink commit instead of committing its rows over the newer run's (#1626). Under `incremental.on_changed_file: reprocess` the stale rows stayed in the sink while the state kept the newer run's record, so later runs skipped the file. Just before the commit, a run renews its claims and checks that it still holds them.
 - New optional `incremental.on_changed_file: skip | fail | reprocess` for `incremental_mode: file` entities: what a run does with a previously ingested file whose size or mtime changed (#1367). `skip` is the default and today's behaviour. `fail` reports the file `failed`, unread, so the run exits 1. `reprocess` reads it again, and its report entry carries `reprocessed: {size, mtime, processed_at}`, the record it replaces; `floe validate` refuses it with `sink.write_mode: append`. The manifest carries it as `on_changed_file`, omitted at `skip`; a manifest without it runs with `skip`.
