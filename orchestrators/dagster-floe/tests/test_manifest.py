@@ -449,6 +449,28 @@ def test_runner_definition_reads_job_scope_and_domain_resources(tmp_path: Path):
     assert definition.domain_resources == {"sales": {"cpu": "2", "memory_mb": 4096}}
 
 
+def test_runner_definition_reads_job_resources(tmp_path: Path):
+    fixture = Path(__file__).parent / "fixtures" / "manifest.json"
+    payload = json.loads(fixture.read_text(encoding="utf-8"))
+    default = payload["runners"]["default"]
+    payload["runners"]["definitions"][default]["job_resources"] = {"silver_maintenance": {"cpu": "4"}}
+    path = tmp_path / "manifest.json"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+
+    assert load_manifest(path).runners.definitions[default].job_resources == {"silver_maintenance": {"cpu": "4"}}
+
+
+def test_runner_definition_rejects_job_resources_that_are_not_an_object(tmp_path: Path):
+    fixture = Path(__file__).parent / "fixtures" / "manifest.json"
+    payload = json.loads(fixture.read_text(encoding="utf-8"))
+    payload["runners"]["definitions"][payload["runners"]["default"]]["job_resources"] = ["silver_maintenance"]
+    path = tmp_path / "manifest.json"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="job_resources"):
+        load_manifest(path)
+
+
 def test_runner_definition_rejects_unknown_job_scope(tmp_path: Path):
     fixture = Path(__file__).parent / "fixtures" / "manifest.json"
     payload = json.loads(fixture.read_text(encoding="utf-8"))

@@ -4,6 +4,8 @@ All notable changes to Floe are documented in this file.
 
 ## Unreleased
 
+- **dagster-floe, airflow-floe:** new optional `job_resources` on a `kubernetes_job` runner sizes the Floe Job by the orchestrator job that launches it: the Dagster job name, or the Airflow DAG id. A listed job's entry replaces `resources` wholesale and beats `domain_resources`, for per-entity and `job_scope: domain` Jobs alike; a job not listed is sized as before. Set it in the profile; `floe manifest generate` carries it into the manifest only when set.
+
 ## v1.5.0
 
 Floe 1.5 accepts configs with `version:` up to `"1.5"` and generates manifests with `spec_version: "1.5"`; use

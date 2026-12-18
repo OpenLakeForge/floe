@@ -159,11 +159,13 @@ def build_k8s_job_spec(
     }
 
 
-def sized_for_domain(
-    runner: ManifestRunnerDefinition, domain: str | None
+def sized_for(
+    runner: ManifestRunnerDefinition, job_name: str | None, domain: str | None
 ) -> ManifestRunnerDefinition:
-    """`domain_resources[domain]` replaces `resources` wholesale; a domain not listed keeps them."""
-    sized = (runner.domain_resources or {}).get(domain or "")
+    """`job_resources[job_name]`, else `domain_resources[domain]`, replaces `resources` wholesale."""
+    sized = (runner.job_resources or {}).get(job_name or "")
+    if sized is None:
+        sized = (runner.domain_resources or {}).get(domain or "")
     return replace(runner, resources=sized) if sized is not None else runner
 
 

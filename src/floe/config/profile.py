@@ -147,17 +147,16 @@ def _resources(
     return read | {k: v for k, v in limits.items() if v is not None}
 
 
-def _domain_resources(hash: Hash, key: str, ctx: str) -> dict[str, object] | None:
+def _keyed_resources(hash: Hash, key: str, ctx: str) -> dict[str, object] | None:
+    """`domain_resources` or `job_resources`: resources by domain or orchestrator job name."""
     if key not in hash:
         return None
     where = f"{ctx}.{key}"
-    by_domain = yaml_hash(hash[key], where)
-    validate_known_keys(
-        by_domain, where, by_domain.keys()
-    )  # every key must be a string
+    by_name = yaml_hash(hash[key], where)
+    validate_known_keys(by_name, where, by_name.keys())  # every key must be a string
     return {
-        str(domain): _resources(by_domain, str(domain), where, per_domain=True)
-        for domain in by_domain
+        str(name): _resources(by_name, str(name), where, per_domain=True)
+        for name in by_name
     }
 
 
@@ -208,7 +207,8 @@ _RUNNER_FIELDS: tuple[tuple[str, Reader], ...] = (
     ("auth", _auth),
     ("env_parameters", _map),
     ("job_scope", _job_scope),
-    ("domain_resources", _domain_resources),
+    ("domain_resources", _keyed_resources),
+    ("job_resources", _keyed_resources),
 )
 # The pod options a kubernetes_job carries to its orchestrator, which type-checks and applies them. Any other
 # key would reach no one, so it is refused. A non-k8s runner accepts and ignores them, so a profile copied

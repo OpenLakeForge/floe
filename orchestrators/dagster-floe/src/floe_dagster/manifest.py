@@ -159,6 +159,7 @@ class ManifestRunnerDefinition:
     resources: dict[str, Any] | None = None
     job_scope: str | None = None  # "entity" (when unset) or "domain"
     domain_resources: dict[str, dict[str, Any]] | None = None  # by domain, replaces `resources`
+    job_resources: dict[str, dict[str, Any]] | None = None  # by Dagster job, beats `domain_resources`
     labels: dict[str, str] | None = None  # pod labels, added to the defaults
     annotations: dict[str, str] | None = None
     image_pull_policy: str | None = None
@@ -201,6 +202,7 @@ class ManifestRunnerDefinition:
             resources=data.get("resources"),
             job_scope=_optional_str(data, "job_scope"),
             domain_resources=data.get("domain_resources"),
+            job_resources=data.get("job_resources"),
             labels=_optional_string_map(data, "labels"),
             annotations=_optional_string_map(data, "annotations"),
             image_pull_policy=_optional_str(data, "image_pull_policy"),

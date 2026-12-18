@@ -614,6 +614,39 @@ def test_580_a_zero_memory_limit_is_rejected(
     assert f"{where}.memory_limit_mb: must be >= 1" in capsys.readouterr().err
 
 
+def test_job_resources_ride_the_k8s_runner(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    profile = K8S.replace(
+        "    command",
+        "    job_resources: {silver_maintenance: {cpu: '4', memory_mb: 8192}}\n    command",
+    )
+    (tmp_path / "prod.yml").write_text(profile)
+    assert (
+        generate(tmp_path, monkeypatch, "-o", "-", "-p", str(tmp_path / "prod.yml"))
+        == 0
+    )
+    runner = json.loads(capsys.readouterr().out)["runners"]["definitions"]["default"]
+    assert runner["job_resources"] == {
+        "silver_maintenance": {"cpu": "4", "memory_mb": 8192}
+    }
+
+
+def test_job_resources_must_be_an_object(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / "prod.yml").write_text(
+        K8S.replace(
+            "    command", "    job_resources: [silver_maintenance]\n    command"
+        )
+    )
+    assert (
+        generate(tmp_path, monkeypatch, "-o", "-", "-p", str(tmp_path / "prod.yml"))
+        != 0
+    )
+    assert "profile.execution.runner.job_resources" in capsys.readouterr().err
+
+
 def test_580_a_zero_per_domain_memory_request_is_rejected(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

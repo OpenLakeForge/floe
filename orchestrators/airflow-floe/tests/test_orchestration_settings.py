@@ -1,4 +1,4 @@
-"""Manifest settings dagster-floe honours: orchestration, job_scope, domain_resources, resource limits."""
+"""Manifest settings dagster-floe honours: orchestration, job_scope, domain_resources, job_resources, limits."""
 
 from __future__ import annotations
 
@@ -8,7 +8,8 @@ import tempfile
 import types
 import unittest
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
+from unittest.mock import patch
 
 
 def _install_airflow_stub() -> None:
@@ -179,6 +180,38 @@ class DomainResourcesTests(unittest.TestCase):
             )
         )
         self.assertEqual(self._spec_resources(self._op(ctx, ["a"])).cpu, "1")
+
+
+class JobResourcesTests(unittest.TestCase):
+    _RUNNER: ClassVar[dict[str, Any]] = {
+        "resources": {"cpu": "1"},
+        "domain_resources": {"sales": {"cpu": "2"}},
+        "job_resources": {"silver_maintenance": {"cpu": "4"}},
+    }
+
+    def _cpu(self, dag_id: str, entities: list[str], job_scope: str | None) -> str | None:
+        ctx = _context(_manifest(runner={**self._RUNNER, "job_scope": job_scope}))
+        op = FloeRunOperator(
+            task_id="t", config_path="c.yml", entities=entities, manifest_context=ctx
+        )
+        with patch.object(FloeRunOperator, "dag_id", dag_id, create=True):  # no DAG to take it from
+            _, runner = op._resolve_execution_contract()
+        assert runner is not None and runner.resources is not None
+        return runner.resources.cpu
+
+    def test_a_listed_dag_beats_domain_resources_and_resources(self) -> None:
+        self.assertEqual(self._cpu("silver_maintenance", ["a", "b"], "domain"), "4")
+
+    def test_an_unlisted_dag_falls_back_as_today(self) -> None:
+        self.assertEqual(self._cpu("product_dag", ["a", "b"], "domain"), "2")
+        self.assertEqual(self._cpu("product_dag", ["a"], None), "1")
+
+    def test_a_per_entity_task_is_sized_by_job_resources(self) -> None:
+        self.assertEqual(self._cpu("silver_maintenance", ["a"], None), "4")
+
+    def test_job_resources_must_be_an_object(self) -> None:
+        with self.assertRaisesRegex(ValueError, "job_resources must be object or null"):
+            ManifestRunnerDefinition.from_dict({**_K8S, "job_resources": ["silver_maintenance"]})
 
 
 class JobScopeTests(unittest.TestCase):

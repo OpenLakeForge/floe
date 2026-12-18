@@ -258,6 +258,18 @@ $defs:
         description: >
           Kubernetes: container resources per domain name, used by `job_scope: domain`
           Jobs in place of `resources`. A domain not listed uses `resources`.
+      job_resources:
+        type: object
+        additionalProperties:
+          allOf:
+            - $ref: "#/$defs/profile_runner_resources"
+            - properties:
+                memory_mb:
+                  minimum: 1
+        description: >
+          Kubernetes: container resources per orchestrator job name (the Dagster job name, the
+          Airflow DAG id), used in place of `domain_resources` and `resources` by every Job that
+          job launches, whatever its `job_scope`. A job not listed falls back to them.
       labels:
         type: object
         additionalProperties:

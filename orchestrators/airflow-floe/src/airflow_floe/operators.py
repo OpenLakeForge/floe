@@ -13,7 +13,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 from .databricks_runner import run_databricks_job
-from .kubernetes_runner import run_kubernetes_job, sized_for_domain
+from .kubernetes_runner import run_kubernetes_job, sized_for
 from .manifest import ManifestExecution, ManifestRunnerDefinition
 from .runtime import (
     DagManifestContext,
@@ -322,8 +322,12 @@ class FloeRunOperator(BaseOperator):  # pyright: ignore[reportGeneralTypeIssues]
         runner_definition = runners.definitions.get(runner_name)
         if runner_definition is None:
             raise ValueError(f"runner '{runner_name}' not found in manifest.runners.definitions")
-        if runner_definition.job_scope == "domain" and len(domains) == 1:
-            runner_definition = sized_for_domain(runner_definition, next(iter(domains)))
+        domain = (
+            next(iter(domains))
+            if runner_definition.job_scope == "domain" and len(domains) == 1
+            else None
+        )
+        runner_definition = sized_for(runner_definition, getattr(self, "dag_id", None), domain)
 
         return execution, runner_definition
 
