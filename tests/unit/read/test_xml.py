@@ -129,3 +129,10 @@ def test_probe_fails_without_the_row_tag() -> None:
 def test_probe_reads_the_enclosing_row_when_row_tags_nest(tmp_path: Path) -> None:
     text = "<rows><row><id>1</id><row><other>x</other></row></row></rows>"
     assert xml_columns(write(tmp_path, text), opts(row_tag="row")) == ["id", "row"]
+
+
+def test_probe_ignores_unqualified_children_that_look_like_the_namespace(
+    tmp_path: Path,
+) -> None:
+    text = '<rows xmlns:n="ns"><n:row><xns><id>1</id></xns></n:row></rows>'
+    assert xml_columns(write(tmp_path, text), opts(row_tag="row", namespace="ns")) == []

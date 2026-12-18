@@ -211,7 +211,9 @@ def read_xml(
 
 
 def _in_namespace(tag: str, namespace: str | None) -> bool:
-    return namespace is None or tag[1:].partition("}")[0] == namespace
+    return namespace is None or (
+        tag.startswith("{") and tag[1:].partition("}")[0] == namespace
+    )
 
 
 def xml_columns(path: Path, options: SourceOptions, rows: int = 1) -> list[str]:
