@@ -294,6 +294,17 @@ per entity: each pays pod start and one poll interval, but they are isolated and
 Dagster's executor. `domain` starts one Job per domain: pod start and polling are paid once, but its
 entities run one after another.
 
+`domain_resources` and `job_resources` size Jobs differently from `resources`, keyed by domain name and by
+orchestrator job name (the Dagster job name, or the Airflow DAG id). Each value has the shape of `resources`
+and replaces it wholesale. A Job takes `job_resources[<job>]` when the job that launched it is listed, else
+`domain_resources[<domain>]` for a `job_scope: domain` Job, else `resources`.
+
+```yaml
+    resources: {cpu: "1", memory_mb: 1024}
+    job_resources:
+      silver_maintenance: {cpu: "4", memory_mb: 8192}
+```
+
 ---
 
 ## Using profile variables in a Floe config

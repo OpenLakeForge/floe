@@ -5,6 +5,7 @@ All notable changes to Floe are documented in this file.
 ## Unreleased
 
 - An XML source with `options.namespace` no longer reports an unqualified child element whose name is the namespace with a leading character (such as `xns` for `ns`) as a column of the row (#1633).
+- **dagster-floe, airflow-floe:** new optional `job_resources` on a `kubernetes_job` runner sizes the Floe Job by the orchestrator job that launches it: the Dagster job name, or the Airflow DAG id. A listed job's entry replaces `resources` wholesale and beats `domain_resources`, for per-entity and `job_scope: domain` Jobs alike; a job not listed is sized as before. Set it in the profile; `floe manifest generate` carries it into the manifest only when set.
 
 ## v1.5.0
 
