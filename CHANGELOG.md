@@ -449,6 +449,16 @@ dagster-floe 0.5 or airflow-floe 0.3 with it.
   instead of spilling. It now caps memory at 4GB and spills to a temporary directory (at most
   50GB, removed afterwards). Size pods at 6 GiB or more (see `docs/write_modes.md`).
 
+## dagster-floe v0.13.0
+
+Use it with Floe 1.6; it still loads 0.8, 0.9, 0.10, 1.0, 1.1, 1.2, 1.3, 1.4 and 1.5 manifests. A `databricks_job`
+runner still needs Floe 1.4 or newer on the cluster.
+
+- **Accepts Floe 1.6 manifests.** `spec_version` `0.8` to `1.6` load; the `floe` extra now installs
+  `floe-python>=1.6,<2`.
+- **`job_resources` on a `kubernetes_job` runner** (#1638) sizes the Floe Job by the Dagster job that launches it. A
+  listed job's entry replaces `resources` wholesale and beats `domain_resources`; a job not listed is sized as before.
+
 ## dagster-floe v0.12.0
 
 Use it with Floe 1.5; it still loads 0.8, 0.9, 0.10, 1.0, 1.1, 1.2, 1.3 and 1.4 manifests. A `databricks_job` runner
