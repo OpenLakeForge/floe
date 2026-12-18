@@ -826,6 +826,16 @@ Use it with Floe 1.1; it still loads 0.8, 0.9, 0.10 and 1.0 manifests.
 - **Accepts Floe 1.1 manifests.** `spec_version` `0.8`, `0.9`, `0.10`, `1.0` and `1.1` load. The manifest schema is
   unchanged from 1.0: a manifest generated from a `floe contract import` project loads like any other.
 
+## airflow-floe v0.11.0
+
+Use it with Floe 1.6; it still loads 0.8, 0.9, 0.10, 1.0, 1.1, 1.2, 1.3, 1.4 and 1.5 manifests.
+
+- **Accepts Floe 1.6 manifests.** `spec_version` `0.8` to `1.6` load.
+- **`job_resources` on a `kubernetes_job` runner** (#1638) sizes the Floe Job by the Airflow DAG id that launches it. A
+  listed DAG's entry replaces `resources` wholesale and beats `domain_resources`; a DAG not listed is sized as before.
+- **A `domain_resources` or `job_resources` entry that is not an object now fails the manifest load** (#1639) with
+  `runners.definitions.*.<field>.<name> must be object or null`, instead of being dropped. A `null` entry still loads.
+
 ## airflow-floe v0.10.0
 
 Use it with Floe 1.5; it still loads 0.8, 0.9, 0.10, 1.0, 1.1, 1.2, 1.3 and 1.4 manifests.

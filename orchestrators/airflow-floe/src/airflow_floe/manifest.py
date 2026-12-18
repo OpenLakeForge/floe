@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 # D22: a manifest's spec_version is the Floe major.minor that generated it.
-SUPPORTED_SPEC_VERSIONS = ("0.8", "0.9", "0.10", "1.0", "1.1", "1.2", "1.3", "1.4", "1.5")
+SUPPORTED_SPEC_VERSIONS = ("0.8", "0.9", "0.10", "1.0", "1.1", "1.2", "1.3", "1.4", "1.5", "1.6")
 
 
 @dataclass(frozen=True)
