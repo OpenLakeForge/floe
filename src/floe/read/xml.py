@@ -220,33 +220,31 @@ def xml_columns(path: Path, options: SourceOptions, rows: int = 1) -> list[str]:
     """Sorted child element names of the first `rows` rows: the column probe."""
     row_tag, namespace, _ = _options(options)
     seen: set[str] = set()
-    count = 0
+
+    def collect(row: ET.Element) -> list[str | None]:
+        if len(target.rows) < rows:  # a fed block can hold more rows than the sample
+            seen.update(
+                c.tag.rpartition("}")[2] for c in row if _in_namespace(c.tag, namespace)
+            )
+        return []
+
+    # the reader's target, so a DOCTYPE is refused here too, before any entity expands
+    target = _Rows(collect, row_tag, namespace)
+    parser = ET.XMLParser(target=target)
     try:
-        row = None  # the next matching element in document order, read once it closes
-        for event, element in ET.iterparse(path, events=("start", "end")):
-            if (
-                row is None
-                and event == "start"
-                and _matches(element, row_tag, namespace)
-            ):
-                row = element
-            elif element is row and event == "end":
-                seen.update(
-                    c.tag.rpartition("}")[2]
-                    for c in element
-                    if _in_namespace(c.tag, namespace)
-                )
-                count += 1
-                if count >= rows:
+        with path.open("rb") as handle:
+            while len(target.rows) < rows:
+                if not (block := handle.read(_READ_SIZE)):
+                    parser.close()  # EOF: a truncated document still fails
                     break
-                row = None
-                element.clear()  # bounded memory over the sample
+                parser.feed(block)
     except ET.ParseError as err:
-        raise FloeIoError(f"xml parse error: {err}", code="io_read_error") from err
+        if len(target.rows) < rows:  # past the sample, the reader reports it
+            raise FloeIoError(f"xml parse error: {err}", code="io_read_error") from err
     except OSError as err:
         raise FloeIoError(
             f"failed to read xml at {path}: {err}", code="io_read_error"
         ) from err
-    if not count:
+    if not target.rows:
         raise FloeIoError(f"row_tag={row_tag} not found in xml", code="io_read_error")
     return sorted(seen)
