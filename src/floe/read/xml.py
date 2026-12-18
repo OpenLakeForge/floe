@@ -231,7 +231,10 @@ def xml_columns(path: Path, options: SourceOptions, rows: int = 1) -> list[str]:
     parser = ET.XMLParser(target=target)
     try:
         with path.open("rb") as handle:
-            while len(target.rows) < rows and (block := handle.read(_READ_SIZE)):
+            while len(target.rows) < rows:
+                if not (block := handle.read(_READ_SIZE)):
+                    parser.close()  # EOF: a truncated document still fails
+                    break
                 parser.feed(block)
     except ET.ParseError as err:
         raise FloeIoError(f"xml parse error: {err}", code="io_read_error") from err

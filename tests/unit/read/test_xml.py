@@ -124,6 +124,13 @@ def test_probe_refuses_a_dtd_before_expanding_entities(tmp_path: Path) -> None:
         xml_columns(write(tmp_path, bomb), opts())
 
 
+def test_probe_fails_on_a_truncated_document_shorter_than_the_sample(
+    tmp_path: Path,
+) -> None:
+    with pytest.raises(FloeIoError, match="xml parse error"):
+        xml_columns(write(tmp_path, "<r><item><n>1</n></item>"), opts(), rows=10_000)
+
+
 def test_probe_lists_the_first_rows_child_elements() -> None:
     path = CASE / "in" / "items.xml"
     assert xml_columns(path, opts(namespace="urn:x")) == ["addr", "name", "price"]
