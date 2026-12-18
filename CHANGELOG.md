@@ -5,6 +5,7 @@ All notable changes to Floe are documented in this file.
 ## Unreleased
 
 - An XML source with `options.namespace` no longer reports an unqualified child element whose name is the namespace with a leading character (such as `xns` for `ns`) as a column of the row (#1633).
+- An XML column whose `source` has surrounding spaces, such as `source: " id "`, is no longer reported as a missing column by `floe run` and `floe contract diff` (#1632). The selector is compared stripped, as the reader parses it.
 - **airflow-floe:** a `domain_resources` or `job_resources` entry that is not an object (`{"sales": "4"}`) now fails the manifest load with `runners.definitions.*.<field>.<name> must be object or null` (#1639). It used to be dropped, so the Job ran with `resources`. A `null` entry still loads. Only a manifest written or edited by hand can contain one: `floe manifest generate` rejects it.
 - **dagster-floe, airflow-floe:** new optional `job_resources` on a `kubernetes_job` runner sizes the Floe Job by the orchestrator job that launches it: the Dagster job name, or the Airflow DAG id. A listed job's entry replaces `resources` wholesale and beats `domain_resources`, for per-entity and `job_scope: domain` Jobs alike; a job not listed is sized as before. Set it in the profile; `floe manifest generate` carries it into the manifest only when set.
 
