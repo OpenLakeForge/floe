@@ -20,7 +20,7 @@ from floe_dagster.kubernetes_runner import (
     follow_kubernetes_job,
     map_k8s_job_status,
     run_kubernetes_job,
-    sized_for_domain,
+    sized_for,
 )
 from floe_dagster.manifest import ManifestRunnerDefinition, load_manifest, resolve_entity_runner
 from floe_dagster.runner import LocalRunner, RunResult
@@ -289,9 +289,53 @@ def test_sized_for_domain_replaces_resources_only_for_a_listed_domain() -> None:
         resources={"cpu": "1"},
         domain_resources={"sales": {"memory_mb": 4096}},
     )
-    assert sized_for_domain(runner, "sales").resources == {"memory_mb": 4096}
-    assert sized_for_domain(runner, "finance").resources == {"cpu": "1"}
-    assert sized_for_domain(runner, None).resources == {"cpu": "1"}
+    assert sized_for(runner, None, "sales").resources == {"memory_mb": 4096}
+    assert sized_for(runner, None, "finance").resources == {"cpu": "1"}
+    assert sized_for(runner, None, None).resources == {"cpu": "1"}
+
+
+def test_sized_for_a_listed_job_beats_domain_resources_and_resources() -> None:
+    runner = replace(
+        _runner(),
+        resources={"cpu": "1"},
+        domain_resources={"sales": {"memory_mb": 4096}},
+        job_resources={"silver_maintenance": {"cpu": "4"}},
+    )
+    assert sized_for(runner, "silver_maintenance", "sales").resources == {"cpu": "4"}
+    assert sized_for(runner, "silver_maintenance", None).resources == {"cpu": "4"}
+    assert sized_for(runner, "product_job", "sales").resources == {"memory_mb": 4096}  # unlisted: as today
+    assert sized_for(runner, "product_job", None).resources == {"cpu": "1"}
+
+
+def test_sized_for_an_entity_job_ignores_an_empty_domain_entry() -> None:
+    runner = replace(
+        _runner(), resources={"cpu": "1"}, domain_resources={"": {"cpu": "4"}}, job_resources={"": {"cpu": "8"}}
+    )
+    assert sized_for(runner, None, None).resources == {"cpu": "1"}
+
+
+def test_run_floe_entity_sizes_a_per_entity_job_by_job_resources() -> None:
+    execution = load_manifest(Path(__file__).parent / "fixtures" / "manifest.json").execution
+    runner = replace(_runner(), resources={"cpu": "1"}, job_resources={"silver_maintenance": {"cpu": "4"}})
+    jobs_api, core_api = MagicMock(), MagicMock()
+    jobs_api.read_namespaced_job.return_value = _job(succeeded=1, conditions=[{"type": "Complete", "status": "True"}])
+    core_api.list_namespaced_pod.return_value.items = []
+
+    with (
+        patch("floe_dagster.kubernetes_runner._make_batch_client", return_value=jobs_api),
+        patch("floe_dagster.kubernetes_runner._make_core_client", return_value=core_api),
+    ):
+        LocalRunner().run_floe_entity(
+            config_uri="cfg.yml",
+            run_id="r1",
+            entity="orders",
+            execution=execution,
+            runner_definition=runner,
+            dagster_job_name="silver_maintenance",
+        )
+
+    body = jobs_api.create_namespaced_job.call_args.kwargs["body"]
+    assert body["spec"]["template"]["spec"]["containers"][0]["resources"] == {"requests": {"cpu": "4"}}
 
 
 def test_run_floe_entities_creates_one_job_named_for_the_domain() -> None:

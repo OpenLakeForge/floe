@@ -172,17 +172,14 @@ class ManifestRunnerDefinition:
     domain_resources: dict[str, ManifestRunnerResources] | None = (
         None  # by domain, replaces `resources`
     )
+    job_resources: dict[str, ManifestRunnerResources] | None = (
+        None  # by DAG id, beats `domain_resources`
+    )
 
     @staticmethod
     def from_dict(data: dict[str, Any]) -> ManifestRunnerDefinition:
-        domain_resources_raw = data.get("domain_resources")
-        if domain_resources_raw is not None and not isinstance(domain_resources_raw, dict):
-            raise ValueError("runners.definitions.*.domain_resources must be object or null")
-        domain_resources = {
-            domain: ManifestRunnerResources.from_dict(value)
-            for domain, value in (domain_resources_raw or {}).items()
-            if isinstance(value, dict)
-        } or None
+        domain_resources = _resources_by_name(data, "domain_resources")
+        job_resources = _resources_by_name(data, "job_resources")
 
         resources_obj = data.get("resources")
         resources = None
@@ -255,7 +252,22 @@ class ManifestRunnerDefinition:
             env_parameters=env_parameters,
             job_scope=_optional_str(data, "job_scope"),
             domain_resources=domain_resources,
+            job_resources=job_resources,
         )
+
+
+def _resources_by_name(data: dict[str, Any], key: str) -> dict[str, ManifestRunnerResources] | None:
+    raw = data.get(key)
+    if raw is not None and not isinstance(raw, dict):
+        raise ValueError(f"runners.definitions.*.{key} must be object or null")
+    sized: dict[str, ManifestRunnerResources] = {}
+    for name, value in (raw or {}).items():
+        if value is None:  # the schema allows a null entry: the name keeps `resources`
+            continue
+        if not isinstance(value, dict):
+            raise ValueError(f"runners.definitions.*.{key}.{name} must be object or null")
+        sized[name] = ManifestRunnerResources.from_dict(value)
+    return sized or None
 
 
 @dataclass(frozen=True)

@@ -5,6 +5,8 @@ All notable changes to Floe are documented in this file.
 ## Unreleased
 
 - The XML column probe used by `floe run` and `floe contract diff` now rejects a DOCTYPE like the reader does, instead of expanding its internal entities first (#1634).
+- **airflow-floe:** a `domain_resources` or `job_resources` entry that is not an object (`{"sales": "4"}`) now fails the manifest load with `runners.definitions.*.<field>.<name> must be object or null` (#1639). It used to be dropped, so the Job ran with `resources`. A `null` entry still loads. Only a manifest written or edited by hand can contain one: `floe manifest generate` rejects it.
+- **dagster-floe, airflow-floe:** new optional `job_resources` on a `kubernetes_job` runner sizes the Floe Job by the orchestrator job that launches it: the Dagster job name, or the Airflow DAG id. A listed job's entry replaces `resources` wholesale and beats `domain_resources`, for per-entity and `job_scope: domain` Jobs alike; a job not listed is sized as before. Set it in the profile; `floe manifest generate` carries it into the manifest only when set.
 
 ## v1.5.0
 

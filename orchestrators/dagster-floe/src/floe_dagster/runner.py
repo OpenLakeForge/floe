@@ -150,13 +150,13 @@ class LocalRunner(Runner):
                 manifest_uri=manifest_uri,
             ),
         ]
-        from .kubernetes_runner import follow_kubernetes_job, sized_for_domain
+        from .kubernetes_runner import follow_kubernetes_job, sized_for
 
         return (
             yield from follow_kubernetes_job(
                 args,
                 entity=domain,
-                runner=sized_for_domain(runner_definition, domain),
+                runner=sized_for(runner_definition, dagster_job_name, domain),
                 dagster_run_id=dagster_run_id,
                 dagster_job_name=dagster_job_name,
             )
@@ -188,12 +188,12 @@ class LocalRunner(Runner):
                     manifest_uri=manifest_uri,
                 )
             )
-            from .kubernetes_runner import run_kubernetes_job
+            from .kubernetes_runner import run_kubernetes_job, sized_for
 
             return run_kubernetes_job(
                 args,
                 entity=entity,
-                runner=runner_definition,
+                runner=sized_for(runner_definition, dagster_job_name, None),
                 dagster_run_id=dagster_run_id,
                 dagster_job_name=dagster_job_name,
             )
