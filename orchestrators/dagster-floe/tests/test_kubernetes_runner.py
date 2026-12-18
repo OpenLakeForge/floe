@@ -307,6 +307,13 @@ def test_sized_for_a_listed_job_beats_domain_resources_and_resources() -> None:
     assert sized_for(runner, "product_job", None).resources == {"cpu": "1"}
 
 
+def test_sized_for_an_entity_job_ignores_an_empty_domain_entry() -> None:
+    runner = replace(
+        _runner(), resources={"cpu": "1"}, domain_resources={"": {"cpu": "4"}}, job_resources={"": {"cpu": "8"}}
+    )
+    assert sized_for(runner, None, None).resources == {"cpu": "1"}
+
+
 def test_run_floe_entity_sizes_a_per_entity_job_by_job_resources() -> None:
     execution = load_manifest(Path(__file__).parent / "fixtures" / "manifest.json").execution
     runner = replace(_runner(), resources={"cpu": "1"}, job_resources={"silver_maintenance": {"cpu": "4"}})

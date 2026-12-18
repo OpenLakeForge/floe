@@ -644,7 +644,9 @@ def test_job_resources_must_be_an_object(
         generate(tmp_path, monkeypatch, "-o", "-", "-p", str(tmp_path / "prod.yml"))
         != 0
     )
-    assert "profile.execution.runner.job_resources" in capsys.readouterr().err
+    assert capsys.readouterr().err == (
+        "Error: expected map at profile.execution.runner.job_resources\n"
+    )
 
 
 def test_580_a_zero_per_domain_memory_request_is_rejected(

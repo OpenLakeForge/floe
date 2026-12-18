@@ -163,9 +163,9 @@ def sized_for(
     runner: ManifestRunnerDefinition, job_name: str | None, domain: str | None
 ) -> ManifestRunnerDefinition:
     """`job_resources[job_name]`, else `domain_resources[domain]`, replaces `resources` wholesale."""
-    sized = (runner.job_resources or {}).get(job_name or "")
-    if sized is None:
-        sized = (runner.domain_resources or {}).get(domain or "")
+    sized = (runner.job_resources or {}).get(job_name) if job_name else None
+    if sized is None and domain:  # no domain applies to an entity Job, not even a "" entry
+        sized = (runner.domain_resources or {}).get(domain)
     return replace(runner, resources=sized) if sized is not None else runner
 
 

@@ -181,6 +181,12 @@ class DomainResourcesTests(unittest.TestCase):
         )
         self.assertEqual(self._spec_resources(self._op(ctx, ["a"])).cpu, "1")
 
+    def test_entity_scope_ignores_an_empty_domain_entry(self) -> None:
+        ctx = _context(
+            _manifest(runner={"resources": {"cpu": "1"}, "domain_resources": {"": {"cpu": "4"}}})
+        )
+        self.assertEqual(self._spec_resources(self._op(ctx, ["a"])).cpu, "1")
+
 
 class JobResourcesTests(unittest.TestCase):
     _RUNNER: ClassVar[dict[str, Any]] = {
