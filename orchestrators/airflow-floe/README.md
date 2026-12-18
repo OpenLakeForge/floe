@@ -64,6 +64,7 @@ The example DAG calls `build_floe_tasks(context)` and passes `orchestration_max_
 | `execution.orchestration` | `strategy: sequential` sets the DAG's `max_active_tasks` to 1 (whatever `max_concurrent_entities` says); otherwise `max_concurrent_entities` is the cap; unset leaves Airflow's default. `max_active_tasks` counts across the DAG's runs, and the order of tasks is not fixed. |
 | `runners.definitions.*.job_scope` | `domain` on a `kubernetes_job` runner makes one task (one Job) per domain and runner, running its entities one after another; otherwise one task per entity. |
 | `runners.definitions.*.domain_resources` | A domain-scoped task is sized from `domain_resources[<domain>]`, which replaces `resources` wholesale; a domain not listed keeps `resources`. |
+| `runners.definitions.*.job_resources` | Every task of a DAG listed in `job_resources[<dag_id>]`, per-entity or domain-scoped, is sized from it instead of `domain_resources` and `resources` (wholesale); a DAG not listed is sized as above. |
 | `resources.cpu_limit`, `resources.memory_limit_mb` | The pod's limits. `cpu` and `memory_mb` are only the requests: a pod with no limit fields has no limits. |
 
 ## Lineage parent run

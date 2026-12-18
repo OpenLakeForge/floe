@@ -352,7 +352,7 @@ def _runner_definition(definition: dict[str, object]) -> Json:
             v = dict(sorted(cast(dict[str, str], v).items()))
         runner[k] = v
     if kind == "kubernetes_job":
-        # `job_scope`, `domain_resources` and the pod options, only when set
+        # `job_scope`, `domain_resources`, `job_resources` and the pod options, only when set
         runner |= {
             k: v for k, v in definition.items() if k not in runner and v is not None
         }
