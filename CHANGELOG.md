@@ -4,6 +4,8 @@ All notable changes to Floe are documented in this file.
 
 ## Unreleased
 
+- The XML column probe used by `floe run` and `floe contract diff` now rejects a DOCTYPE like the reader does, instead of expanding its internal entities first (#1634).
+
 ## v1.5.0
 
 Floe 1.5 accepts configs with `version:` up to `"1.5"` and generates manifests with `spec_version: "1.5"`; use

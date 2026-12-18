@@ -116,6 +116,14 @@ def test_dtd_and_entities_are_refused(tmp_path: Path) -> None:
         read(write(tmp_path, external), opts(), column("n"))
 
 
+def test_probe_refuses_a_dtd_before_expanding_entities(tmp_path: Path) -> None:
+    bomb = '<!DOCTYPE r [<!ENTITY a "aaaa"><!ENTITY b "&a;&a;&a;&a;">]><r><item><n>&b;</n></item></r>'
+    with pytest.raises(
+        FloeIoError, match="DTDs and external entities are not supported"
+    ):
+        xml_columns(write(tmp_path, bomb), opts())
+
+
 def test_probe_lists_the_first_rows_child_elements() -> None:
     path = CASE / "in" / "items.xml"
     assert xml_columns(path, opts(namespace="urn:x")) == ["addr", "name", "price"]
