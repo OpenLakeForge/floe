@@ -34,7 +34,7 @@ _install_airflow_stub()
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from airflow_floe.kubernetes_runner import build_k8s_job_spec
-from airflow_floe.manifest import ManifestRunnerDefinition, ManifestRunnerResources
+from airflow_floe.manifest import ManifestRunnerDefinition, ManifestRunnerResources, load_manifest
 from airflow_floe.operators import (
     FloeRunOperator,
     build_floe_tasks,
@@ -218,6 +218,29 @@ class JobResourcesTests(unittest.TestCase):
     def test_job_resources_must_be_an_object(self) -> None:
         with self.assertRaisesRegex(ValueError, "job_resources must be object or null"):
             ManifestRunnerDefinition.from_dict({**_K8S, "job_resources": ["silver_maintenance"]})
+
+
+class ResourcesByNameTests(unittest.TestCase):
+    def _load(self, key: str, entries: dict[str, Any]) -> ManifestRunnerDefinition:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "manifest.json"
+            path.write_text(json.dumps(_manifest(runner={key: entries})), encoding="utf-8")
+            return load_manifest(path).runners.definitions["k8s"]
+
+    def test_an_entry_that_is_not_an_object_is_rejected(self) -> None:
+        for key in ("domain_resources", "job_resources"):
+            with (
+                self.subTest(key=key),
+                self.assertRaisesRegex(
+                    ValueError, rf"runners\.definitions\.\*\.{key}\.sales must be object or null"
+                ),
+            ):
+                self._load(key, {"sales": "4"})
+
+    def test_a_null_entry_still_loads(self) -> None:
+        for key in ("domain_resources", "job_resources"):
+            with self.subTest(key=key):
+                self.assertIsNone(getattr(self._load(key, {"sales": None}), key))
 
 
 class JobScopeTests(unittest.TestCase):
