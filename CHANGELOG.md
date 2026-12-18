@@ -5,6 +5,8 @@ All notable changes to Floe are documented in this file.
 ## Unreleased
 
 - The XML column probe used by `floe run` and `floe contract diff` now rejects a DOCTYPE like the reader does, instead of expanding its internal entities first (#1634).
+- An XML source with `options.namespace` no longer reports an unqualified child element whose name is the namespace with a leading character (such as `xns` for `ns`) as a column of the row (#1633).
+- An XML column whose `source` has surrounding spaces, such as `source: " id "`, is no longer reported as a missing column by `floe run` and `floe contract diff` (#1632). The selector is compared stripped, as the reader parses it.
 - **airflow-floe:** a `domain_resources` or `job_resources` entry that is not an object (`{"sales": "4"}`) now fails the manifest load with `runners.definitions.*.<field>.<name> must be object or null` (#1639). It used to be dropped, so the Job ran with `resources`. A `null` entry still loads. Only a manifest written or edited by hand can contain one: `floe manifest generate` rejects it.
 - **dagster-floe, airflow-floe:** new optional `job_resources` on a `kubernetes_job` runner sizes the Floe Job by the orchestrator job that launches it: the Dagster job name, or the Airflow DAG id. A listed job's entry replaces `resources` wholesale and beats `domain_resources`, for per-entity and `job_scope: domain` Jobs alike; a job not listed is sized as before. Set it in the profile; `floe manifest generate` carries it into the manifest only when set.
 
@@ -449,6 +451,16 @@ dagster-floe 0.5 or airflow-floe 0.3 with it.
   instead of spilling. It now caps memory at 4GB and spills to a temporary directory (at most
   50GB, removed afterwards). Size pods at 6 GiB or more (see `docs/write_modes.md`).
 
+## dagster-floe v0.13.0
+
+Use it with Floe 1.6; it still loads 0.8, 0.9, 0.10, 1.0, 1.1, 1.2, 1.3, 1.4 and 1.5 manifests. A `databricks_job`
+runner still needs Floe 1.4 or newer on the cluster.
+
+- **Accepts Floe 1.6 manifests.** `spec_version` `0.8` to `1.6` load; the `floe` extra now installs
+  `floe-python>=1.6,<2`.
+- **`job_resources` on a `kubernetes_job` runner** (#1638) sizes the Floe Job by the Dagster job that launches it. A
+  listed job's entry replaces `resources` wholesale and beats `domain_resources`; a job not listed is sized as before.
+
 ## dagster-floe v0.12.0
 
 Use it with Floe 1.5; it still loads 0.8, 0.9, 0.10, 1.0, 1.1, 1.2, 1.3 and 1.4 manifests. A `databricks_job` runner
@@ -825,6 +837,16 @@ Use it with Floe 1.1; it still loads 0.8, 0.9, 0.10 and 1.0 manifests.
 
 - **Accepts Floe 1.1 manifests.** `spec_version` `0.8`, `0.9`, `0.10`, `1.0` and `1.1` load. The manifest schema is
   unchanged from 1.0: a manifest generated from a `floe contract import` project loads like any other.
+
+## airflow-floe v0.11.0
+
+Use it with Floe 1.6; it still loads 0.8, 0.9, 0.10, 1.0, 1.1, 1.2, 1.3, 1.4 and 1.5 manifests.
+
+- **Accepts Floe 1.6 manifests.** `spec_version` `0.8` to `1.6` load.
+- **`job_resources` on a `kubernetes_job` runner** (#1638) sizes the Floe Job by the Airflow DAG id that launches it. A
+  listed DAG's entry replaces `resources` wholesale and beats `domain_resources`; a DAG not listed is sized as before.
+- **A `domain_resources` or `job_resources` entry that is not an object now fails the manifest load** (#1639) with
+  `runners.definitions.*.<field>.<name> must be object or null`, instead of being dropped. A `null` entry still loads.
 
 ## airflow-floe v0.10.0
 

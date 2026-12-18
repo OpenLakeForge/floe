@@ -390,6 +390,30 @@ def test_a_namespaced_single_element_xml_selector_is_not_a_missing_column(
     assert accepted(tmp_path)["id"].to_list() == [1]
 
 
+def test_an_xml_selector_with_surrounding_spaces_is_not_a_missing_column(
+    tmp_path: Path,
+) -> None:
+    config = CONFIG.format(severity="reject", mismatch="")
+    config = config.replace(
+        "format: csv\n      path: ./in", "format: xml\n      path: ./in"
+    )
+    config = config.replace(
+        'options: {header: true, separator: ","}', "options: {row_tag: row}"
+    )
+    config = config.replace(
+        "{name: id, type: int64, nullable: false}",
+        "{name: id, source: ' id ', type: int64, nullable: false}",
+    )
+    (tmp_path / "in").mkdir()
+    (tmp_path / "config.yml").write_text(config)
+    xml = "<rows><row><id>1</id></row></rows>"
+    (tmp_path / "in" / "a.xml").write_text(xml)
+    entity = parse_config(tmp_path / "config.yml").entities[0]
+    report = run_entity(entity, tmp_path, "0.3").report
+    assert report["files"][0]["mismatch"]["missing_columns"] == ["name"]
+    assert accepted(tmp_path)["id"].to_list() == [1]
+
+
 def test_a_json_source_runs_end_to_end(tmp_path: Path) -> None:
     """`floe validate` accepts `source.format: json`, so the run must read it too."""
     config = CONFIG.format(severity="reject", mismatch="")
