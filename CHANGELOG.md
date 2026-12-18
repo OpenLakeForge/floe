@@ -4,6 +4,8 @@ All notable changes to Floe are documented in this file.
 
 ## Unreleased
 
+- An XML column whose `source` has surrounding spaces, such as `source: " id "`, is no longer reported as a missing column by `floe run` and `floe contract diff` (#1632). The selector is compared stripped, as the reader parses it.
+
 ## v1.5.0
 
 Floe 1.5 accepts configs with `version:` up to `"1.5"` and generates manifests with `spec_version: "1.5"`; use
