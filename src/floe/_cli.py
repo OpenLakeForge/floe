@@ -15,6 +15,7 @@ from floe.config.profile import (
     ProfileConfig,
     load_config_with_profile,
     parse_profile,
+    resolve_profile,
     validate_runners,
 )
 from floe.config.project import RootConfig
@@ -118,7 +119,6 @@ def _env_pair(token: str) -> tuple[str, str]:
 
 
 def _run(args: argparse.Namespace) -> int:
-    os.environ.update(args.env)
     run_id = args.run_id or datetime.now(UTC).strftime("%Y-%m-%dT%H-%M-%S.%fZ")
     console = Console(args.log_format, run_id)
     if args.manifest is not None:
@@ -415,6 +415,10 @@ def main() -> int:
         print(f"error: unexpected argument '{extra[0]}' found\n\nFor more information, try '--help'.", file=sys.stderr)  # fmt: skip
         return EX_USAGE
     try:
+        # `run --env` first: it can set where a profile name is looked up
+        os.environ.update(getattr(args, "env", []))
+        if hasattr(args, "profile"):  # every command with `-p`: a name becomes its file
+            args.profile = resolve_profile(args.profile)
         if args.command == "manifest":
             return _manifest(args)
         if args.command == "add-entity":
