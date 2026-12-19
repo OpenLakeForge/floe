@@ -56,7 +56,12 @@ All other fields are optional.
 ## Profile location
 
 A profile is a local path, an `s3://`, `gs://` or `abfss://` URI or `env:NAME`, for `-p` / `--profile` on every command and for `profile_path=`
-in the Python API:
+in the Python API. On the command line it can also be a bare name, `-p dev`, with no `/` or `\` and no `.yml` / `.yaml` suffix.
+An existing file of that name in the working directory still wins; otherwise Floe looks for `dev.yml` or `dev.yaml` in
+`.floe/profiles/` of the project (the nearest directory above the working directory, itself included, that has a `.floe/` directory),
+then in `$XDG_CONFIG_HOME/floe/profiles/` (default `~/.config/floe/profiles/`). A name found in both fails as ambiguous, and an
+unknown name fails with the locations searched and the names available there. `floe manifest generate -p dev` records the file it
+resolved as `profile_uri`, not the name. `profile_path=` takes no names:
 
 ```bash
 floe run -c config.yml -p s3://my-bucket/profiles/prod.yml

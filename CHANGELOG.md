@@ -4,6 +4,8 @@ All notable changes to Floe are documented in this file.
 
 ## Unreleased
 
+- `-p NAME` selects a named profile: a bare name is looked up as `.floe/profiles/NAME.yml` in the project, then in `$XDG_CONFIG_HOME/floe/profiles/` (#1648). A name found in both fails as ambiguous; `floe manifest generate` records the resolved file.
+
 ## v1.6.0
 
 Floe 1.6 accepts configs with `version:` up to `"1.6"` and generates manifests with `spec_version: "1.6"`; use

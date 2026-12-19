@@ -15,6 +15,7 @@ from floe.config.profile import (
     ProfileConfig,
     load_config_with_profile,
     parse_profile,
+    resolve_profile,
     validate_runners,
 )
 from floe.config.project import RootConfig
@@ -415,6 +416,10 @@ def main() -> int:
         print(f"error: unexpected argument '{extra[0]}' found\n\nFor more information, try '--help'.", file=sys.stderr)  # fmt: skip
         return EX_USAGE
     try:
+        if hasattr(
+            args, "profile"
+        ):  # every command that takes `-p`: a bare name becomes its file
+            args.profile = resolve_profile(args.profile)
         if args.command == "manifest":
             return _manifest(args)
         if args.command == "add-entity":

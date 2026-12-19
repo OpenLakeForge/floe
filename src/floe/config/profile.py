@@ -577,6 +577,41 @@ def _docs(location: str | Path) -> list[object]:
         ) from e
 
 
+def _profile_dirs() -> list[Path]:
+    """The project's `.floe/profiles` (nearest ancestor of the cwd with a `.floe/`), then the user's."""
+    cwd = Path.cwd()
+    project = next((d / ".floe" for d in (cwd, *cwd.parents) if (d / ".floe").is_dir()), None)  # fmt: skip
+    user = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+    return [*([project / "profiles"] if project else []), user / "floe" / "profiles"]
+
+
+def resolve_profile(location: str | None) -> str | None:
+    """A bare `-p NAME` becomes its profile file; a URI, `env:NAME` or an existing path is unchanged."""
+    if (
+        not location
+        or location.startswith((*REMOTE_URIS, ENV_PREFIX))
+        or os.path.exists(location)
+        or "/" in location
+        or "\\" in location
+        or location.endswith((".yml", ".yaml"))
+    ):
+        return location
+    dirs = _profile_dirs()
+    found = [d / f"{location}{x}" for d in dirs for x in (".yml", ".yaml") if (d / f"{location}{x}").is_file()]  # fmt: skip
+    if len(found) == 1:
+        return str(found[0])
+    if found:
+        raise FloeConfigError(
+            f"profile {location} is ambiguous: {' and '.join(map(str, found))}",
+            code="config_invalid_value",
+        )
+    names = sorted({f.stem for d in dirs if d.is_dir() for f in d.glob("*.y*ml")})
+    raise FloeConfigError(
+        f"profile not found: {location} (searched {', '.join(map(str, dirs))}; available: {', '.join(names) or 'none'})",
+        code="config_unknown_reference",
+    )
+
+
 def parse_profile(location: str | Path) -> ProfileConfig:
     docs = _docs(location)
     if not docs:
