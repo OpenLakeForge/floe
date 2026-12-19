@@ -586,11 +586,11 @@ def _profile_dirs() -> list[Path]:
 
 
 def resolve_profile(location: str | None) -> str | None:
-    """A bare `-p NAME` becomes its profile file; a URI, `env:NAME` or an existing path is unchanged."""
+    """A bare `-p NAME` becomes its profile file; a URI, `env:NAME` or an existing file is unchanged."""
     if (
         not location
         or location.startswith((*REMOTE_URIS, ENV_PREFIX))
-        or os.path.exists(location)
+        or os.path.isfile(location)
         or "/" in location
         or "\\" in location
         or location.endswith((".yml", ".yaml"))

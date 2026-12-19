@@ -136,3 +136,15 @@ def test_run_env_override_applies_before_the_profile_lookup(
     code, _, err = floe(monkeypatch, capsys, "run", "-c", str(CONFIG), "-p", "dev", "--env", override, "--dry-run")  # fmt: skip
     assert "profile not found" not in err
     assert code == 0
+
+
+def test_a_directory_named_like_the_profile_does_not_shadow_it(
+    project: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    add_profile(project / ".floe/profiles", "dev")
+    (project / "sub/dev").mkdir()
+    code, out, _ = floe(monkeypatch, capsys, "validate", "-p", "dev")
+    assert code == 0
+    assert "Profile valid: dev" in out
