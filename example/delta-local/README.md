@@ -37,6 +37,6 @@ with its `not_null` error.
 ## Notes
 
 - `sink.write_mode: append` adds one Delta commit per run. Running the same file again is
-  skipped (`reason=already_committed`) and adds no rows. To reload on purpose, run
-  `floe state reset` or delete `out/`.
+  skipped (`reason=already_committed`): the Delta table records the batch, so `floe state reset`
+  does not reload it. To reload on purpose, delete `out/`.
 - `out/` and `report/` are generated and gitignored. Delete them to start over.
