@@ -1,0 +1,32 @@
+version: "0.8"
+
+entities:
+  - name: customers
+    source:
+      format: csv
+      path: "./in/customers.csv"
+      options:
+        header: true
+        separator: ","
+    sink:
+      write_mode: append
+      accepted:
+        format: delta
+        path: "./out/accepted/customers"
+      rejected:
+        format: csv
+        path: "./out/rejected/customers"
+    policy:
+      severity: reject
+    schema:
+      columns:
+        - name: customer_id
+          type: string
+          nullable: false
+        - name: name
+          type: string
+        - name: country
+          type: string
+
+report:
+  path: "./report"

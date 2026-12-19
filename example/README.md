@@ -217,6 +217,13 @@ floe run -c config.yml      # skips unchanged customer files and processes order
 
 ---
 
+## Delta sink
+
+[`delta-local/`](delta-local/README.md) writes accepted rows to a local Delta table instead of
+Parquet (`pip install "floe-python[delta]"`).
+
+---
+
 ## Profiles (environment overrides)
 
 The `profiles/` directory shows how to override config values per environment without duplicating the full config:
