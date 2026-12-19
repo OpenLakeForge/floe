@@ -123,3 +123,16 @@ def test_manifest_generate_records_the_resolved_file_not_the_name(
         Path(json.loads(out)["profile_uri"].removeprefix("local://")).resolve()
         == resolved.resolve()
     )
+
+
+def test_run_env_override_applies_before_the_profile_lookup(
+    project: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    add_profile(tmp_path / "other/floe/profiles", "dev")
+    override = f"XDG_CONFIG_HOME={tmp_path / 'other'}"
+    code, _, err = floe(monkeypatch, capsys, "run", "-c", str(CONFIG), "-p", "dev", "--env", override, "--dry-run")  # fmt: skip
+    assert "profile not found" not in err
+    assert code == 0
