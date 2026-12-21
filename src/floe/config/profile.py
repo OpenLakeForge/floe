@@ -577,12 +577,50 @@ def _docs(location: str | Path) -> list[object]:
         ) from e
 
 
-def _profile_dirs() -> list[Path]:
-    """The project's `.floe/profiles` (nearest ancestor of the cwd with a `.floe/`), then the user's."""
+def _project_floe() -> Path | None:
+    """The nearest ancestor of the cwd (itself included) holding a `.floe/` directory."""
     cwd = Path.cwd()
-    project = next((d / ".floe" for d in (cwd, *cwd.parents) if (d / ".floe").is_dir()), None)  # fmt: skip
+    return next(
+        (d / ".floe" for d in (cwd, *cwd.parents) if (d / ".floe").is_dir()), None
+    )
+
+
+def _profile_dirs() -> list[Path]:
+    """The project's `.floe/profiles`, then the user's."""
+    project = _project_floe()
     user = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
     return [*([project / "profiles"] if project else []), user / "floe" / "profiles"]
+
+
+def active_profile() -> tuple[str, str] | None:
+    """`(profile, source)` from `FLOE_PROFILE`, else the name in `<project>/.floe/active`."""
+    if env := os.environ.get("FLOE_PROFILE"):
+        return env, "FLOE_PROFILE"
+    project = _project_floe()
+    name = (project / "active").read_text().strip() if project and (project / "active").is_file() else ""  # fmt: skip
+    return (name, ".floe/active") if name else None
+
+
+def list_profiles() -> list[tuple[str, Path]]:
+    """Every `(name, file)` in the project then the user directory."""
+    return [(f.stem, f) for d in _profile_dirs() if d.is_dir() for f in sorted(d.glob("*.y*ml"))]  # fmt: skip
+
+
+def use_profile(name: str | None) -> None:
+    """Make `name` the project's active profile; `None` clears it."""
+    floe_dir = _project_floe() or Path.cwd() / ".floe"
+    if name is None:
+        (floe_dir / "active").unlink(missing_ok=True)
+        return
+    if Path(str(resolve_profile(name))).parent not in _profile_dirs():
+        raise FloeConfigError(
+            f"{name} is not a profile name; use a name from `floe profile list`",
+            code="config_invalid_value",
+        )
+    floe_dir.mkdir(exist_ok=True)
+    (floe_dir / "active").write_text(f"{name}\n")
+    if not (floe_dir / ".gitignore").exists():
+        (floe_dir / ".gitignore").write_text("active\n")
 
 
 def resolve_profile(location: str | None) -> str | None:
