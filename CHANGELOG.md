@@ -862,6 +862,14 @@ Use it with Floe 1.1; it still loads 0.8, 0.9, 0.10 and 1.0 manifests.
 - **Accepts Floe 1.1 manifests.** `spec_version` `0.8`, `0.9`, `0.10`, `1.0` and `1.1` load. The manifest schema is
   unchanged from 1.0: a manifest generated from a `floe contract import` project loads like any other.
 
+## airflow-floe v0.12.0
+
+Use it with Floe 1.7; it still loads 0.8, 0.9, 0.10, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5 and 1.6 manifests.
+
+- **Accepts Floe 1.7 manifests.** `spec_version` `0.8` to `1.7` load.
+- **A run no longer picks up the worker's profile** (#1652). The operator starts `floe` with an empty `FLOE_PROFILE`,
+  so neither the worker's `FLOE_PROFILE` nor a `.floe/active` in its working directory applies.
+
 ## airflow-floe v0.11.0
 
 Use it with Floe 1.6; it still loads 0.8, 0.9, 0.10, 1.0, 1.1, 1.2, 1.3, 1.4 and 1.5 manifests.
