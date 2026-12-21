@@ -237,4 +237,18 @@ def test_a_stale_active_name_does_not_fall_back_to_a_cwd_file(
     shutil.copy(PROFILE, project / "sub/dev")
     code, _, err = floe(monkeypatch, capsys, "validate", "-c", str(CONFIG))
     assert code == 1
+    assert "profile not found: dev" in err
     assert ".floe/active" in err
+
+
+def test_a_saved_name_resolves_in_the_profile_dirs_despite_a_cwd_file(
+    project: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    add_profile(project / ".floe/profiles", "dev")
+    (project / "sub/dev").write_text("not: a profile\n")
+    assert floe(monkeypatch, capsys, "profile", "use", "dev")[0] == 0
+    code, _, err = floe(monkeypatch, capsys, "validate", "-c", str(CONFIG))
+    assert code == 0, err
+    assert "Using profile dev (from .floe/active)" in err

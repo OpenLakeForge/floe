@@ -612,12 +612,7 @@ def use_profile(name: str | None) -> None:
     if name is None:
         (floe_dir / "active").unlink(missing_ok=True)
         return
-    # a path, URI or existing file passes through `resolve_profile` unchanged
-    if resolve_profile(name) == name:
-        raise FloeConfigError(
-            f"{name} is not a profile name; use a name from `floe profile list`",
-            code="config_invalid_value",
-        )
+    named_profile(name)  # only a name that resolves in the profile directories
     floe_dir.mkdir(exist_ok=True)
     (floe_dir / "active").write_text(f"{name}\n")
     if not (floe_dir / ".gitignore").exists():
@@ -635,6 +630,17 @@ def resolve_profile(location: str | None) -> str | None:
         or location.endswith((".yml", ".yaml"))
     ):
         return location
+    return named_profile(location)
+
+
+def named_profile(name: str) -> str:
+    """The file of profile `name` in the project, then the user directory; never a cwd file."""
+    if "/" in name or "\\" in name or name.endswith((".yml", ".yaml")) or name.startswith(ENV_PREFIX):  # fmt: skip
+        raise FloeConfigError(
+            f"{name} is not a profile name; use a name from `floe profile list`",
+            code="config_invalid_value",
+        )
+    location = name
     dirs = _profile_dirs()
     found = [d / f"{location}{x}" for d in dirs for x in (".yml", ".yaml") if (d / f"{location}{x}").is_file()]  # fmt: skip
     if len(found) == 1:

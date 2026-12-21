@@ -16,6 +16,7 @@ from floe.config.profile import (
     active_profile,
     list_profiles,
     load_config_with_profile,
+    named_profile,
     parse_profile,
     resolve_profile,
     use_profile,
@@ -449,13 +450,12 @@ def main() -> int:
             if chosen:
                 print(f"Using profile {chosen[0]} (from {chosen[1]})", file=sys.stderr)
                 args.profile = chosen[0]
+            saved = chosen[0] if chosen and chosen[1] == ".floe/active" else None
             try:
-                args.profile = resolve_profile(args.profile)
-                if chosen and chosen[1] == ".floe/active" and args.profile == chosen[0]:
-                    # a saved name never falls back to a file of that name in the cwd
-                    raise FloeConfigError(f"{chosen[0]} is not a profile name", code="config_invalid_value")  # fmt: skip
+                # a saved name never falls back to a file of that name in the cwd
+                args.profile = named_profile(saved) if saved else resolve_profile(args.profile)  # fmt: skip
             except FloeConfigError as e:
-                if chosen and chosen[1] == ".floe/active":
+                if saved:
                     raise FloeConfigError(f"{e} (named by .floe/active)", code=e.code) from e  # fmt: skip
                 raise
         if args.command == "profile":
