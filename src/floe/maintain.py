@@ -138,6 +138,9 @@ def maintain_table(table: "Table", *, storage: StorageDefinition | None = None, 
     """Expire snapshots, then remove orphan files, of one opened Iceberg table; below the floors it fails closed.
 
     `storage` describes the store of a table located on S3, GCS or ADLS (a local table needs none).
+
+    The table location must hold only this table's files: the orphan sweep deletes every object under it that
+    the table's retained metadata does not reference.
     """
     check_floors(older_than_days, retain_last, orphan_delay_days)
     from floe.iceberg.catalog import run_error
@@ -150,7 +153,7 @@ def maintain_table(table: "Table", *, storage: StorageDefinition | None = None, 
         table.refresh()  # a writer may have committed since the expiry
     orphans = remove_orphans(table, storage, orphan_delay_days, dry_run)
     return {
-        "table": ".".join(table.name()[-2:]), "expired_snapshots": expired, "kept_snapshots": kept,
+        "table": ".".join(table.name()), "expired_snapshots": expired, "kept_snapshots": kept,
         "orphan_files": [uri for uri, _ in orphans], "orphan_bytes": sum(size for _, size in orphans),
     }  # fmt: skip
 
