@@ -202,3 +202,39 @@ def test_use_without_exactly_one_of_name_or_unset_is_a_usage_error(
     with pytest.raises(SystemExit) as exit_info:
         floe(monkeypatch, capsys, "profile", "use", *args)
     assert exit_info.value.code == 64
+
+
+def test_list_marks_a_floe_profile_given_as_a_path(
+    project: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    dev = add_profile(project / ".floe/profiles", "dev")
+    monkeypatch.setenv("FLOE_PROFILE", str(dev))
+    _, out, _ = floe(monkeypatch, capsys, "profile", "list")
+    assert out.splitlines() == [f"* dev  {dev}"]
+
+
+def test_list_shows_only_profile_files_the_resolver_accepts(
+    project: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    profiles = project / ".floe/profiles"
+    add_profile(profiles, "dev")
+    (profiles / "cache.yml").mkdir()
+    (profiles / "odd.yexampleml").write_text("")
+    _, out, _ = floe(monkeypatch, capsys, "profile", "list")
+    assert out == f"  dev  {profiles / 'dev.yml'}\n"
+
+
+def test_a_stale_active_name_does_not_fall_back_to_a_cwd_file(
+    project: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    (project / ".floe/active").write_text("dev\n")
+    shutil.copy(PROFILE, project / "sub/dev")
+    code, _, err = floe(monkeypatch, capsys, "validate", "-c", str(CONFIG))
+    assert code == 1
+    assert ".floe/active" in err

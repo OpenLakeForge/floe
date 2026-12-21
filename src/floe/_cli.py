@@ -182,7 +182,9 @@ def _profile_command(args: argparse.Namespace) -> int:
         return 0
     active = active_profile()
     for name, file in list_profiles():
-        print(f"{'*' if active and active[0] == name else ' '} {name}  {file}")
+        # `FLOE_PROFILE` may hold a location instead of a name
+        mark = active and (active[0] == name or Path(active[0]).resolve() == file.resolve())  # fmt: skip
+        print(f"{'*' if mark else ' '} {name}  {file}")
     return 0
 
 
@@ -449,6 +451,9 @@ def main() -> int:
                 args.profile = chosen[0]
             try:
                 args.profile = resolve_profile(args.profile)
+                if chosen and chosen[1] == ".floe/active" and args.profile == chosen[0]:
+                    # a saved name never falls back to a file of that name in the cwd
+                    raise FloeConfigError(f"{chosen[0]} is not a profile name", code="config_invalid_value")  # fmt: skip
             except FloeConfigError as e:
                 if chosen and chosen[1] == ".floe/active":
                     raise FloeConfigError(f"{e} (named by .floe/active)", code=e.code) from e  # fmt: skip

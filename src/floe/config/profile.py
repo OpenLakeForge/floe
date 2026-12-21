@@ -603,7 +603,7 @@ def active_profile() -> tuple[str, str] | None:
 
 def list_profiles() -> list[tuple[str, Path]]:
     """Every `(name, file)` in the project then the user directory."""
-    return [(f.stem, f) for d in _profile_dirs() if d.is_dir() for f in sorted(d.glob("*.y*ml"))]  # fmt: skip
+    return [(f.stem, f) for d in _profile_dirs() if d.is_dir() for f in sorted([*d.glob("*.yml"), *d.glob("*.yaml")]) if f.is_file()]  # fmt: skip
 
 
 def use_profile(name: str | None) -> None:
