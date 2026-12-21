@@ -368,3 +368,62 @@ def test_a_cloud_location_outside_its_storage_is_refused_not_listed(location: st
     with pytest.raises(FloeRunError, match="is outside storage lake") as e:
         _list(location, storage)
     assert e.value.code == "run_invalid_setup"
+
+
+def test_maintain_table_expires_and_removes_orphans_of_one_opened_table(tmp_path: Path, catalog: StubCatalog) -> None:  # fmt: skip
+    table = seed(tmp_path, catalog)
+    data = tmp_path / "warehouse/data"
+    (data / "old-orphan.parquet").write_bytes(b"x" * 10)
+    age_files(tmp_path, 4)
+    (data / "young-orphan.parquet").write_bytes(b"y")
+    newest = {
+        s.snapshot_id
+        for s in sorted(table.metadata.snapshots, key=lambda s: s.timestamp_ms)[-10:]
+    }
+    done = floe.maintain_table(table)
+    assert done["table"] == "sales.orders" and (done["expired_snapshots"], done["kept_snapshots"]) == (5, 10)  # fmt: skip
+    assert (
+        done["orphan_bytes"] >= 10
+        and f"file://{data}/old-orphan.parquet" in done["orphan_files"]
+    )
+    assert {s.snapshot_id for s in table.metadata.snapshots} == newest
+    assert (
+        not (data / "old-orphan.parquet").exists()
+        and (data / "young-orphan.parquet").exists()
+    )
+    assert sorted(table.scan().to_arrow()["id"].to_pylist()) == list(range(15))
+
+
+@pytest.mark.parametrize(
+    "kwargs", [{"older_than_days": 6}, {"retain_last": 9}, {"orphan_delay_days": 0}]
+)
+def test_maintain_table_fails_closed_below_the_floors(tmp_path: Path, catalog: StubCatalog, kwargs: dict[str, Any]) -> None:  # fmt: skip
+    table = seed(tmp_path, catalog)
+    with pytest.raises(floe.FloeConfigError) as e:
+        floe.maintain_table(table, **kwargs)
+    assert (
+        e.value.code == "config_invalid_value" and len(table.metadata.snapshots) == 15
+    )
+
+
+def test_maintain_table_refuses_a_listing_without_the_current_metadata(tmp_path: Path, catalog: StubCatalog) -> None:  # fmt: skip
+    table = seed(tmp_path, catalog)
+    orphan = tmp_path / "warehouse/data/old-orphan.parquet"
+    orphan.write_bytes(b"x")
+    age_files(tmp_path, 4)
+    Path(table.metadata_location.removeprefix("file://")).unlink()
+    with pytest.raises(FloeRunError, match="current metadata"):
+        floe.maintain_table(table, dry_run=False, older_than_days=100)
+    assert orphan.exists()
+
+
+def test_maintain_table_refreshes_a_stale_handle_so_newer_commits_are_kept(tmp_path: Path, catalog: StubCatalog) -> None:  # fmt: skip
+    fresh = seed(tmp_path, catalog)
+    stale = Table(fresh.name(), fresh.metadata, fresh.metadata_location, fresh.io, catalog)  # fmt: skip  # pyright: ignore[reportArgumentType] -- duck-typed stub
+    fresh.append(
+        pa.table({"id": pa.array([99], pa.int64())})
+    )  # a writer commits after the first handle was opened
+    age_files(tmp_path, 4)
+    floe.maintain_table(stale)
+    assert reachable(stale) <= {str(p) for p in (tmp_path / "warehouse").rglob("*") if p.is_file()}  # fmt: skip
+    assert sorted(stale.scan().to_arrow()["id"].to_pylist()) == [*range(15), 99]

@@ -54,6 +54,7 @@ FROZEN_PARAMS: dict[str, tuple[str, ...]] = {
     "extract_config_env_vars": ("config_path",),
     "inspect_entity_state": ("config_path", "entity_name"),
     "load_config": ("config_path",),
+    "maintain_table": ("table", "storage", "older_than_days", "retain_last", "orphan_delay_days", "dry_run"),
     "maintain": (
         "config_path", "entities", "older_than_days", "retain_last", "profile_vars",
         "profile_path", "orphan_delay_days", "dry_run", "compact", "experimental",

@@ -332,3 +332,9 @@ def test_profile_variable_references_resolve_as_in_the_cli(
     with pytest.raises(floe.FloeConfigError) as e:
         call("chained.yml", profile_vars=variables)
     assert str(e.value) == 'variable "${MISSING}" is referenced but not defined'
+
+
+def test_maintain_table_is_public_and_fails_closed_below_the_floors() -> None:
+    with pytest.raises(floe.FloeConfigError, match="retention floor") as e:
+        floe.maintain_table(object(), older_than_days=6)  # pyright: ignore[reportArgumentType] -- the floors are checked before the table is read
+    assert e.value.code == "config_invalid_value"

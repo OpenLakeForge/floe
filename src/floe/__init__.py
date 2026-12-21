@@ -31,7 +31,7 @@ from floe.errors import (
     FloeStorageError,
 )
 from floe.lineage.observer import run_with_lineage
-from floe.maintain import FLOOR_DAYS, FLOOR_SNAPSHOTS, ORPHAN_DELAY_DAYS
+from floe.maintain import FLOOR_DAYS, FLOOR_SNAPSHOTS, ORPHAN_DELAY_DAYS, maintain_table
 from floe.maintain import maintain as _maintain
 from floe.manifest_run import load_manifest, shown
 from floe.report.summary import id_path
@@ -332,6 +332,6 @@ __all__ = [
     "EntityConfig", "EntityFinishedEvent", "EntityStartedEvent", "FileFinishedEvent", "FileStartedEvent",
     "FloeConfigError", "FloeError", "FloeIoError", "FloeRunError", "FloeStorageError", "LogEvent", "RootConfig",
     "RunEvent", "RunFinishedEvent", "RunOutcome", "RunStartedEvent", "SchemaEvolutionAppliedEvent", "__version__",
-    "build_manifest", "clear_observer", "extract_config_env_vars", "inspect_entity_state", "load_config", "maintain", "reset_entity_state", "run",
+    "build_manifest", "clear_observer", "extract_config_env_vars", "inspect_entity_state", "load_config", "maintain", "maintain_table", "reset_entity_state", "run",
     "run_manifest", "set_observer", "validate",
 ]  # fmt: skip
