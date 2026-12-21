@@ -4,8 +4,12 @@ All notable changes to Floe are documented in this file.
 
 ## Unreleased
 
-- New public `floe.maintain_table(table, *, storage=None, older_than_days=7, retain_last=10, orphan_delay_days=3, dry_run=False)` maintains one already-opened PyIceberg table, such as one that `floe run` did not write: it expires snapshots, then removes orphan files, under the same floors and listing guard as `floe maintain`, which now runs it per table (#1653). It returns `{"table", "expired_snapshots", "kept_snapshots", "orphan_files", "orphan_bytes"}`; pass a `floe.config.storage.StorageDefinition` as `storage` for a table on S3, GCS or ADLS. The table location must hold only that table's files: other files under it count as orphans and are deleted.
+## v1.7.0
 
+Floe 1.7 accepts configs with `version:` up to `"1.7"` and generates manifests with `spec_version: "1.7"`; use
+dagster-floe 0.14 or airflow-floe 0.12 with it.
+
+- New public `floe.maintain_table(table, *, storage=None, older_than_days=7, retain_last=10, orphan_delay_days=3, dry_run=False)` maintains one already-opened PyIceberg table, such as one that `floe run` did not write: it expires snapshots, then removes orphan files, under the same floors and listing guard as `floe maintain`, which now runs it per table (#1653). It returns `{"table", "expired_snapshots", "kept_snapshots", "orphan_files", "orphan_bytes"}`; pass a `floe.config.storage.StorageDefinition` as `storage` for a table on S3, GCS or ADLS. The table location must hold only that table's files: other files under it count as orphans and are deleted.
 - `-p NAME` selects a named profile: a bare name is looked up as `.floe/profiles/NAME.yml` in the project, then in `$XDG_CONFIG_HOME/floe/profiles/` (#1648). A name found in both fails as ambiguous; `floe manifest generate` records the resolved file.
 - `floe profile list` and `floe profile use <name>` / `--unset`: with no `-p`, the CLI uses `FLOE_PROFILE`, else the project's `.floe/active`; `manifest generate` and `run --manifest` never do (#1649).
 - An empty `FLOE_PROFILE` means no profile (`.floe/active` is skipped); the Dagster and Airflow connectors set it when they pass no `-p`, so a worker's personal profile never leaks into a run (#1652).
