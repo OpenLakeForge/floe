@@ -52,6 +52,9 @@ properties:
   report:
     $ref: "#/$defs/profile_report"
 
+  state:
+    $ref: "#/$defs/profile_state"
+
 $defs:
   profile_report:
     type: object
@@ -68,6 +71,22 @@ $defs:
       prefix:
         type: string
         description: Prepended to the project's report.path.
+
+  profile_state:
+    type: object
+    additionalProperties: false
+    required:
+      - storage
+    description: >
+      Where every entity's incremental state of this environment goes, at prefix/tail. The tail is the
+      entity's relative state.path, else .floe/state/domain/name/state.json.
+    properties:
+      storage:
+        type: string
+        description: A storage name from the profile or the config.
+      prefix:
+        type: string
+        description: Prepended to every entity's state path.
 
   profile_metadata:
     type: object

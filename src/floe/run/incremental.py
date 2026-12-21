@@ -6,6 +6,7 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from floe.config.profile import state_ident
 from floe.config.storage import StoragesConfig
 from floe.config.types import EntityConfig
 from floe.errors import FloeRunError
@@ -67,14 +68,16 @@ def state_uri(entity: EntityConfig, config_dir: Path, storages: StoragesConfig |
     """`state.path` if set (a URI on the source storage, else local), else `<source root>/.floe/state/<domain>/<name>/state.json` on the source storage."""
     src, field = entity.source, f"entity.name={entity.name} entity.state.path"
     custom = entity.state and entity.state.path
+    if entity.state and entity.state.storage and custom:
+        uri, definition = resolve_path(storages, config_dir, entity.state.storage, custom, field)  # fmt: skip
+        return uri, storage_client(definition)
     if custom and "://" not in custom:
         return f"local://{normalize_local_path(config_dir / custom)}", LocalClient()
     if not custom:
         source_uri, _ = resolve_path(storages, config_dir, src.storage, src.path, field)
         local = source_uri.startswith("local://")
         root = _source_root(src.path, src.format, Path(source_uri.removeprefix("local://")) if local else None)  # fmt: skip
-        ident = f"{entity.domain}/{entity.name}" if entity.domain and entity.id != entity.name else entity.name  # fmt: skip
-        tail = f".floe/state/{ident}/state.json"
+        tail = f".floe/state/{state_ident(entity)}/state.json"
         custom = f"{root}/{tail}" if root and root != "." else tail
     uri, definition = resolve_path(storages, config_dir, src.storage, custom, field)
     return uri, storage_client(definition)

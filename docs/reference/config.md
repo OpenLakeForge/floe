@@ -274,13 +274,17 @@ otherwise (and in all `0.1`/`0.2` configs) its identity is the bare `name`.
 - `state.path` (optional)
   - Overrides the file or object used to store entity state.
   - Supports local paths and URIs on the source storage (`s3://`, `abfss://`, `gs://`).
-  - Relative paths always resolve as local filesystem paths, regardless of the source
-    storage context. Only explicit URIs use remote storage. A relative override with a cloud source will produce local state and will
-    not benefit from remote claim coordination.
+  - Without a profile `state:` block, relative paths always resolve as local filesystem paths,
+    regardless of the source storage context, and only explicit URIs use remote storage: a
+    relative override with a cloud source produces local state and does not benefit from remote
+    claim coordination. Under a profile `state:` block, a relative path resolves on its
+    `state.storage`, which can be remote.
   - If omitted and `incremental_mode: file` is used, Floe derives the path under the
     source root as `.floe/state/<entity>/state.json`.
   - For cloud sources, the derived default is a remote object under the source root,
     for example `s3://bucket/prefix/incoming/.floe/state/customer/state.json`.
+  - A profile `state:` block moves state of every entity to its own storage and prefix; see
+    [Profiles](../guides/profiles.md#giving-each-developer-their-own-state).
 
 #### File incremental state and concurrency
 

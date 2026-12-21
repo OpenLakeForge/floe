@@ -39,6 +39,9 @@ variables:                   # optional; flat string → string map
 report:                      # optional; see "Fixing where run reports go"
   storage: ops               # required when report is present
   prefix: activations/uat    # optional
+state:                       # optional; see "Giving each developer their own state"
+  storage: dev_lake          # required when state is present
+  prefix: alice/state        # optional
 ```
 
 ### Required fields
@@ -454,6 +457,39 @@ report:
   `report.storage=<name> differs from the profile's report.storage=<name>` when the project names
   another storage.
 - Without a profile `report:` block, `report.path` and `report.storage` behave as before.
+
+## Giving each developer their own state
+
+Without a profile, a file-mode entity's incremental state lives under its source root, so two developers
+reading one shared source share one state file. A profile's `state:` block moves every entity's state
+onto a storage of its own (#1664):
+
+```yaml
+state:
+  storage: dev_lake   # required: a storage name from the profile or the config
+  prefix: alice/state # optional
+```
+
+- State lives at `<prefix>/<tail>` on `state.storage`, where `<tail>` is the entity's relative
+  `state.path`, else `.floe/state/<domain>/<name>/state.json` (`.floe/state/<name>/state.json`
+  without a domain). The `.floe` directory keeps the file out of a source listing when the prefix
+  is under the source; an entity `state.path` there has no such protection.
+- `floe validate` fails with `entity.name=<name> state.storage references unknown storage <name>`
+  when `state.storage` names no storage.
+- An entity `state.path` that is a URI, absolute or contains `..` fails with
+  `entity.name=<name> entity.state.path must be a relative path under the profile's state prefix (got <path>)`.
+- `floe manifest generate -p` records the storage as the entity's `state_storage`, so an orchestrated run uses
+  the same state as `floe run -p` on a cloud `state.storage`. On a local one, the path stays relative, like
+  any manifest `state_path`: a local manifest resolves it against the config's directory, as `floe run -p`
+  does, but a remote manifest resolves it against the run's work root.
+  A manifest from a profile without `state:` has no `state_storage`.
+- A local `state.storage` ignores its `prefix`, as it does for reports and inputs.
+- Without a profile `state:` block, state stays where it was.
+- Adding or changing the block does not move existing state. The next run starts from an empty state
+  and treats every file as new, which duplicates rows in an append sink. To keep the history, stop
+  runs and copy `state.json` to the new location first.
+- An empty `state.storage`, or an empty entity `state.path` under the block, fails with
+  `config_invalid_value`.
 
 ## Running entities in parallel
 

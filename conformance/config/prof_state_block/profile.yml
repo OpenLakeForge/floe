@@ -1,0 +1,14 @@
+apiVersion: floe/v1
+kind: EnvironmentProfile
+metadata:
+  name: dev
+storages:
+  default: lake
+  definitions:
+  - name: lake
+    type: s3
+    bucket: b
+    region: r
+state:
+  storage: lake
+  prefix: alice/state

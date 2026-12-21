@@ -642,6 +642,8 @@ def _check_sink(entity: EntityConfig, config: RootConfig) -> None:
     _check_write_mode(entity)
     archive = sink.archive
     source = _storage_ref(config, entity.source.storage, "source.storage", who)
+    if entity.state and entity.state.storage:
+        _storage_ref(config, entity.state.storage, "state.storage", who)
     if archive is not None and archive.storage not in (None, source):
         raise _fail(
             entity,
