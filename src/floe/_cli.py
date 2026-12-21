@@ -1,10 +1,15 @@
 import argparse
 import json
 import os
+import re
 import sys
+from dataclasses import asdict, is_dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import NoReturn
+from typing import NoReturn, cast
+
+import yaml
+from pydantic import BaseModel, SecretStr
 
 from floe import __version__, build_manifest
 from floe._cli_output import Console, run_output
@@ -177,10 +182,54 @@ def _run(args: argparse.Namespace) -> int:
     return 0 if args.dry_run else outcome.summary["run"]["exit_code"]
 
 
+_CREDENTIAL_KEYS = ("token", "secret", "password", "key", "credential", "credentials", "auth")  # fmt: skip
+
+
+def _plain(value: object, secret: bool = False) -> object:
+    """Profile data as plain values: unset fields dropped, literals under credential-like keys `***`."""
+    if isinstance(value, BaseModel):
+        value = value.model_dump(exclude_none=True, by_alias=True)
+    elif is_dataclass(value) and not isinstance(value, type):
+        value = asdict(value)
+    if isinstance(value, SecretStr):
+        value = value.get_secret_value()
+    if isinstance(value, dict):
+        return {
+            str(k): _plain(v, str(k).lower().endswith(_CREDENTIAL_KEYS))
+            for k, v in cast("dict[object, object]", value).items()
+            if v is not None
+        }  # fmt: skip
+    if isinstance(value, list):
+        return [_plain(v, secret) for v in cast("list[object]", value)]
+    # a `${NAME}` reference names a value without holding it
+    if secret and isinstance(value, str) and not re.fullmatch(r"\$\{[^}]*\}", value):
+        return "***"
+    return value
+
+
+def _profile_show(args: argparse.Namespace) -> int:
+    if args.profile is None:
+        raise FloeConfigError(
+            "no profile selected: pass -p, set FLOE_PROFILE or run `floe profile use <name>`",
+            code="config_missing_key",
+        )
+    profile = parse_profile(args.profile)
+    blocks = ("variables", "catalogs", "storages", "lineage", "report", "runner", "runners", "orchestration")  # fmt: skip
+    shown_blocks = {b: _plain(getattr(profile, b)) for b in blocks if getattr(profile, b)}  # fmt: skip
+    if args.json:
+        print(json.dumps({"name": profile.name, "location": args.profile, "profile": shown_blocks}))  # fmt: skip
+    else:
+        print(f"name: {profile.name}\nlocation: {args.profile}")
+        print(yaml.safe_dump(shown_blocks, sort_keys=False), end="")
+    return 0
+
+
 def _profile_command(args: argparse.Namespace) -> int:
     if args.profile_command == "use":
         use_profile(args.name)
         return 0
+    if args.profile_command == "show":
+        return _profile_show(args)
     active = active_profile()
     for name, file in list_profiles():
         # `FLOE_PROFILE` may hold a location instead of a name
@@ -375,6 +424,9 @@ def _parser() -> argparse.ArgumentParser:
     )
     profile = commands.add_parser("profile").add_subparsers(dest="profile_command", required=True)  # fmt: skip
     profile.add_parser("list")
+    show = profile.add_parser("show")
+    show.add_argument("-p", "--profile")
+    show.add_argument("--json", action="store_true")
     use = profile.add_parser("use")
     use.add_argument("name", nargs="?")
     use.add_argument("--unset", action="store_true")
