@@ -325,6 +325,9 @@ def promote(
     def apply(state: EntityState, ours: set[str]) -> None:
         processed_at = _now()
         if full_refresh:
+            if state.binding is not None and state.binding != binding:
+                # other runs' claims are the old binding's: their files went to its sink, not this one
+                state.claims = {u: c for u, c in state.claims.items() if c.run_id == run_id}  # fmt: skip
             state.files.clear()
             state.binding = binding
         mine = ours if only is None else ours & only

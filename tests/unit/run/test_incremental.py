@@ -475,6 +475,16 @@ def test_1665_the_same_config_with_a_trailing_slash_keeps_its_binding(tmp_path: 
     assert go(same, tmp_path, "r2").report["results"]["files_skipped"] == 1
 
 
+def test_1665_another_file_in_a_single_file_sources_directory_keeps_its_binding(tmp_path: Path) -> None:  # fmt: skip
+    """A single-file source is bound to its directory, as its default state is."""
+    entity = setup(tmp_path, src="./in/orders.csv")
+    go(entity, tmp_path, "r1")
+    assert state(tmp_path)["binding"]["source"] == f"local://{tmp_path / 'in'}"
+    (tmp_path / "in/more.csv").write_text("id\n3\n")
+    other = _rewire(tmp_path, "path: ./in/orders.csv,", "path: in/more.csv,")
+    assert go(other, tmp_path, "r2").report["results"]["files_total"] == 1
+
+
 def test_1665_an_unbound_state_is_bound_on_its_next_write(tmp_path: Path) -> None:
     entity = setup(tmp_path)
     go(entity, tmp_path, "r1")

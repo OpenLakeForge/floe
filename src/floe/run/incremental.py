@@ -64,6 +64,14 @@ def _source_root(raw: str, fmt: str, resolved: Path | None) -> str:
     return trimmed
 
 
+def source_dir(entity: EntityConfig, config_dir: Path, storages: StoragesConfig | None, field: str) -> str:  # fmt: skip
+    """The source root the default state lives under, as configured; "" or "." is the storage's base."""
+    src = entity.source
+    source_uri, _ = resolve_path(storages, config_dir, src.storage, src.path, field)
+    local = source_uri.startswith("local://")
+    return _source_root(src.path, src.format, Path(source_uri.removeprefix("local://")) if local else None)  # fmt: skip
+
+
 def state_uri(entity: EntityConfig, config_dir: Path, storages: StoragesConfig | None = None) -> tuple[str, StorageClient]:  # fmt: skip
     """`state.path` if set (a URI on the source storage, else local), else `<source root>/.floe/state/<domain>/<name>/state.json` on the source storage."""
     src, field = entity.source, f"entity.name={entity.name} entity.state.path"
@@ -74,9 +82,7 @@ def state_uri(entity: EntityConfig, config_dir: Path, storages: StoragesConfig |
     if custom and "://" not in custom:
         return f"local://{normalize_local_path(config_dir / custom)}", LocalClient()
     if not custom:
-        source_uri, _ = resolve_path(storages, config_dir, src.storage, src.path, field)
-        local = source_uri.startswith("local://")
-        root = _source_root(src.path, src.format, Path(source_uri.removeprefix("local://")) if local else None)  # fmt: skip
+        root = source_dir(entity, config_dir, storages, field)
         tail = f".floe/state/{state_ident(entity)}/state.json"
         custom = f"{root}/{tail}" if root and root != "." else tail
     uri, definition = resolve_path(storages, config_dir, src.storage, custom, field)
@@ -183,6 +189,13 @@ class Incremental:
         self.binding: dict[str, str] | None = None
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
+
+    def bind(self, accepted: str) -> None:
+        """The run's binding: the default state's source root, resolved, and the accepted target."""
+        e, field = self.entity, f"entity.name={self.entity.name} source.storage"
+        root = source_dir(e, self.config_dir, self.storages, field)
+        source, _ = resolve_path(self.storages, self.config_dir, e.source.storage, "" if root == "." else root, field)  # fmt: skip
+        self.binding = {"source": source.rstrip("/"), "accepted": accepted}
 
     def claim(self, inputs: list[InputFile], emit: Emitter) -> tuple[list[InputFile], list[dict[str, Any]]]:  # fmt: skip
         """The inputs left to process and the reports of the skipped ones; `row` mode and a full refresh never skip."""

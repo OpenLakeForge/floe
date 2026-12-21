@@ -443,6 +443,24 @@ def test_full_refresh_claims_all_and_promote_keeps_only_this_run(
     assert (list(stored.files), stored.claims) == (["a"], {})
 
 
+def test_1665_a_rebinding_full_refresh_drops_a_concurrent_run_of_the_old_binding(tmp_path: Path) -> None:  # fmt: skip
+    """A run to sink A claims a file while a full refresh to B runs: once the refresh rebinds the state to B,
+    A's promote must not record the file there, as its rows went to A only."""
+    uri, client = str(tmp_path / "state.json"), LocalClient()
+    a, b = {"source": "s", "accepted": "A"}, {"source": "s", "accepted": "B"}
+    first = claim_inputs(client, uri, "sales", "run-0", [_input("x")], binding=a)
+    assert first.claimed is not None
+    promote(client, uri, "run-0", first.claimed)
+    refresh, _ = claim_all(client, uri, "sales", "run-b", [_input("x")])
+    append = claim_inputs(client, uri, "sales", "run-a", [_input("new")], binding=a)
+    assert append.claimed is not None
+    promote(client, uri, "run-b", refresh, full_refresh=True, binding=b)
+    promote(client, uri, "run-a", append.claimed)
+    stored = read_state(client, uri, "sales")
+    assert stored is not None
+    assert (stored.binding, list(stored.files), stored.claims) == (b, ["x"], {})
+
+
 def test_full_refresh_with_no_inputs_empties_the_state(tmp_path: Path) -> None:
     uri, client = str(tmp_path / "state.json"), LocalClient()
     first = claim_inputs(client, uri, "sales", "run-a", [_input("a")])
