@@ -13,9 +13,13 @@ from floe.config.profile import (
     API_VERSION,
     KIND,
     ProfileConfig,
+    active_profile,
+    list_profiles,
     load_config_with_profile,
+    named_profile,
     parse_profile,
     resolve_profile,
+    use_profile,
     validate_runners,
 )
 from floe.config.project import RootConfig
@@ -171,6 +175,18 @@ def _run(args: argparse.Namespace) -> int:
     out = run_output(outcome, root.entities, mode, console.timings)
     print(out, file=sys.stderr if args.log_format == "json" else sys.stdout)
     return 0 if args.dry_run else outcome.summary["run"]["exit_code"]
+
+
+def _profile_command(args: argparse.Namespace) -> int:
+    if args.profile_command == "use":
+        use_profile(args.name)
+        return 0
+    active = active_profile()
+    for name, file in list_profiles():
+        # `FLOE_PROFILE` may hold a location instead of a name
+        mark = active and (active[0] == name or Path(active[0]).resolve() == file.resolve())  # fmt: skip
+        print(f"{'*' if mark else ' '} {name}  {file}")
+    return 0
 
 
 def _manifest(args: argparse.Namespace) -> int:
@@ -357,6 +373,11 @@ def _parser() -> argparse.ArgumentParser:
     generate.add_argument(
         "--entities", action="extend", default=[], type=lambda v: v.split(",")
     )
+    profile = commands.add_parser("profile").add_subparsers(dest="profile_command", required=True)  # fmt: skip
+    profile.add_parser("list")
+    use = profile.add_parser("use")
+    use.add_argument("name", nargs="?")
+    use.add_argument("--unset", action="store_true")
     add = commands.add_parser("add-entity")
     add.add_argument("-c", "--config", required=True)
     add.add_argument("--input", required=True)
@@ -409,6 +430,8 @@ def main() -> int:
         parser.error(
             "argument -p/--profile: not allowed with argument --manifest (the manifest is already compiled)"
         )
+    if args.command == "profile" and args.profile_command == "use" and (args.name is None) == (not args.unset):  # fmt: skip
+        parser.error("profile use: give a profile name or --unset, not both")
     if args.command == "run" and args.input is not None and args.local is None:
         parser.error("argument --input: requires --local")
     if extra:  # clap's wording for an unknown flag
@@ -418,7 +441,25 @@ def main() -> int:
         # `run --env` first: it can set where a profile name is looked up
         os.environ.update(getattr(args, "env", []))
         if hasattr(args, "profile"):  # every command with `-p`: a name becomes its file
-            args.profile = resolve_profile(args.profile)
+            # a compiled or deployed artifact never picks up a personal profile
+            implicit = args.profile is None and not (
+                args.command == "manifest"
+                or getattr(args, "manifest", None) is not None
+            )
+            chosen = active_profile() if implicit else None
+            if chosen:
+                print(f"Using profile {chosen[0]} (from {chosen[1]})", file=sys.stderr)
+                args.profile = chosen[0]
+            saved = chosen[0] if chosen and chosen[1] == ".floe/active" else None
+            try:
+                # a saved name never falls back to a file of that name in the cwd
+                args.profile = named_profile(saved) if saved else resolve_profile(args.profile)  # fmt: skip
+            except FloeConfigError as e:
+                if saved:
+                    raise FloeConfigError(f"{e} (named by .floe/active)", code=e.code) from e  # fmt: skip
+                raise
+        if args.command == "profile":
+            return _profile_command(args)
         if args.command == "manifest":
             return _manifest(args)
         if args.command == "add-entity":

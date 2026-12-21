@@ -5,6 +5,7 @@ All notable changes to Floe are documented in this file.
 ## Unreleased
 
 - `-p NAME` selects a named profile: a bare name is looked up as `.floe/profiles/NAME.yml` in the project, then in `$XDG_CONFIG_HOME/floe/profiles/` (#1648). A name found in both fails as ambiguous; `floe manifest generate` records the resolved file.
+- `floe profile list` and `floe profile use <name>` / `--unset`: with no `-p`, the CLI uses `FLOE_PROFILE`, else the project's `.floe/active`; `manifest generate` and `run --manifest` never do (#1649).
 
 ## v1.6.0
 

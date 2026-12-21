@@ -90,6 +90,24 @@ directory to resolve against. `execution.runner` is validated only: `floe run` a
 a runner, so a Job started with its own profile does not start another Job. `floe manifest generate -p env:NAME`
 records `env:NAME` as `profile_uri` and the SHA-256 of the variable's content as `profile_checksum`.
 
+### Active profile
+
+With no `-p`, the commands that take `-p` use the profile named by `FLOE_PROFILE` (a name or any `-p` location), else the one
+saved in `<project>/.floe/active`, else none. `-p` always wins. When the profile comes from either, Floe prints
+`Using profile <name> (from <source>)` to stderr. `floe manifest generate` and `floe run --manifest` never use them: a compiled or
+deployed artifact must not pick up a personal target. The Python API and the orchestrator connectors do not either.
+
+```bash
+floe profile list          # names in the project and user directories; * marks the active one
+floe profile use dev       # local development: save dev in .floe/active (git-ignored)
+floe validate -c config.yml
+floe profile use --unset   # clear it
+FLOE_PROFILE=prod floe run -c config.yml   # CI: no .floe/active needed
+```
+
+`floe profile use` creates `.floe/` in the working directory when there is no project yet. A saved name that no longer resolves
+fails the command with the not-found error, naming `.floe/active`.
+
 ---
 
 ## Variable precedence and resolution
