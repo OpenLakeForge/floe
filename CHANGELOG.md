@@ -4,6 +4,8 @@ All notable changes to Floe are documented in this file.
 
 ## Unreleased
 
+- New public `floe.maintain_table(table, *, storage=None, older_than_days=7, retain_last=10, orphan_delay_days=3, dry_run=False)` maintains one already-opened PyIceberg table, such as one that `floe run` did not write: it expires snapshots, then removes orphan files, under the same floors and listing guard as `floe maintain`, which now runs it per table (#1653). It returns `{"table", "expired_snapshots", "kept_snapshots", "orphan_files", "orphan_bytes"}`; pass a `floe.config.storage.StorageDefinition` as `storage` for a table on S3, GCS or ADLS.
+
 - `-p NAME` selects a named profile: a bare name is looked up as `.floe/profiles/NAME.yml` in the project, then in `$XDG_CONFIG_HOME/floe/profiles/` (#1648). A name found in both fails as ambiguous; `floe manifest generate` records the resolved file.
 
 ## v1.6.0

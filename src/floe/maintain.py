@@ -120,6 +120,34 @@ def remove_orphans(table: "Table", storage: StorageDefinition | None, delay_days
     return orphans
 
 
+def check_floors(
+    older_than_days: int, retain_last: int, orphan_delay_days: int
+) -> None:
+    """Fail closed on a retention or orphan delay request below the floor."""
+    if older_than_days < FLOOR_DAYS or retain_last < FLOOR_SNAPSHOTS:
+        raise FloeConfigError(
+            f"snapshot expiry below the retention floor: --older-than-days must be at least {FLOOR_DAYS} "
+            f"and --retain-last at least {FLOOR_SNAPSHOTS} (got {older_than_days} and {retain_last})",
+            code="config_invalid_value",
+        )
+    if orphan_delay_days < ORPHAN_FLOOR_DAYS:
+        raise FloeConfigError(f"orphan delay below the floor: --orphan-delay-days must be at least {ORPHAN_FLOOR_DAYS} (got {orphan_delay_days})", code="config_invalid_value")  # fmt: skip
+
+
+def maintain_table(table: "Table", *, storage: StorageDefinition | None = None, older_than_days: int = FLOOR_DAYS, retain_last: int = FLOOR_SNAPSHOTS, orphan_delay_days: int = ORPHAN_DELAY_DAYS, dry_run: bool = False) -> dict[str, Any]:  # fmt: skip
+    """Expire snapshots, then remove orphan files, of one opened Iceberg table; below the floors it fails closed.
+
+    `storage` describes the store of a table located on S3, GCS or ADLS (a local table needs none).
+    """
+    check_floors(older_than_days, retain_last, orphan_delay_days)
+    expired, kept = expire_snapshots(table, older_than_days, retain_last, dry_run)
+    orphans = remove_orphans(table, storage, orphan_delay_days, dry_run)
+    return {
+        "table": ".".join(table.name()[-2:]), "expired_snapshots": expired, "kept_snapshots": kept,
+        "orphan_files": [uri for uri, _ in orphans], "orphan_bytes": sum(size for _, size in orphans),
+    }  # fmt: skip
+
+
 def maintain(path: Path, root: RootConfig, entities: Sequence[str], older_than_days: int, retain_last: int, orphan_delay_days: int, dry_run: bool, compact_tables: bool, experimental: bool) -> list[dict[str, Any]]:  # fmt: skip
     """Compact (experimental, opt-in), expire snapshots, then remove orphan files, of every selected entity's Iceberg table.
 
@@ -135,14 +163,7 @@ def maintain(path: Path, root: RootConfig, entities: Sequence[str], older_than_d
             "--compact has no dry run: drop --dry-run or --compact",
             code="config_conflict",
         )
-    if older_than_days < FLOOR_DAYS or retain_last < FLOOR_SNAPSHOTS:
-        raise FloeConfigError(
-            f"snapshot expiry below the retention floor: --older-than-days must be at least {FLOOR_DAYS} "
-            f"and --retain-last at least {FLOOR_SNAPSHOTS} (got {older_than_days} and {retain_last})",
-            code="config_invalid_value",
-        )
-    if orphan_delay_days < ORPHAN_FLOOR_DAYS:
-        raise FloeConfigError(f"orphan delay below the floor: --orphan-delay-days must be at least {ORPHAN_FLOOR_DAYS} (got {orphan_delay_days})", code="config_invalid_value")  # fmt: skip
+    check_floors(older_than_days, retain_last, orphan_delay_days)
     if compact_tables:
         require("merge", "duckdb", "--compact")
     validate_config(root)
@@ -169,11 +190,9 @@ def maintain(path: Path, root: RootConfig, entities: Sequence[str], older_than_d
 
             with open_duckdb(target.catalog, target.storage) as con:
                 compacted = compact(table, con)
-        expired, kept = expire_snapshots(table, older_than_days, retain_last, dry_run) if table else (0, 0)  # fmt: skip
-        orphans = remove_orphans(table, target.storage, orphan_delay_days, dry_run) if table else []  # fmt: skip
+        done = maintain_table(table, storage=target.storage, older_than_days=older_than_days, retain_last=retain_last, orphan_delay_days=orphan_delay_days, dry_run=dry_run) if table else {"expired_snapshots": 0, "kept_snapshots": 0, "orphan_files": [], "orphan_bytes": 0}  # fmt: skip
         results.append({
             "entity": entity.name, "table": f"{target.namespace}.{target.table}", "compaction": compacted,
-            "expired_snapshots": expired, "kept_snapshots": kept,
-            "orphan_files": [uri for uri, _ in orphans], "orphan_bytes": sum(size for _, size in orphans),
+            **{k: v for k, v in done.items() if k != "table"},
         })  # fmt: skip
     return results
