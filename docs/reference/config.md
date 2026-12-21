@@ -304,6 +304,14 @@ claims into `files`; on entity failure, it removes its claims so the files can b
 retried. Conditional write conflicts are retried a small fixed number of times
 and then fail with a clear concurrency error.
 
+The state records its `binding`: the resolved source root (`source`) and the accepted
+target (`accepted`): the resolved `sink.accepted.path`, or `<catalog>:<namespace>.<table>`
+for an Iceberg sink. A run whose binding differs from a non-empty state's fails the entity
+with `run_state_conflict` before writing anything, naming both bindings, instead of skipping
+files another sink got or listing from another source's window. `floe state reset`, or a
+successful full refresh, rebinds it. A state without a binding, written by an older Floe,
+is bound by its next write.
+
 Remote state requires object-store permissions to read, write with conditional
 preconditions, and delete the state object. Normal source listing permissions are
 still needed for input discovery; state itself does not require listing except

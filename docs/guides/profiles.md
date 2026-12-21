@@ -488,6 +488,10 @@ state:
 - Adding or changing the block does not move existing state. The next run starts from an empty state
   and treats every file as new, which duplicates rows in an append sink. To keep the history, stop
   runs and copy `state.json` to the new location first.
+- Two profiles that still share one state file, but read another source root or write another
+  accepted sink, fail the entity with `run_state_conflict` instead of skipping files: the state
+  records the source and sink it belongs to (#1665). Give each its own `state:` block, or run
+  `floe state reset` to rebind it.
 - An empty `state.storage`, or an empty entity `state.path` under the block, fails with
   `config_invalid_value`.
 

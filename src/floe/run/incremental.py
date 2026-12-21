@@ -179,6 +179,8 @@ class Incremental:
         self.writing = False  # the accepted sink write started
         self.advance: Callable[[EntityState, list[str]], None] | None = None
         self.dated: Callable[[str], date | None] | None = None  # an input's partition date  # fmt: skip
+        # the resolved source root and accepted target
+        self.binding: dict[str, str] | None = None
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
 
@@ -193,7 +195,7 @@ class Incremental:
             claimed, self.expired = claim_all(self.client, self.uri, e.name, self.run_id, inputs)  # fmt: skip
             self._hold(claimed, emit)
             return inputs, []
-        got = claim_inputs(self.client, self.uri, e.name, self.run_id, inputs, e.sink.write_mode.startswith("merge"), self.dated, e.incremental.on_changed_file == "reprocess")  # fmt: skip
+        got = claim_inputs(self.client, self.uri, e.name, self.run_id, inputs, e.sink.write_mode.startswith("merge"), self.dated, e.incremental.on_changed_file == "reprocess", self.binding)  # fmt: skip
         reports = skipped_reports(e, got.already_processed, got.active_claims)
         _emit_skipped(emit, e.name, reports)
         self.expired = got.expired
@@ -345,7 +347,7 @@ class Incremental:
             return self.release()
         if claimed := self._end():
             only = {f["input_file"] for f in files if f["status"] != "aborted"} if status == "aborted" else None  # fmt: skip
-            promote(self.client, self.uri, self.run_id, claimed, self.full_refresh, only, self.advance)  # fmt: skip
+            promote(self.client, self.uri, self.run_id, claimed, self.full_refresh, only, self.advance, self.binding)  # fmt: skip
             if (
                 only is not None
             ):  # the aborted day's released files stay listed for a retry
