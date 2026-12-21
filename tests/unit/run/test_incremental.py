@@ -438,6 +438,10 @@ def _rewire(tmp_path: Path, old: str, new: str) -> Any:
 SHARED = "state: {path: ./shared/state.json}"
 
 
+def _shared(tmp_path: Path) -> dict[str, Any]:
+    return json.loads((tmp_path / "shared/state.json").read_text())
+
+
 def test_1665_a_state_reused_with_another_accepted_sink_fails_closed(tmp_path: Path) -> None:  # fmt: skip
     entity = setup(tmp_path)
     go(entity, tmp_path, "r1")
@@ -483,6 +487,18 @@ def test_1665_another_file_in_a_single_file_sources_directory_keeps_its_binding(
     (tmp_path / "in/more.csv").write_text("id\n3\n")
     other = _rewire(tmp_path, "path: ./in/orders.csv,", "path: in/more.csv,")
     assert go(other, tmp_path, "r2").report["results"]["files_total"] == 1
+
+
+def test_1665_a_missing_extensionless_single_file_keeps_its_binding(tmp_path: Path) -> None:  # fmt: skip
+    """With the file absent its root can't be probed: an empty listing with no window to narrow it does not check."""
+    (tmp_path / "in").mkdir()
+    (tmp_path / "in/orders").write_text("id\n1\n")
+    entity = setup(tmp_path, src="./in/orders", state=SHARED)
+    (tmp_path / "in/orders.csv").unlink()
+    go(entity, tmp_path, "r1")
+    assert _shared(tmp_path)["binding"]["source"] == f"local://{tmp_path / 'in'}"
+    (tmp_path / "in/orders").unlink()
+    assert go(entity, tmp_path, "r2").report["results"]["files_total"] == 0
 
 
 def test_1665_an_unbound_state_is_bound_on_its_next_write(tmp_path: Path) -> None:

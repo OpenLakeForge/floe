@@ -5,7 +5,7 @@ All notable changes to Floe are documented in this file.
 ## Unreleased
 
 - A profile `state: {storage, prefix}` block puts every entity's incremental state at `<prefix>/<tail>` on `state.storage`, where `<tail>` is the entity's relative `state.path` or `.floe/state/<domain>/<name>/state.json`; a URI, absolute or `..` `state.path` is refused. `floe manifest generate -p` records it as the entity's new optional `state_storage` (dagster-floe's vendored manifest schema is updated) (#1664).
-- `incremental_mode: file` state records the source root and accepted sink it belongs to as an additive `binding` field. A run of the entity against another source root or accepted sink now fails with `run_state_conflict`, naming both, and leaves the state as it was; it used to skip the files the first sink got, or list from the other source's watermark (#1665). `floe state reset` or a full refresh rebinds the state; one written by an older Floe is bound on its next write.
+- `incremental_mode: file` state records the source root and accepted sink it belongs to as an additive `binding` field. A run of the entity against another source root or accepted sink now fails with `run_state_conflict`, naming both, and leaves the state as it was; it used to skip the files the first sink got, or list from the other source's watermark (#1665). Give each source and sink its own state; to hand a state over on purpose, a full refresh rebinds it, as does `floe state reset`, which replays every file. A state written by an older Floe is bound on its next write. A full refresh to another source also drops the old source's `pruned_before`.
 
 ## v1.7.0
 

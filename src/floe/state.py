@@ -139,8 +139,9 @@ def bind(entity: str, state: EntityState, binding: dict[str, str] | None) -> Non
         return
     raise FloeRunError(
         f"entity.name={entity} incremental state is bound to {json.dumps(state.binding, sort_keys=True)}, "
-        f"not this run's {json.dumps(binding, sort_keys=True)}: its files and window would be skipped wrongly; "
-        f"run `floe state reset --entity {entity}` or a full refresh to rebind it",
+        f"not this run's {json.dumps(binding, sort_keys=True)}: its files and window would be skipped wrongly; give "
+        f"each source and sink its own state (a profile `state:` block), or, to hand this state over on purpose, run a "
+        f"full refresh, or `floe state reset --entity {entity}`, which replays every file (an append sink duplicates rows)",
         code="run_state_conflict",
     )
 
@@ -194,11 +195,12 @@ def claim_inputs(
     `reprocess`: a `files` entry whose size or mtime changed is pending again; its record stays until `promote`.
     So is one a dead run claimed with other size or mtime than the record (`skip_committed` then tells if it committed).
 
-    `binding`: see `bind`; checked with no inputs too, as a state bound elsewhere may have narrowed the listing to none.
+    `binding`: see `bind`; with no inputs, checked only if the state's window may have narrowed the listing to none.
     """
     if not inputs:
-        if binding:
-            bind(entity, _load(client, uri, entity).state, binding)
+        # only a window can have listed none; without one, a missing single file can't be told from a directory
+        if binding and ((s := _load(client, uri, entity).state).watermark or s.pruned_before):  # fmt: skip
+            bind(entity, s, binding)
         return ClaimOutcome([], None, [], [], {})
     for attempt in range(CAS_RETRIES):
         if attempt:
@@ -319,15 +321,21 @@ def promote(
 ) -> None:
     """A full refresh replaces `files` with this run's, and binds the state to `binding`; `only` limits the URIs.
 
-    `advance` gets the promoted URIs, in the same state write.
+    `advance` gets the promoted URIs, in the same state write. A run that lost every claim it held (to a later full
+    refresh, or a rebinding one) changes nothing: it would record or advance the window for a state no longer its own.
     """
 
     def apply(state: EntityState, ours: set[str]) -> None:
         processed_at = _now()
+        if ours and not any(c.run_id == run_id for u, c in state.claims.items() if u in ours):  # fmt: skip
+            return
         if full_refresh:
             if state.binding is not None and state.binding != binding:
                 # other runs' claims are the old binding's: their files went to its sink, not this one
                 state.claims = {u: c for u, c in state.claims.items() if c.run_id == run_id}  # fmt: skip
+                # the old source's cutoff; `advance` sets this one's
+                if binding is None or state.binding.get("source") != binding.get("source"):  # fmt: skip
+                    state.pruned_before = None
             state.files.clear()
             state.binding = binding
         mine = ours if only is None else ours & only
