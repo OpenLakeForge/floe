@@ -398,6 +398,9 @@ def _run_entity(
         }
         if target is None and accepted_client.endpoint == plan.rejected[1].endpoint and _real(base).rstrip("/") in shared:  # fmt: skip
             raise FloeConfigError(f"{who} sink.accepted.path must differ from sink.rejected.path" + (f" and its rows directory {rows}" if parquet else ""), code="config_conflict")  # fmt: skip
+    # stable across runs of one config: both are resolved and normalised
+    if entity.incremental_mode == "file":
+        inc.bind(f"{target.catalog.name}:{target.namespace}.{target.table}" if target else base.rstrip("/"))  # fmt: skip
     pending, files = inc.claim(inputs.files, emit)
     guarded: Any = plan.table  # the Iceberg or Delta table the retry guard reads
     if delta and sink.write_mode == "append":

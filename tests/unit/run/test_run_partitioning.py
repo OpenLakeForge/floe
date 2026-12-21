@@ -383,3 +383,39 @@ def test_d30_a_nested_glob_override_keeps_its_meaning(tmp_path: Path) -> None:
     put(tmp_path, "2026/10/24/b/x.csv", "id\n2\n", 200)
     run(path, parse_config(path, {}))
     assert [f["status"] for f in report(tmp_path)["files"]] == ["skipped", "success"]
+
+
+def test_1665_a_stale_window_from_another_source_root_fails_closed(tmp_path: Path) -> None:  # fmt: skip
+    """Another source's watermark would list none of the older files: the run fails instead of skipping them."""
+    put(tmp_path, "2026/10/24/a/x.csv", "id\n1\n", 100)
+    mode = "incremental_mode: file\n    state: {path: ./shared.json}"
+    go(tmp_path, mode)
+    before = (tmp_path / "shared.json").read_bytes()
+    older = tmp_path / "other/2026/10/01/a/x.csv"
+    older.parent.mkdir(parents=True)
+    older.write_text("id\n2\n")
+    path = tmp_path / "config.yml"
+    path.write_text(CONFIG.format(mode=mode, archive="").replace("path: ./in", "path: ./other"))  # fmt: skip
+    with pytest.raises(FloeRunError, match="incremental state is bound to"):
+        run(path, parse_config(path, {}))
+    assert (tmp_path / "shared.json").read_bytes() == before
+
+
+def test_1665_a_refresh_to_another_source_drops_the_old_sources_cutoff(tmp_path: Path) -> None:  # fmt: skip
+    """The old source pruned before 10-29; the new one's window starts at 10-23, so a late 10-24 batch is listed."""
+    put(tmp_path, "2026/10/30/a/x.csv", "id\n1\n", 100)
+    mode = "incremental_mode: file\n    state: {path: ./shared.json}"
+    go(tmp_path, mode)
+    assert json.loads((tmp_path / "shared.json").read_text())["pruned_before"] == "2026-10-29"  # fmt: skip
+    newer = tmp_path / "other/2026/10/24/a/x.csv"
+    newer.parent.mkdir(parents=True)
+    newer.write_text("id\n2\n")
+    path = tmp_path / "config.yml"
+    path.write_text(CONFIG.format(mode=mode, archive="").replace("path: ./in", "path: ./other"))  # fmt: skip
+    run(path, parse_config(path, {}), full_refresh=True)
+    assert json.loads((tmp_path / "shared.json").read_text())["pruned_before"] == "2026-10-23"  # fmt: skip
+    late = tmp_path / "other/2026/10/24/b/x.csv"
+    late.parent.mkdir(parents=True)
+    late.write_text("id\n3\n")
+    run(path, parse_config(path, {}))
+    assert [(f["input_file"].split("/other/")[1], f["status"]) for f in report(tmp_path)["files"]] == [("2026/10/24/a/x.csv", "skipped"), ("2026/10/24/b/x.csv", "success")]  # fmt: skip

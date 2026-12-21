@@ -443,6 +443,57 @@ def test_full_refresh_claims_all_and_promote_keeps_only_this_run(
     assert (list(stored.files), stored.claims) == (["a"], {})
 
 
+def test_1665_a_rebinding_full_refresh_drops_a_concurrent_run_of_the_old_binding(tmp_path: Path) -> None:  # fmt: skip
+    """A run to sink A claims a file while a full refresh to B runs: once the refresh rebinds the state to B,
+    A's promote must not record the file there, as its rows went to A only."""
+    uri, client = str(tmp_path / "state.json"), LocalClient()
+    a, b = {"source": "s", "accepted": "A"}, {"source": "s", "accepted": "B"}
+    first = claim_inputs(client, uri, "sales", "run-0", [_input("x")], binding=a)
+    assert first.claimed is not None
+    promote(client, uri, "run-0", first.claimed)
+    refresh, _ = claim_all(client, uri, "sales", "run-b", [_input("x")])
+    append = claim_inputs(client, uri, "sales", "run-a", [_input("new")], binding=a)
+    assert append.claimed is not None
+    promote(client, uri, "run-b", refresh, full_refresh=True, binding=b)
+    promote(client, uri, "run-a", append.claimed)
+    stored = read_state(client, uri, "sales")
+    assert stored is not None
+    assert (stored.binding, list(stored.files), stored.claims) == (b, ["x"], {})
+
+
+def test_1665_a_run_whose_claims_a_rebind_dropped_does_not_advance_the_window(tmp_path: Path) -> None:  # fmt: skip
+    """Its `advance` would move the new binding's `pruned_before` by the old run's lookback."""
+    uri, client = str(tmp_path / "state.json"), LocalClient()
+    a, b = {"source": "s", "accepted": "A"}, {"source": "s", "accepted": "B"}
+    claim_inputs(client, uri, "sales", "run-0", [_input("x")], binding=a)
+    refresh, _ = claim_all(client, uri, "sales", "run-b", [_input("x")])
+    append = claim_inputs(client, uri, "sales", "run-a", [_input("new")], binding=a)
+    assert append.claimed is not None
+    promote(client, uri, "run-b", refresh, full_refresh=True, binding=b)
+
+    def advance(state: EntityState, promoted: list[str]) -> None:
+        state.pruned_before = "2099-01-01"
+
+    promote(client, uri, "run-a", append.claimed, advance=advance)
+    after = read_state(client, uri, "sales")
+    assert after is not None
+    assert (after.pruned_before, list(after.files)) == (None, ["x"])
+
+
+def test_1665_a_stale_full_refresh_does_not_rebind_the_state_back(tmp_path: Path) -> None:  # fmt: skip
+    """Refresh A is delayed; refresh B replaces its claims and promotes: A's promote then changes nothing."""
+    uri, client = str(tmp_path / "state.json"), LocalClient()
+    a, b = {"source": "s", "accepted": "A"}, {"source": "s", "accepted": "B"}
+    claim_inputs(client, uri, "sales", "run-0", [_input("x")], binding=a)
+    stale, _ = claim_all(client, uri, "sales", "run-a", [_input("x")])
+    newer, _ = claim_all(client, uri, "sales", "run-b", [_input("y")])
+    promote(client, uri, "run-b", newer, full_refresh=True, binding=b)
+    promote(client, uri, "run-a", stale, full_refresh=True, binding=a)
+    after = read_state(client, uri, "sales")
+    assert after is not None
+    assert (after.binding, list(after.files), after.claims) == (b, ["y"], {})
+
+
 def test_full_refresh_with_no_inputs_empties_the_state(tmp_path: Path) -> None:
     uri, client = str(tmp_path / "state.json"), LocalClient()
     first = claim_inputs(client, uri, "sales", "run-a", [_input("a")])

@@ -152,6 +152,9 @@ With `source.partitioning` (see [config.md](../reference/config.md)), the state 
 no entry dated before it, and a normal run never lists a date before it. Both are
 absent without partitioning, and a state file without them is read as having none.
 
+`binding` holds the source root and accepted target the state belongs to; a run against
+others fails with `run_state_conflict` (see [config.md](../reference/config.md#file-incremental-state-and-concurrency)).
+
 Existing `floe.state.file-ingest.v1` files are still readable. Floe upgrades
 them to v2 the next time it writes state.
 

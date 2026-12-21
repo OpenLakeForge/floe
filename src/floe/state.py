@@ -46,6 +46,8 @@ class EntityState:
     watermark: str | None = None  # the latest partition date ingested (ISO)
     # `files` holds no entry dated before it (ISO); only a full refresh lists before it
     pruned_before: str | None = None
+    # the source root and accepted target the state belongs to; None until a run binds it
+    binding: dict[str, str] | None = None
 
 
 class Loaded(NamedTuple):
@@ -67,7 +69,7 @@ def _now(offset_s: int = 0) -> str:
 
 
 def dump_state(state: EntityState) -> bytes:
-    doc = {
+    doc: dict[str, object] = {
         "schema": SCHEMA_V2,
         "entity": state.entity,
         "updated_at": state.updated_at,
@@ -78,6 +80,8 @@ def dump_state(state: EntityState) -> bytes:
         doc["watermark"] = state.watermark
     if state.pruned_before:  # additive too
         doc["pruned_before"] = state.pruned_before
+    if state.binding:  # additive too
+        doc["binding"] = state.binding
     return json.dumps(doc, indent=2, ensure_ascii=False).encode()
 
 
@@ -94,6 +98,7 @@ def parse_state(entity: str, body: bytes) -> EntityState:
             else {},
             doc.get("watermark"),
             doc.get("pruned_before"),
+            doc.get("binding"),
         )
     except (ValueError, KeyError, TypeError, AttributeError) as e:
         raise FloeConfigError(
@@ -122,6 +127,23 @@ def parse_state(entity: str, body: bytes) -> EntityState:
 
 def _is_empty(state: EntityState) -> bool:
     return not (state.files or state.claims or state.watermark or state.pruned_before)
+
+
+def bind(entity: str, state: EntityState, binding: dict[str, str] | None) -> None:
+    """Bind an unbound or empty state to `binding`; one bound to another source or sink fails closed, unchanged."""
+    if binding is None or state.binding == binding:
+        return
+    # older Floe, or emptied by `floe state reset`
+    if state.binding is None or _is_empty(state):
+        state.binding = binding
+        return
+    raise FloeRunError(
+        f"entity.name={entity} incremental state is bound to {json.dumps(state.binding, sort_keys=True)}, "
+        f"not this run's {json.dumps(binding, sort_keys=True)}: its files and window would be skipped wrongly; give "
+        f"each source and sink its own state (a profile `state:` block), or, to hand this state over on purpose, run a "
+        f"full refresh, or `floe state reset --entity {entity}`, which replays every file (an append sink duplicates rows)",
+        code="run_state_conflict",
+    )
 
 
 def read_state(client: StorageClient, uri: str, entity: str) -> EntityState | None:
@@ -163,6 +185,7 @@ def claim_inputs(
     barrier: bool = False,
     dated: Callable[[str], date | None] | None = None,
     reprocess: bool = False,
+    binding: dict[str, str] | None = None,
 ) -> ClaimOutcome:
     """`barrier` (merge modes): while another run's claim is live, every input waits as `active_claim`.
 
@@ -171,14 +194,20 @@ def claim_inputs(
 
     `reprocess`: a `files` entry whose size or mtime changed is pending again; its record stays until `promote`.
     So is one a dead run claimed with other size or mtime than the record (`skip_committed` then tells if it committed).
+
+    `binding`: see `bind`; with no inputs, checked only if the state's window may have narrowed the listing to none.
     """
     if not inputs:
+        # only a window can have listed none; without one, a missing single file can't be told from a directory
+        if binding and ((s := _load(client, uri, entity).state).watermark or s.pruned_before):  # fmt: skip
+            bind(entity, s, binding)
         return ClaimOutcome([], None, [], [], {})
     for attempt in range(CAS_RETRIES):
         if attempt:
             _backoff(attempt - 1)
         loaded = _load(client, uri, entity)
         state = loaded.state
+        bind(entity, state, binding)  # before any write
         now = datetime.now(UTC)
         expired = {u: c for u, c in state.claims.items() if not _is_live(c, now)}
         state.claims = {u: c for u, c in state.claims.items() if u not in expired}
@@ -243,7 +272,8 @@ def claim_all(
         }  # fmt: skip
         # no watermark until the refresh promotes; `pruned_before` stays, so after a failed one the next run
         # lists from it, never the pruned days
-        fresh = Loaded(EntityState(entity, acquired_at, loaded.state.files, claims, None, loaded.state.pruned_before), loaded.version)  # fmt: skip
+        # the binding changes only when the refresh promotes, so a failed one leaves the state bound as it was
+        fresh = Loaded(EntityState(entity, acquired_at, loaded.state.files, claims, None, loaded.state.pruned_before, loaded.state.binding), loaded.version)  # fmt: skip
         version = _persist(client, uri, fresh)
         if version is not None:
             replaced = {u: c for u, c in loaded.state.claims.items() if u in claims}
@@ -287,16 +317,27 @@ def promote(
     full_refresh: bool = False,
     only: set[str] | None = None,
     advance: Callable[[EntityState, list[str]], None] | None = None,
+    binding: dict[str, str] | None = None,
 ) -> None:
-    """A full refresh replaces `files` with this run's; `only` limits the URIs.
+    """A full refresh replaces `files` with this run's, and binds the state to `binding`; `only` limits the URIs.
 
-    `advance` gets the promoted URIs, in the same state write.
+    `advance` gets the promoted URIs, in the same state write. A run that lost every claim it held (to a later full
+    refresh, or a rebinding one) changes nothing: it would record or advance the window for a state no longer its own.
     """
 
     def apply(state: EntityState, ours: set[str]) -> None:
         processed_at = _now()
+        if ours and not any(c.run_id == run_id for u, c in state.claims.items() if u in ours):  # fmt: skip
+            return
         if full_refresh:
+            if state.binding is not None and state.binding != binding:
+                # other runs' claims are the old binding's: their files went to its sink, not this one
+                state.claims = {u: c for u, c in state.claims.items() if c.run_id == run_id}  # fmt: skip
+                # the old source's cutoff; `advance` sets this one's
+                if binding is None or state.binding.get("source") != binding.get("source"):  # fmt: skip
+                    state.pruned_before = None
             state.files.clear()
+            state.binding = binding
         mine = ours if only is None else ours & only
         promoted = [
             u for u, c in state.claims.items() if c.run_id == run_id and u in mine

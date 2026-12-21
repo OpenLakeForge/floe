@@ -17,7 +17,9 @@ from floe.run import run
 from floe.run.entity import EntityRun, run_entity
 from floe.run.events import Emitter
 from floe.run.incremental import Incremental
+from floe.state import reset
 from floe.storage.inputs import InputFile
+from floe.storage.local import LocalClient
 
 CONFIG = """\
 version: "0.3"
@@ -425,3 +427,121 @@ def test_a_run_whose_reprocess_claim_was_taken_over_does_not_commit(tmp_path: Pa
     after = state(tmp_path)
     assert after["claims"] == {}
     assert after["files"][f"local://{src}"]["size"] == src.stat().st_size
+
+
+def _rewire(tmp_path: Path, old: str, new: str) -> Any:
+    config = tmp_path / "config.yml"
+    config.write_text(config.read_text().replace(old, new))
+    return parse_config(config).entities[0]
+
+
+SHARED = "state: {path: ./shared/state.json}"
+
+
+def _shared(tmp_path: Path) -> dict[str, Any]:
+    return json.loads((tmp_path / "shared/state.json").read_text())
+
+
+def test_1665_a_state_reused_with_another_accepted_sink_fails_closed(tmp_path: Path) -> None:  # fmt: skip
+    entity = setup(tmp_path)
+    go(entity, tmp_path, "r1")
+    before = (tmp_path / "in/.floe/state/d/orders/state.json").read_bytes()
+    assert state(tmp_path)["binding"] == {
+        "source": f"local://{tmp_path / 'in'}",
+        "accepted": f"local://{tmp_path / 'out/accepted'}",
+    }
+    moved = _rewire(tmp_path, "path: ./out/accepted}", "path: ./out/b/}")
+    with pytest.raises(FloeRunError, match=r"incremental state is bound to .*out/accepted.*not this run's .*out/b\".*floe state reset --entity orders") as err:  # fmt: skip
+        go(moved, tmp_path, "r2")
+    assert err.value.code == "run_state_conflict"
+    assert (tmp_path / "in/.floe/state/d/orders/state.json").read_bytes() == before
+    assert not (tmp_path / "out/b").exists()
+
+
+def test_1665_a_state_reused_with_another_source_root_fails_closed(tmp_path: Path) -> None:  # fmt: skip
+    entity = setup(tmp_path, state=SHARED)
+    go(entity, tmp_path, "r1")
+    before = (tmp_path / "shared/state.json").read_bytes()
+    (tmp_path / "other").mkdir()
+    (tmp_path / "other/orders.csv").write_text("id\n3\n")
+    moved = _rewire(tmp_path, "path: ./in,", "path: ./other/,")
+    with pytest.raises(FloeRunError, match="incremental state is bound to") as err:
+        go(moved, tmp_path, "r2")
+    assert err.value.code == "run_state_conflict"
+    assert (tmp_path / "shared/state.json").read_bytes() == before
+
+
+def test_1665_the_same_config_with_a_trailing_slash_keeps_its_binding(tmp_path: Path) -> None:  # fmt: skip
+    entity = setup(tmp_path, state=SHARED)
+    go(entity, tmp_path, "r1")
+    same = _rewire(tmp_path, "path: ./in,", "path: in/,")
+    same = _rewire(tmp_path, "path: ./out/accepted}", "path: out/./accepted/}")
+    assert go(same, tmp_path, "r2").report["results"]["files_skipped"] == 1
+
+
+def test_1665_another_file_in_a_single_file_sources_directory_keeps_its_binding(tmp_path: Path) -> None:  # fmt: skip
+    """A single-file source is bound to its directory, as its default state is."""
+    entity = setup(tmp_path, src="./in/orders.csv")
+    go(entity, tmp_path, "r1")
+    assert state(tmp_path)["binding"]["source"] == f"local://{tmp_path / 'in'}"
+    (tmp_path / "in/more.csv").write_text("id\n3\n")
+    other = _rewire(tmp_path, "path: ./in/orders.csv,", "path: in/more.csv,")
+    assert go(other, tmp_path, "r2").report["results"]["files_total"] == 1
+
+
+def test_1665_a_missing_extensionless_single_file_keeps_its_binding(tmp_path: Path) -> None:  # fmt: skip
+    """With the file absent its root can't be probed: an empty listing with no window to narrow it does not check."""
+    (tmp_path / "in").mkdir()
+    (tmp_path / "in/orders").write_text("id\n1\n")
+    entity = setup(tmp_path, src="./in/orders", state=SHARED)
+    (tmp_path / "in/orders.csv").unlink()
+    go(entity, tmp_path, "r1")
+    assert _shared(tmp_path)["binding"]["source"] == f"local://{tmp_path / 'in'}"
+    (tmp_path / "in/orders").unlink()
+    assert go(entity, tmp_path, "r2").report["results"]["files_total"] == 0
+
+
+def test_1665_an_unbound_state_is_bound_on_its_next_write(tmp_path: Path) -> None:
+    entity = setup(tmp_path)
+    go(entity, tmp_path, "r1")
+    path = tmp_path / "in/.floe/state/d/orders/state.json"
+    legacy = state(tmp_path)
+    bound = legacy.pop("binding")
+    path.write_text(json.dumps(legacy))
+    (tmp_path / "in/more.csv").write_text("id\n3\n")
+    report = go(entity, tmp_path, "r2").report
+    assert report["results"]["files_skipped"] == 1
+    assert state(tmp_path)["binding"] == bound
+
+
+@pytest.mark.parametrize("how", ["reset", "full_refresh"])
+def test_1665_a_reset_or_a_full_refresh_rebinds_the_state(tmp_path: Path, how: str) -> None:  # fmt: skip
+    entity = setup(tmp_path)
+    go(entity, tmp_path, "r1")
+    moved = _rewire(tmp_path, "path: ./out/accepted}", "path: ./out/b}")
+    if how == "reset":
+        reset(LocalClient(), f"local://{tmp_path / 'in/.floe/state/d/orders/state.json'}", "orders")  # fmt: skip
+        go(moved, tmp_path, "r2")
+    else:
+        run(tmp_path / "config.yml", parse_config(tmp_path / "config.yml"), full_refresh=True)  # fmt: skip
+    assert state(tmp_path)["binding"]["accepted"] == f"local://{tmp_path / 'out/b'}"
+    assert pl.read_parquet(tmp_path / "out/b")["id"].to_list() == [1, 2]
+    assert go(moved, tmp_path, "r3").report["results"]["files_skipped"] == 1
+
+
+def test_1665_a_failed_full_refresh_keeps_the_old_binding(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+    entity = setup(tmp_path)
+    go(entity, tmp_path, "r1")
+    bound = state(tmp_path)["binding"]
+    moved = _rewire(tmp_path, "path: ./out/accepted}", "path: ./out/b}")
+
+    def boom(*_: Any) -> None:
+        raise FloeRunError("boom")
+
+    monkeypatch.setattr(entity_module, "run_file", boom)
+    with pytest.raises(FloeRunError, match="boom"):
+        run_entity(moved, tmp_path, "0.3", emit=Emitter(None, "r2"), full_refresh=True)
+    assert state(tmp_path)["binding"] == bound
+    monkeypatch.undo()
+    with pytest.raises(FloeRunError, match="incremental state is bound to"):
+        go(moved, tmp_path, "r3")
