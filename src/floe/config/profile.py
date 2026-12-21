@@ -314,6 +314,8 @@ def _state(value: object) -> ProfileState:
     validate_known_keys(hash, ctx, ("storage", "prefix"))
     storage = _string(hash, "storage", ctx, True)
     assert storage is not None  # `required` raised otherwise
+    if not storage.strip():
+        raise FloeConfigError(f"{ctx}.storage must not be empty", code="config_invalid_value")  # fmt: skip
     return ProfileState(storage, _string(hash, "prefix", ctx))
 
 
@@ -557,7 +559,9 @@ def state_ident(entity: EntityConfig) -> str:
 
 
 def _state_under(entity: EntityConfig, fixed: ProfileState) -> EntityConfig:
-    custom = entity.state and entity.state.path
+    custom = entity.state.path if entity.state else None
+    if custom is not None and not custom.strip():
+        raise FloeConfigError(f"entity.name={entity.name} entity.state.path must not be empty", code="config_invalid_value")  # fmt: skip
     # Windows path rules split on `/` and `\` and see drives, so they also cover POSIX paths
     path = PureWindowsPath(custom or "")
     if custom and ("://" in custom or path.anchor or ".." in path.parts):

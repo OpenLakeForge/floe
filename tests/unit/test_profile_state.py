@@ -123,9 +123,33 @@ def test_relocated_state_under_the_source_is_not_read_as_input(
     cfg.write_text((CONFIG % "").replace("format: csv, path: ./in}", json_source))
     (tmp_path / "in").mkdir()
     (tmp_path / "in" / "a.json").write_text('[{"id": "1"}]')
-    prof = profile(tmp_path, "alice", "in/alice")
-    for _ in range(2):
+    alice, bob = profile(tmp_path, "alice", "in/alice"), profile(tmp_path, "bob", "bob")
+    outputs: list[str] = []
+    for prof in (alice, alice, bob):
         monkeypatch.setattr(sys, "argv", ["floe", "run", "-c", str(cfg), "-p", str(prof)])  # fmt: skip
         assert main() == 0
-    # the second run must not list the first run's state file as an input
-    assert "state.json" not in capsys.readouterr().out
+        outputs.append(capsys.readouterr().out)
+    # alice's state is under her prefix, and her second run neither re-reads a.json nor lists the state file
+    assert (tmp_path / "in/alice/.floe/state/d/orders/state.json").is_file()
+    assert "SKIPPED a.json reason=already_ingested" in outputs[1]
+    assert "state.json" not in outputs[1]
+    # bob's state is his own, so he still claims a.json
+    assert "SUCCESS a.json" in outputs[2]
+    assert (tmp_path / "bob/.floe/state/d/orders/state.json").is_file()
+
+
+def test_a_blank_profile_state_storage_is_refused(tmp_path: Path) -> None:
+    prof = tmp_path / "p.yml"
+    prof.write_text((PROFILE % ("p", "a")).replace("storage: dev", 'storage: " "'))
+    with pytest.raises(
+        FloeConfigError, match="profile.state.storage must not be empty"
+    ):
+        parse_profile(prof)
+
+
+@pytest.mark.parametrize("blank", ['""', '" "'])
+def test_a_blank_entity_state_path_is_refused_under_a_profile(tmp_path: Path, blank: str) -> None:  # fmt: skip
+    config(tmp_path, f"state: {{path: {blank}}}")
+    root = parse_config(tmp_path / "config.yml", {})
+    with pytest.raises(FloeConfigError, match="entity.state.path must not be empty"):
+        apply_profile(root, parse_profile(profile(tmp_path, "a", "p")))

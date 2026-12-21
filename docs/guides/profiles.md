@@ -479,9 +479,17 @@ state:
 - An entity `state.path` that is a URI, absolute or contains `..` fails with
   `entity.name=<name> entity.state.path must be a relative path under the profile's state prefix (got <path>)`.
 - `floe manifest generate -p` records the storage as the entity's `state_storage`, so an orchestrated run uses
-  the same state as `floe run -p`. A manifest from a profile without `state:` has no `state_storage`.
+  the same state as `floe run -p` on a cloud `state.storage`. On a local one, the path stays relative, like
+  any manifest `state_path`: a local manifest resolves it against the config's directory, as `floe run -p`
+  does, but a remote manifest resolves it against the run's work root.
+  A manifest from a profile without `state:` has no `state_storage`.
 - A local `state.storage` ignores its `prefix`, as it does for reports and inputs.
 - Without a profile `state:` block, state stays where it was.
+- Adding or changing the block does not move existing state. The next run starts from an empty state
+  and treats every file as new, which duplicates rows in an append sink. To keep the history, stop
+  runs and copy `state.json` to the new location first.
+- An empty `state.storage`, or an empty entity `state.path` under the block, fails with
+  `config_invalid_value`.
 
 ## Running entities in parallel
 
