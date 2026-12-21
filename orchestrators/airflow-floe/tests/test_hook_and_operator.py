@@ -243,6 +243,33 @@ class HookAndOperatorTests(unittest.TestCase):
         self.assertEqual(payload["entity"], "orders")
         self.assertEqual(payload["config_uri"], "/tmp/config.yml")
 
+    def test_run_hook_clears_floe_profile_in_subprocess_env(self) -> None:
+        hook = FloeRunHook(floe_cmd="floe")
+        stdout_line = json.dumps(
+            {
+                "schema": "floe.log.v1",
+                "event": "run_finished",
+                "run_id": "run-1",
+                "status": "success",
+                "exit_code": 0,
+                "files": 1,
+                "rows": 10,
+                "accepted": 9,
+                "rejected": 1,
+                "warnings": 0,
+                "errors": 0,
+                "summary_uri": "local:///tmp/report/run.summary.json",
+                "ts_ms": 1739500000000,
+            }
+        )
+        fake_process = _FakePopen(stdout=f"{stdout_line}\n", stderr="", returncode=0)
+        with (
+            patch.dict("os.environ", {"FLOE_PROFILE": "personal"}),
+            patch("subprocess.Popen", return_value=fake_process) as popen,
+        ):
+            hook.run("/tmp/config.yml", entities=["orders"])
+        self.assertEqual(popen.call_args.kwargs["env"]["FLOE_PROFILE"], "")
+
     def test_run_hook_streams_stdout_and_stderr_to_loggers(self) -> None:
         hook = FloeRunHook(floe_cmd="floe")
         stdout_line = json.dumps(

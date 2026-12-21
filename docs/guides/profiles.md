@@ -96,6 +96,7 @@ With no `-p`, the commands that take `-p` use the profile named by `FLOE_PROFILE
 saved in `<project>/.floe/active`, else none. `-p` always wins. When the profile comes from either, Floe prints
 `Using profile <name> (from <source>)` to stderr. `floe manifest generate` and `floe run --manifest` never use them: a compiled or
 deployed artifact must not pick up a personal target. The Python API and the orchestrator connectors do not either.
+An empty `FLOE_PROFILE` means no profile and skips `.floe/active`; the Dagster and Airflow connectors set it when they pass no `-p`.
 
 ```bash
 floe profile list          # names in the project and user directories; * marks the active one

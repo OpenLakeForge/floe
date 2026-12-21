@@ -376,6 +376,8 @@ def _run(
         env.update(env_overrides)
     if dagster_job_name:
         env["DAGSTER_JOB_NAME"] = dagster_job_name
+    if "-p" not in args and "--profile" not in args and "FLOE_PROFILE" not in (env_overrides or {}):
+        env["FLOE_PROFILE"] = ""  # empty: no profile, not the worker's own; execution env wins (#1652)
     try:
         proc = subprocess.run(
             args,

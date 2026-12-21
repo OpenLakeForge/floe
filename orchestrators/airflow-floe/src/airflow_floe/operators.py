@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+import os
 import re
 import shlex
 import subprocess
@@ -170,6 +171,7 @@ class FloeRunHook:
         )
         process = subprocess.Popen(
             args,
+            env={**os.environ, "FLOE_PROFILE": ""},  # no profile of the worker's own (#1652)
             text=True,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,

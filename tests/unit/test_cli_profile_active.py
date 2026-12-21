@@ -252,3 +252,16 @@ def test_a_saved_name_resolves_in_the_profile_dirs_despite_a_cwd_file(
     code, _, err = floe(monkeypatch, capsys, "validate", "-c", str(CONFIG))
     assert code == 0, err
     assert "Using profile dev (from .floe/active)" in err
+
+
+def test_empty_floe_profile_disables_the_active_profile(
+    project: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    add_profile(project / ".floe/profiles", "dev")
+    (project / ".floe/active").write_text("gone\n")
+    monkeypatch.setenv("FLOE_PROFILE", "")
+    code, _, err = floe(monkeypatch, capsys, "validate", "-c", str(CONFIG))
+    assert code == 0
+    assert "Using profile" not in err

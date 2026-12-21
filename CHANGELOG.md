@@ -6,6 +6,7 @@ All notable changes to Floe are documented in this file.
 
 - `-p NAME` selects a named profile: a bare name is looked up as `.floe/profiles/NAME.yml` in the project, then in `$XDG_CONFIG_HOME/floe/profiles/` (#1648). A name found in both fails as ambiguous; `floe manifest generate` records the resolved file.
 - `floe profile list` and `floe profile use <name>` / `--unset`: with no `-p`, the CLI uses `FLOE_PROFILE`, else the project's `.floe/active`; `manifest generate` and `run --manifest` never do (#1649).
+- An empty `FLOE_PROFILE` means no profile (`.floe/active` is skipped); the Dagster and Airflow connectors set it when they pass no `-p`, so a worker's personal profile never leaks into a run (#1652).
 
 ## v1.6.0
 

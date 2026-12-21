@@ -593,9 +593,12 @@ def _profile_dirs() -> list[Path]:
 
 
 def active_profile() -> tuple[str, str] | None:
-    """`(profile, source)` from `FLOE_PROFILE`, else the name in `<project>/.floe/active`."""
-    if env := os.environ.get("FLOE_PROFILE"):
-        return env, "FLOE_PROFILE"
+    """`(profile, source)` from `FLOE_PROFILE`, else the name in `<project>/.floe/active`.
+
+    An empty `FLOE_PROFILE` means no profile at all (the connectors set it).
+    """
+    if (env := os.environ.get("FLOE_PROFILE")) is not None:
+        return (env, "FLOE_PROFILE") if env else None
     project = _project_floe()
     name = (project / "active").read_text().strip() if project and (project / "active").is_file() else ""  # fmt: skip
     return (name, ".floe/active") if name else None
