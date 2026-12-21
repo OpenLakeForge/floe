@@ -79,7 +79,7 @@ $defs:
       - storage
     description: >
       Where every entity's incremental state of this environment goes, at prefix/tail. The tail is the
-      entity's relative state.path, else domain/name/state.json.
+      entity's relative state.path, else .floe/state/domain/name/state.json.
     properties:
       storage:
         type: string

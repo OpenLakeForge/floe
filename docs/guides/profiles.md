@@ -471,7 +471,11 @@ state:
 ```
 
 - State lives at `<prefix>/<tail>` on `state.storage`, where `<tail>` is the entity's relative
-  `state.path`, else `<domain>/<name>/state.json` (`<name>/state.json` without a domain).
+  `state.path`, else `.floe/state/<domain>/<name>/state.json` (`.floe/state/<name>/state.json`
+  without a domain). The `.floe` directory keeps the file out of a source listing when the prefix
+  is under the source; an entity `state.path` there has no such protection.
+- `floe validate` fails with `entity.name=<name> state.storage references unknown storage <name>`
+  when `state.storage` names no storage.
 - An entity `state.path` that is a URI, absolute or contains `..` fails with
   `entity.name=<name> entity.state.path must be a relative path under the profile's state prefix (got <path>)`.
 - `floe manifest generate -p` records the storage as the entity's `state_storage`, so an orchestrated run uses

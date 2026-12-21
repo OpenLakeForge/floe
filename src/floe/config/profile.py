@@ -565,7 +565,8 @@ def _state_under(entity: EntityConfig, fixed: ProfileState) -> EntityConfig:
             f"entity.name={entity.name} entity.state.path must be a relative path under the profile's state prefix (got {custom})",
             code="config_invalid_value",
         )
-    tail = custom or f"{state_ident(entity)}/state.json"
+    # `.floe/` keeps the file out of a source listing when the prefix lands under the source
+    tail = custom or f".floe/state/{state_ident(entity)}/state.json"
     joined = "/".join(p for p in ((fixed.prefix or "").rstrip("/"), tail) if p)
     return entity.model_copy(update={"state": EntityStateConfig(path=joined, storage=fixed.storage)})  # fmt: skip
 

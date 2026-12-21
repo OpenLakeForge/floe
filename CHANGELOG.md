@@ -4,7 +4,7 @@ All notable changes to Floe are documented in this file.
 
 ## Unreleased
 
-- A profile `state: {storage, prefix}` block puts every entity's incremental state at `<prefix>/<tail>` on `state.storage`, where `<tail>` is the entity's relative `state.path` or `<domain>/<name>/state.json`; a URI, absolute or `..` `state.path` is refused. `floe manifest generate -p` records it as the entity's new optional `state_storage` (dagster-floe's vendored manifest schema is updated) (#1664).
+- A profile `state: {storage, prefix}` block puts every entity's incremental state at `<prefix>/<tail>` on `state.storage`, where `<tail>` is the entity's relative `state.path` or `.floe/state/<domain>/<name>/state.json`; a URI, absolute or `..` `state.path` is refused. `floe manifest generate -p` records it as the entity's new optional `state_storage` (dagster-floe's vendored manifest schema is updated) (#1664).
 
 ## v1.7.0
 

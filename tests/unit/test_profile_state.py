@@ -9,6 +9,7 @@ import pytest
 from floe._cli import main
 from floe.config.parse import parse_config
 from floe.config.profile import apply_profile, parse_profile
+from floe.config.validate import validate_config
 from floe.errors import FloeConfigError
 from floe.manifest_run import load_manifest
 from floe.run.incremental import state_uri
@@ -64,8 +65,8 @@ def test_two_profiles_with_different_prefixes_use_different_state(tmp_path: Path
     config(tmp_path)
     alice = uri(tmp_path, profile(tmp_path, "alice", "alice/state"))
     bob = uri(tmp_path, profile(tmp_path, "bob", "bob/state"))
-    assert alice == f"local://{tmp_path}/alice/state/d/orders/state.json"
-    assert bob == f"local://{tmp_path}/bob/state/d/orders/state.json"
+    assert alice == f"local://{tmp_path}/alice/state/.floe/state/d/orders/state.json"
+    assert bob == f"local://{tmp_path}/bob/state/.floe/state/d/orders/state.json"
 
 
 def test_a_relative_entity_state_path_is_the_tail(tmp_path: Path) -> None:
@@ -99,3 +100,32 @@ def test_a_manifest_without_a_profile_state_block_omits_state_storage(tmp_path: 
     out = tmp_path / "m.json"
     assert generate(monkeypatch, cfg, "-o", str(out)) == 0
     assert "state_storage" not in json.loads(out.read_text())["entities"][0]
+
+
+def test_unknown_state_storage_fails_validate(tmp_path: Path) -> None:
+    config(tmp_path)
+    prof = tmp_path / "p.yml"
+    prof.write_text((PROFILE % ("p", "a")).replace("storage: dev", "storage: nope"))
+    root = apply_profile(parse_config(tmp_path / "config.yml", {}), parse_profile(prof))
+    with pytest.raises(
+        FloeConfigError, match="state.storage references unknown storage nope"
+    ):
+        validate_config(root)
+
+
+def test_relocated_state_under_the_source_is_not_read_as_input(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    cfg = tmp_path / "config.yml"
+    json_source = (
+        "format: json, path: ./in, options: {recursive: true, json_mode: array}}"
+    )
+    cfg.write_text((CONFIG % "").replace("format: csv, path: ./in}", json_source))
+    (tmp_path / "in").mkdir()
+    (tmp_path / "in" / "a.json").write_text('[{"id": "1"}]')
+    prof = profile(tmp_path, "alice", "in/alice")
+    for _ in range(2):
+        monkeypatch.setattr(sys, "argv", ["floe", "run", "-c", str(cfg), "-p", str(prof)])  # fmt: skip
+        assert main() == 0
+    # the second run must not list the first run's state file as an input
+    assert "state.json" not in capsys.readouterr().out
