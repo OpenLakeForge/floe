@@ -176,3 +176,29 @@ def test_list_shows_names_locations_and_the_active_one(
     lines = out.splitlines()
     assert any(line.startswith("* dev") and str(dev) in line for line in lines)
     assert any(line.startswith("  prod") and str(prod) in line for line in lines)
+
+
+def test_use_rejects_a_path_and_keeps_the_active_profile(
+    project: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    add_profile(project / ".floe/profiles", "dev")
+    floe(monkeypatch, capsys, "profile", "use", "dev")
+    typo = str(project / ".floe/profiles/typo.yml")
+    code, _, err = floe(monkeypatch, capsys, "profile", "use", typo)
+    assert code == 1
+    assert "is not a profile name" in err
+    assert (project / ".floe/active").read_text().strip() == "dev"
+
+
+@pytest.mark.parametrize("args", [(), ("dev", "--unset")])
+def test_use_without_exactly_one_of_name_or_unset_is_a_usage_error(
+    project: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    args: tuple[str, ...],
+) -> None:
+    with pytest.raises(SystemExit) as exit_info:
+        floe(monkeypatch, capsys, "profile", "use", *args)
+    assert exit_info.value.code == 64

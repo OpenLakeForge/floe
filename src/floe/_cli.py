@@ -178,8 +178,6 @@ def _run(args: argparse.Namespace) -> int:
 
 def _profile_command(args: argparse.Namespace) -> int:
     if args.profile_command == "use":
-        if (args.name is None) == (not args.unset):
-            raise FloeConfigError("give a profile name or --unset", code="config_missing_key")  # fmt: skip
         use_profile(args.name)
         return 0
     active = active_profile()
@@ -429,6 +427,8 @@ def main() -> int:
         parser.error(
             "argument -p/--profile: not allowed with argument --manifest (the manifest is already compiled)"
         )
+    if args.command == "profile" and args.profile_command == "use" and (args.name is None) == (not args.unset):  # fmt: skip
+        parser.error("profile use: give a profile name or --unset, not both")
     if args.command == "run" and args.input is not None and args.local is None:
         parser.error("argument --input: requires --local")
     if extra:  # clap's wording for an unknown flag

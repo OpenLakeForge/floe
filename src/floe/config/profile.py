@@ -612,7 +612,8 @@ def use_profile(name: str | None) -> None:
     if name is None:
         (floe_dir / "active").unlink(missing_ok=True)
         return
-    if Path(str(resolve_profile(name))).parent not in _profile_dirs():
+    # a path, URI or existing file passes through `resolve_profile` unchanged
+    if resolve_profile(name) == name:
         raise FloeConfigError(
             f"{name} is not a profile name; use a name from `floe profile list`",
             code="config_invalid_value",
