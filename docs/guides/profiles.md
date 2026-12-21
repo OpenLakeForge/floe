@@ -101,6 +101,7 @@ An empty `FLOE_PROFILE` means no profile and skips `.floe/active`; the Dagster a
 ```bash
 floe profile list          # names in the project and user directories; * marks the active one
 floe profile show         # the profile a command would use; references stay unresolved, literal secrets print as ***
+floe profile show -c config.yml   # which side (profile or config) sets each variable and block
 floe profile use dev       # local development: save dev in .floe/active (git-ignored)
 floe validate -c config.yml
 floe profile use --unset   # clear it

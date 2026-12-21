@@ -10,6 +10,7 @@ All notable changes to Floe are documented in this file.
 - `floe profile list` and `floe profile use <name>` / `--unset`: with no `-p`, the CLI uses `FLOE_PROFILE`, else the project's `.floe/active`; `manifest generate` and `run --manifest` never do (#1649).
 - An empty `FLOE_PROFILE` means no profile (`.floe/active` is skipped); the Dagster and Airflow connectors set it when they pass no `-p`, so a worker's personal profile never leaks into a run (#1652).
 - `floe profile show [-p LOCATION] [--json]` prints the selected profile without resolving `${NAME}` references; literal values under credential-like keys print as `***` (#1655).
+- `floe profile show -c CONFIG` shows, for every variable, the value each of the profile, `env.file` and `env.vars` sets, which wins and whether they conflict, and for `catalogs`, `storages`, `lineage`, `report` and `entity_workers` which side supplies the block; nothing is resolved (#1658).
 
 ## v1.6.0
 

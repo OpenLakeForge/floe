@@ -67,8 +67,10 @@ def build_env_vars(
     return merged | dict(env_vars)
 
 
-def extract_config_env_vars(path: Path) -> dict[str, str]:
-    variables: dict[str, str] = {}
+def config_env_sources(path: Path) -> tuple[dict[str, str], dict[str, str]]:
+    """The config's variables per source: `(env.file, env.vars)`."""
+    from_file: dict[str, str] = {}
+    from_vars: dict[str, str] = {}
     with suppress(FloeError):
         docs = load_yaml(path)
         root = yaml_hash(docs[0], "root") if docs else {}
@@ -79,10 +81,15 @@ def extract_config_env_vars(path: Path) -> dict[str, str]:
             )
             for k, v in yaml_hash(load_yaml(file)[0], "env.file").items():
                 if isinstance(k, str) and isinstance(v, str):
-                    variables[k] = v
+                    from_file[k] = v
         with suppress(FloeError, KeyError):
-            variables |= string_map(env["vars"], "env.vars")
-    return variables
+            from_vars = string_map(env["vars"], "env.vars")
+    return from_file, from_vars
+
+
+def extract_config_env_vars(path: Path) -> dict[str, str]:
+    from_file, from_vars = config_env_sources(path)
+    return from_file | from_vars
 
 
 def resolve_vars(

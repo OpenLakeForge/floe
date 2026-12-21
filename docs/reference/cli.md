@@ -16,8 +16,9 @@ malformed argument), reported before anything runs.
 - `floe profile list`
   - List the profiles in `<project>/.floe/profiles/` and `$XDG_CONFIG_HOME/floe/profiles/` with their files; `*` marks the active one.
 
-- `floe profile show [-p <profile>] [--json]`
+- `floe profile show [-p <profile>] [-c <config>] [--json]`
   - Print the profile a command would use (`-p`, else `FLOE_PROFILE`, else `.floe/active`; none selected is an error): its name, its file or location and its set blocks. `${NAME}` references print as written and are never resolved; a literal value under a key ending in `token`, `secret`, `password`, `key`, `credential`, `credentials` or `auth` prints as `***`. `--json` prints `{"name", "location", "profile"}`.
+  - With `-c`, it also reads the config (raw, never resolved) and shows which side sets each part. `variables` lists every name with its value from the profile, `env.file` and `env.vars`, the source that wins (`config_env_vars`, then `config_env_file`, then `profile`) and `conflict` when the profile and the config set different values. `blocks` gives the source (`profile`, `config`, or `profile+config` for `report`) and the block as written, for `catalogs`, `storages`, `lineage`, `report` and `entity_workers`. `--json` adds `"config"` and the `"profile"` object becomes `{"variables", "blocks"}`. With no profile selected, `-c` shows the config alone.
 
 - `floe profile use <name>` / `floe profile use --unset`
   - Save `<name>` (it must resolve) in `<project>/.floe/active`, creating `.floe/` and a `.gitignore` holding `active` if absent, or remove it. With no `-p`, commands then use `FLOE_PROFILE`, else this profile, except `floe manifest generate` and `floe run --manifest` (see [Profiles](../guides/profiles.md#active-profile)).

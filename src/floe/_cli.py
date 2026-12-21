@@ -19,6 +19,7 @@ from floe.config.profile import (
     KIND,
     ProfileConfig,
     active_profile,
+    entity_workers,
     list_profiles,
     load_config_with_profile,
     named_profile,
@@ -30,6 +31,8 @@ from floe.config.profile import (
 from floe.config.project import RootConfig
 from floe.config.types import EntityConfig
 from floe.config.validate import REMOTE_URIS, validate_config
+from floe.config.vars import config_env_sources
+from floe.config.yaml import load_yaml, yaml_hash
 from floe.contract.diff import diff_entity, render_diff
 from floe.contract.importer import run_import
 from floe.errors import FloeConfigError, FloeError, FloeIoError
@@ -207,20 +210,64 @@ def _plain(value: object, secret: bool = False) -> object:
     return value
 
 
+def _profile_and_config(
+    profile: ProfileConfig | None, config: Path
+) -> dict[str, object]:
+    """Which side sets each variable and block, as written, never resolved."""
+    from_file, from_vars = config_env_sources(config)
+    # in `resolve_vars` precedence order, lowest first
+    sides = {
+        "profile": dict(profile.variables) if profile else {},
+        "config_env_file": from_file,
+        "config_env_vars": from_vars,
+    }
+    plain = {side: cast("dict[str, str]", _plain(values)) for side, values in sides.items()}  # fmt: skip
+    variables: dict[str, object] = {}
+    for name in sorted({n for values in sides.values() for n in values}):
+        found = {side: values[name] for side, values in sides.items() if name in values}  # fmt: skip
+        theirs = {v for side, v in found.items() if side != "profile"}
+        variables[name] = {side: plain[side][name] for side in found} | {
+            "wins": list(found)[-1],
+            "conflict": "profile" in found and bool(theirs - {found["profile"]}),
+        }
+    docs = load_yaml(config)
+    raw = yaml_hash(docs[0], "root") if docs else {}
+    blocks: dict[str, object] = {}
+    for name in ("catalogs", "storages", "lineage", "report"):
+        theirs = _plain(raw.get(name))
+        ours = _plain(getattr(profile, name, None))
+        if name == "report" and ours:
+            blocks[name] = {"source": "profile+config", "value": {"profile": ours, "config": theirs}}  # fmt: skip
+        elif ours:
+            blocks[name] = {"source": "profile", "value": ours}
+        elif theirs:
+            blocks[name] = {"source": "config", "value": theirs}
+    if profile and profile.orchestration:
+        blocks["entity_workers"] = {"source": "profile", "value": entity_workers(profile.orchestration)}  # fmt: skip
+    return {"variables": variables, "blocks": blocks}
+
+
 def _profile_show(args: argparse.Namespace) -> int:
-    if args.profile is None:
+    if args.profile is None and args.config is None:
         raise FloeConfigError(
             "no profile selected: pass -p, set FLOE_PROFILE or run `floe profile use <name>`",
             code="config_missing_key",
         )
-    profile = parse_profile(args.profile)
+    profile = parse_profile(args.profile) if args.profile else None
     blocks = ("variables", "catalogs", "storages", "lineage", "report", "runner", "runners", "orchestration")  # fmt: skip
-    shown_blocks = {b: _plain(getattr(profile, b)) for b in blocks if getattr(profile, b)}  # fmt: skip
+    shown = {b: _plain(getattr(profile, b)) for b in blocks if profile and getattr(profile, b)}  # fmt: skip
+    head: dict[str, object] = {
+        "name": profile and profile.name,
+        "location": args.profile,
+    }
+    if args.config:
+        head["config"] = str(_realpath(args.config))
+        shown = _profile_and_config(profile, Path(str(head["config"])))
     if args.json:
-        print(json.dumps({"name": profile.name, "location": args.profile, "profile": shown_blocks}))  # fmt: skip
+        print(json.dumps(head | {"profile": shown}))
     else:
-        print(f"name: {profile.name}\nlocation: {args.profile}")
-        print(yaml.safe_dump(shown_blocks, sort_keys=False), end="")
+        print("\n".join(f"{k}: {v}" for k, v in head.items()))
+        print(yaml.safe_dump(shown, sort_keys=False), end="")
     return 0
 
 
@@ -426,6 +473,7 @@ def _parser() -> argparse.ArgumentParser:
     profile.add_parser("list")
     show = profile.add_parser("show")
     show.add_argument("-p", "--profile")
+    show.add_argument("-c", "--config")
     show.add_argument("--json", action="store_true")
     use = profile.add_parser("use")
     use.add_argument("name", nargs="?")
