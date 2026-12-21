@@ -139,3 +139,28 @@ def test_build_runner_from_env_rejects_invalid_timeout(monkeypatch) -> None:
     monkeypatch.setenv("FLOE_RUN_TIMEOUT_SECONDS", "nope")
     with pytest.raises(ValueError):
         build_runner_from_env()
+
+
+def _env_passed_to_subprocess(monkeypatch, args: list[str]) -> dict[str, str]:
+    from floe_dagster import runner as runner_mod
+
+    seen: dict[str, str] = {}
+
+    def fake_subprocess_run(*a, **kwargs):
+        seen.update(kwargs["env"])
+        return type("P", (), {"stdout": "", "stderr": "", "returncode": 0})()
+
+    monkeypatch.setattr(runner_mod.subprocess, "run", fake_subprocess_run)
+    monkeypatch.setenv("FLOE_PROFILE", "personal")
+    runner_mod._run(args)
+    return seen
+
+
+def test_run_without_profile_clears_floe_profile(monkeypatch) -> None:
+    env = _env_passed_to_subprocess(monkeypatch, ["floe", "run", "-c", "config.yml"])
+    assert env["FLOE_PROFILE"] == ""
+
+
+def test_run_with_profile_keeps_inherited_floe_profile(monkeypatch) -> None:
+    env = _env_passed_to_subprocess(monkeypatch, ["floe", "run", "-c", "config.yml", "-p", "p.yml"])
+    assert env["FLOE_PROFILE"] == "personal"
