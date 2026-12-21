@@ -15,6 +15,7 @@ from floe.config.storage import (
     parse_catalogs,
     parse_storages,
 )
+from floe.config.types import EntityConfig, EntityStateConfig
 from floe.config.validate import REMOTE_URIS, check_lineage
 from floe.config.vars import extract_config_env_vars, resolve_vars, string_map
 from floe.config.yaml import (
@@ -53,6 +54,14 @@ class ProfileReport:
 
 
 @dataclass(frozen=True)
+class ProfileState:
+    """Where every entity's incremental state goes, at `<prefix>/<tail>`."""
+
+    storage: str
+    prefix: str | None
+
+
+@dataclass(frozen=True)
 class ProfileConfig:
     name: str
     # `type` and every field, None when unset; then a kubernetes_job's pass-through keys
@@ -64,6 +73,7 @@ class ProfileConfig:
     orchestration: dict[str, object] | None = None  # its set fields only
     runners: dict[str, dict[str, object]] | None = None
     report: ProfileReport | None = None
+    state: ProfileState | None = None
 
 
 def _string(hash: Hash, key: str, ctx: str, required: bool = False) -> str | None:
@@ -298,6 +308,15 @@ def _report(value: object) -> ProfileReport:
     return ProfileReport(storage, _string(hash, "prefix", ctx))
 
 
+def _state(value: object) -> ProfileState:
+    ctx = "profile.state"
+    hash = yaml_hash(value, ctx)
+    validate_known_keys(hash, ctx, ("storage", "prefix"))
+    storage = _string(hash, "storage", ctx, True)
+    assert storage is not None  # `required` raised otherwise
+    return ProfileState(storage, _string(hash, "prefix", ctx))
+
+
 def _parse_doc(doc: object) -> ProfileConfig:
     root = yaml_hash(doc, "profile")
     validate_known_keys(
@@ -305,7 +324,7 @@ def _parse_doc(doc: object) -> ProfileConfig:
         "profile",
         (
             *("apiVersion", "kind", "metadata", "execution", "variables"),
-            *("catalogs", "storages", "lineage", "validation", "report"),
+            *("catalogs", "storages", "lineage", "validation", "report", "state"),
         ),
     )
     for key, expected in (("apiVersion", API_VERSION), ("kind", KIND)):
@@ -357,6 +376,7 @@ def _parse_doc(doc: object) -> ProfileConfig:
     if "validation" in root:
         _validation(root["validation"])
     report = _report(root["report"]) if "report" in root else None
+    state = _state(root["state"]) if "state" in root else None
     return ProfileConfig(
         name,
         runner,
@@ -367,6 +387,7 @@ def _parse_doc(doc: object) -> ProfileConfig:
         orchestration=orchestration,
         runners=runners,
         report=report,
+        state=state,
     )
 
 
@@ -530,6 +551,25 @@ def _report_under(report: ReportConfig, fixed: ProfileReport) -> ReportConfig:
     return report.model_copy(update={"path": path, "storage": fixed.storage})
 
 
+def state_ident(entity: EntityConfig) -> str:
+    """`<domain>/<name>`, or just the name, which an entity's default state file lives under."""
+    return f"{entity.domain}/{entity.name}" if entity.domain and entity.id != entity.name else entity.name  # fmt: skip
+
+
+def _state_under(entity: EntityConfig, fixed: ProfileState) -> EntityConfig:
+    custom = entity.state and entity.state.path
+    # Windows path rules split on `/` and `\` and see drives, so they also cover POSIX paths
+    path = PureWindowsPath(custom or "")
+    if custom and ("://" in custom or path.anchor or ".." in path.parts):
+        raise FloeConfigError(
+            f"entity.name={entity.name} entity.state.path must be a relative path under the profile's state prefix (got {custom})",
+            code="config_invalid_value",
+        )
+    tail = custom or f"{state_ident(entity)}/state.json"
+    joined = "/".join(p for p in ((fixed.prefix or "").rstrip("/"), tail) if p)
+    return entity.model_copy(update={"state": EntityStateConfig(path=joined, storage=fixed.storage)})  # fmt: skip
+
+
 def apply_profile(config: RootConfig, profile: ProfileConfig) -> RootConfig:
     blocks = {
         "catalogs": profile.catalogs,
@@ -538,7 +578,10 @@ def apply_profile(config: RootConfig, profile: ProfileConfig) -> RootConfig:
         "entity_workers": entity_workers(profile.orchestration),
         "report": profile.report and _report_under(config.report, profile.report),
     }
-    return config.model_copy(update={k: v for k, v in blocks.items() if v is not None})
+    update: dict[str, object] = {k: v for k, v in blocks.items() if v is not None}
+    if profile.state:
+        update["entities"] = [_state_under(e, profile.state) for e in config.entities]
+    return config.model_copy(update=update)
 
 
 def load_config_with_profile(path: Path, profile: ProfileConfig | None) -> RootConfig:

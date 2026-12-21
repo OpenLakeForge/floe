@@ -281,6 +281,8 @@ otherwise (and in all `0.1`/`0.2` configs) its identity is the bare `name`.
     source root as `.floe/state/<entity>/state.json`.
   - For cloud sources, the derived default is a remote object under the source root,
     for example `s3://bucket/prefix/incoming/.floe/state/customer/state.json`.
+  - A profile `state:` block moves state of every entity to its own storage and prefix; see
+    [Profiles](../guides/profiles.md#giving-each-developer-their-own-state).
 
 #### File incremental state and concurrency
 

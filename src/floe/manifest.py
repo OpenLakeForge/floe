@@ -289,6 +289,7 @@ def _entity(entity: EntityConfig, ctx: _Context, default_domain: str | None) -> 
         },
         pii=pii,
         state_path=entity.state and entity.state.path,
+        state_storage=entity.state and entity.state.storage,
     )
 
 

@@ -29,6 +29,8 @@ class EntityMetadata(_Model):
 
 class EntityStateConfig(_Model):
     path: str | None
+    # set only by a profile's `state` block: the storage `path` lives on
+    storage: str | None = None
 
 
 class IncrementalConfig(_Model):

@@ -39,6 +39,9 @@ variables:                   # optional; flat string → string map
 report:                      # optional; see "Fixing where run reports go"
   storage: ops               # required when report is present
   prefix: activations/uat    # optional
+state:                       # optional; see "Giving each developer their own state"
+  storage: dev_lake          # required when state is present
+  prefix: alice/state        # optional
 ```
 
 ### Required fields
@@ -454,6 +457,27 @@ report:
   `report.storage=<name> differs from the profile's report.storage=<name>` when the project names
   another storage.
 - Without a profile `report:` block, `report.path` and `report.storage` behave as before.
+
+## Giving each developer their own state
+
+Without a profile, a file-mode entity's incremental state lives under its source root, so two developers
+reading one shared source share one state file. A profile's `state:` block moves every entity's state
+onto a storage of its own (#1664):
+
+```yaml
+state:
+  storage: dev_lake   # required: a storage name from the profile or the config
+  prefix: alice/state # optional
+```
+
+- State lives at `<prefix>/<tail>` on `state.storage`, where `<tail>` is the entity's relative
+  `state.path`, else `<domain>/<name>/state.json` (`<name>/state.json` without a domain).
+- An entity `state.path` that is a URI, absolute or contains `..` fails with
+  `entity.name=<name> entity.state.path must be a relative path under the profile's state prefix (got <path>)`.
+- `floe manifest generate -p` records the storage as the entity's `state_storage`, so an orchestrated run uses
+  the same state as `floe run -p`. A manifest from a profile without `state:` has no `state_storage`.
+- A local `state.storage` ignores its `prefix`, as it does for reports and inputs.
+- Without a profile `state:` block, state stays where it was.
 
 ## Running entities in parallel
 

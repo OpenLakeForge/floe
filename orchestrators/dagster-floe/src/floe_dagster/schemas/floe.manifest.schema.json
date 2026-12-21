@@ -1223,6 +1223,12 @@
               "string",
               "null"
             ]
+          },
+          "state_storage": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       }

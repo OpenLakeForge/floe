@@ -183,6 +183,10 @@ def _entity_metadata(m: Json) -> Json | None:
     return {k: fields.get(k) for k in EntityMetadata.model_fields}
 
 
+def _state(m: Json) -> Json | None:
+    return {"path": m["state_path"], "storage": m.get("state_storage")} if m.get("state_path") else None  # fmt: skip
+
+
 def _entity(m: Json, named_local: bool) -> EntityConfig:
     src, sinks = m["source"], m["sinks"]
     name = m["name"]
@@ -235,7 +239,7 @@ def _entity(m: Json, named_local: bool) -> EntityConfig:
             "domain": m.get("domain"),
             "incremental_mode": incremental,
             "incremental": {"on_changed_file": on_changed},
-            "state": {"path": m["state_path"]} if m.get("state_path") else None,
+            "state": _state(m),
             "source": source,
             "sink": sink,
             "policy": {
