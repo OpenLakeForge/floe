@@ -140,7 +140,14 @@ def maintain_table(table: "Table", *, storage: StorageDefinition | None = None, 
     `storage` describes the store of a table located on S3, GCS or ADLS (a local table needs none).
     """
     check_floors(older_than_days, retain_last, orphan_delay_days)
+    from floe.iceberg.catalog import run_error
+
+    # the caller may hold a stale handle: files a newer commit added would look orphaned (committed data)
+    with run_error("iceberg table refresh failed"):
+        table.refresh()
     expired, kept = expire_snapshots(table, older_than_days, retain_last, dry_run)
+    with run_error("iceberg table refresh failed"):
+        table.refresh()  # a writer may have committed since the expiry
     orphans = remove_orphans(table, storage, orphan_delay_days, dry_run)
     return {
         "table": ".".join(table.name()[-2:]), "expired_snapshots": expired, "kept_snapshots": kept,

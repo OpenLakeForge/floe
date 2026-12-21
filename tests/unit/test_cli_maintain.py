@@ -415,3 +415,15 @@ def test_maintain_table_refuses_a_listing_without_the_current_metadata(tmp_path:
     with pytest.raises(FloeRunError, match="current metadata"):
         floe.maintain_table(table, dry_run=False, older_than_days=100)
     assert orphan.exists()
+
+
+def test_maintain_table_refreshes_a_stale_handle_so_newer_commits_are_kept(tmp_path: Path, catalog: StubCatalog) -> None:  # fmt: skip
+    fresh = seed(tmp_path, catalog)
+    stale = Table(fresh.name(), fresh.metadata, fresh.metadata_location, fresh.io, catalog)  # fmt: skip  # pyright: ignore[reportArgumentType] -- duck-typed stub
+    fresh.append(
+        pa.table({"id": pa.array([99], pa.int64())})
+    )  # a writer commits after the first handle was opened
+    age_files(tmp_path, 4)
+    floe.maintain_table(stale)
+    assert reachable(stale) <= {str(p) for p in (tmp_path / "warehouse").rglob("*") if p.is_file()}  # fmt: skip
+    assert sorted(stale.scan().to_arrow()["id"].to_pylist()) == [*range(15), 99]
