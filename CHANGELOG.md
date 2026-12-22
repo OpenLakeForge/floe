@@ -875,6 +875,14 @@ Use it with Floe 1.1; it still loads 0.8, 0.9, 0.10 and 1.0 manifests.
 - **Accepts Floe 1.1 manifests.** `spec_version` `0.8`, `0.9`, `0.10`, `1.0` and `1.1` load. The manifest schema is
   unchanged from 1.0: a manifest generated from a `floe contract import` project loads like any other.
 
+## airflow-floe v0.13.0
+
+Use it with Floe 1.8; it still loads 0.8, 0.9, 0.10, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6 and 1.7 manifests.
+
+- **Accepts Floe 1.8 manifests.** `spec_version` `0.8` to `1.8` load. An entity's new optional `state_storage`
+  (#1664) loads like any other field the connector does not read: `floe run --manifest` places the entity's
+  incremental state on that storage.
+
 ## airflow-floe v0.12.0
 
 Use it with Floe 1.7; it still loads 0.8, 0.9, 0.10, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5 and 1.6 manifests.
