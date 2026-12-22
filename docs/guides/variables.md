@@ -62,14 +62,47 @@ entities:
         path: "{{OUTPUT}}/customers.parquet"
 ```
 
+### Fields that accept `{{VAR}}`
+
+Only these config fields are filled, once, in a single pass:
+
+| Field | Extra placeholders |
+|-------|--------------------|
+| `source.path` | `{{entity.name}}`, `{{domain.name}}`, `{{domain.incoming_dir}}`; `{{resource}}` for a `source.ref` or `source.resource` |
+| `sink.accepted.path`, `sink.rejected.path`, `sink.archive.path` | `{{entity.name}}`, `{{domain.name}}`, `{{domain.incoming_dir}}` |
+| `report.path` | |
+| `domains[].incoming_dir` | |
+| `lineage.url`, `lineage.endpoint`, `lineage.api_key`, `lineage.dataset_namespace` | |
+| `storages.definitions[].bucket`, `region`, `account`, `container`, `prefix`, `endpoint` | |
+
+Every other field is used as written. That includes catalog definitions, `sink.*.iceberg`
+(`catalog`, `namespace`, `table`, `location`), `sink.accepted.delta` (`catalog`, `schema`, `table`),
+`state.path`, the values of `env.vars` and `env.file`, and every field of a profile (its `storages`,
+`catalogs`, `report.prefix` and `state.prefix`). A `{{VAR}}` left in any of them, or brought in
+through a variable's value, fails `floe validate` and `floe run` with `config_invalid_value`
+(#1668), for example:
+
+```
+entity.name=orders sink.accepted.iceberg.table has unfilled placeholder {{DEV}} ({{VAR}} is filled only in the fields listed in docs/guides/variables.md)
+```
+
+Without the check, every profile would write to the one table literally named `orders_{{DEV}}`.
+Single-brace tokens are not placeholders: partition patterns keep `{yyyy}`, `{MM}`, `{dd}`, `{HH}` and
+`{batch}`, and a Glue `database` keeps `{domain}`. An entity's data values (`source.options` such as `null_values`, `schema`, `pii` and `metadata`) and a profile's
+`lineage` block are not checked; a profile `lineage.api_key` that is still `{{VAR}}` counts as absent
+(see [Lineage](lineage.md)). To vary a catalog or table per environment, define the catalog in each
+profile ([profile catalogs](profiles.md#environment-catalog-overrides)).
+
 ---
 
 ## Resolution rules
 
-1. **Merge** – build a single map from all three sources, higher-priority
-   sources overwriting lower ones.
-2. **Expand** – for every variable value, substitute `${KEY}` with the
-   fully-resolved value of `KEY`, recursively.
+1. **Expand** – for every profile variable value, substitute `${KEY}` with the
+   fully-resolved value of `KEY`, recursively. `KEY` may be a profile variable
+   or a config variable.
+2. **Merge** – build a single map from all three sources, higher-priority
+   sources overwriting lower ones. Values from `env.file` and `env.vars` are
+   used as written: they expand neither `${KEY}` nor `{{KEY}}`.
 3. **Fail-fast** – any placeholder that cannot be resolved or forms a cycle
    produces an immediate, actionable error before the run begins.
 
@@ -116,18 +149,18 @@ variables:
 
 ### Cross-source reference
 
-A config variable can reference a value supplied by the profile:
+A profile variable can reference a config variable. The reverse does not work: a config
+variable's value is used as written.
 
 ```yaml
-# profiles/prod.yml
-variables:
-  CATALOG: polaris_prod
-
 # config.yml
 env:
   vars:
-    TABLE: "{{CATALOG}}.bronze.customers"
-    # CATALOG comes from the profile at runtime
+    ROOT: /mnt/data
+
+# profiles/prod.yml
+variables:
+  INCOMING: ${ROOT}/prod/incoming   # → /mnt/data/prod/incoming
 ```
 
 ---

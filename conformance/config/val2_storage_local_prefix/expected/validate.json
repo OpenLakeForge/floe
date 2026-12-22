@@ -1,0 +1,4 @@
+{
+  "ok": false,
+  "error": "storages.definitions name=work prefix is not supported on local storage; put it in the path"
+}

@@ -93,7 +93,8 @@ a single catalog, put `{domain}` in `database`, e.g. `database: dev_{domain}_sil
 entity it becomes `sink.accepted.iceberg.namespace`, else `entity.domain`, normalized like the
 namespace (lowercase, `[a-z0-9_-]`), so the `sales` and `finance` domains write to `dev_sales_silver`
 and `dev_finance_silver`. An entity with neither a namespace nor a domain is a `floe validate`
-error. `{{VAR}}` placeholders are not applied to catalog definitions: to vary the prefix per stage,
+error. `{{VAR}}` placeholders are not applied to catalog definitions or `sink.*.iceberg` (one there fails
+`floe validate`): to vary the prefix per stage,
 define the catalog in each stage's profile ([profile catalogs](../guides/profiles.md#environment-catalog-overrides)
 replace the config's). Glue credentials come from the AWS credential chain, as for S3. Glue supports `overwrite` and `append`: `floe validate` rejects a
 merge write mode, and `floe maintain --compact` needs a REST catalog. `allow_takeover` is

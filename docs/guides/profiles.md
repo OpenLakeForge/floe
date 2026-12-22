@@ -129,10 +129,16 @@ config variables  >  env file variables  >  profile variables
 - **Env file variables** – loaded from the YAML file named by `env.file:` in the main Floe YAML config.
 - **Config variables** – defined in `env.vars:` of the main Floe YAML config.
 
-Variable values may themselves contain `${VAR}` references that are
-expanded recursively (nested resolution).  Unresolved placeholders and
+Profile variable values may themselves contain `${VAR}` references, to profile or
+config variables, that are expanded recursively (nested resolution); `env.file` and
+`env.vars` values are used as written. Unresolved placeholders and
 circular references both produce an immediate, actionable error before
 the run begins.
+
+Only some config fields accept `{{VAR}}`, and no profile field does: see
+[Fields that accept `{{VAR}}`](variables.md#fields-that-accept-var). A `{{VAR}}` left anywhere
+else, such as `sink.accepted.iceberg.table: orders_{{DEV}}` or `state.prefix: "{{USER}}/state"`,
+fails `floe validate` with `config_invalid_value` instead of sending every profile to one literal target.
 
 For the full resolution rules and nested reference examples see
 **[Variable resolution](variables.md)**.
@@ -483,7 +489,9 @@ state:
   any manifest `state_path`: a local manifest resolves it against the config's directory, as `floe run -p`
   does, but a remote manifest resolves it against the run's work root.
   A manifest from a profile without `state:` has no `state_storage`.
-- A local `state.storage` ignores its `prefix`, as it does for reports and inputs.
+- A `type: local` storage takes no `prefix`: `floe validate` fails with
+  `storages.definitions name=<name> prefix is not supported on local storage; put it in the path`
+  (`profile.storages.definitions ...` for a profile storage). Put the directory in `state.prefix` or the path instead.
 - Without a profile `state:` block, state stays where it was.
 - Adding or changing the block does not move existing state. The next run starts from an empty state
   and treats every file as new, which duplicates rows in an append sink. To keep the history, stop
@@ -496,6 +504,27 @@ state:
   append sink duplicates their rows.
 - An empty `state.storage`, or an empty entity `state.path` under the block, fails with
   `config_invalid_value`.
+
+## What a profile does not enforce
+
+A profile routes outputs; it does not enforce access. Floe cannot tell whether two profiles read the
+same source or reach each other's outputs. Keeping a shared source read-only, and keeping developers
+apart, is the job of storage and catalog permissions (bucket policies, IAM, catalog grants), not Floe.
+
+- Give each developer their own outputs, reports and state: a `{{VAR}}` in the path fields, a
+  profile `storages` block with its own `prefix` (on `s3`, `adls` or `gcs`), its own `catalogs`, and a
+  `state:` block ([own state](#giving-each-developer-their-own-state)). Two profiles that share a
+  state file are caught only when they differ: a run fails with `run_state_conflict` (#1665) when its
+  resolved source root or accepted sink differs from the binding a non-empty state already records.
+  Two profiles with the same source and sink share the state without an error.
+- `sink.archive` deletes each source file after copying it, so one profile's run removes the file for
+  every other profile, and a read-only source fails the run with `run_archive_failed` after the
+  accepted sink was written. A shared or read-only source needs archive off: use
+  `incremental_mode: file`. With a profile active, `floe validate` and `floe run` print, without failing:
+
+  ```
+  warn: entity.name=<name> sink.archive deletes source files under profile <profile>; turn it off when the source is shared or read-only
+  ```
 
 ## Running entities in parallel
 

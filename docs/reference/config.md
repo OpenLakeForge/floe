@@ -95,6 +95,7 @@ entities:
   - If omitted, `local` is assumed.
   - Types: `local`, `s3`, `adls` and `gcs`. The `adls` and `gcs` types need the `adls` or `gcs`
     extra (`pip install 'floe-python[adls]'`); credentials come from the environment.
+    - `local`: no other keys; a `prefix` fails validation (put the directory in the path).
     - `s3`: `bucket` and `region` (required), `prefix`, `endpoint`, `path_style_access`. See [S3](../storages/s3.md).
     - `adls`: `account` and `container` (required), `prefix`, `endpoint` (an Azurite-style service).
       URIs are `abfss://<container>@<account>.dfs.core.windows.net/...`. See [ADLS](../storages/adls.md).
@@ -773,7 +774,9 @@ If an entity sets `domain: "<name>"`, the following is also available:
 - `{{domain.incoming_dir}}` resolved from the matching domain entry.
 - `{{domain.name}}` the domain name.
 
-Unresolved placeholders (or unknown domains) are configuration errors.
+Unresolved placeholders (or unknown domains) are configuration errors. Only the fields listed in
+[Fields that accept `{{VAR}}`](../guides/variables.md#fields-that-accept-var) are filled; a `{{VAR}}`
+in any other field fails validation.
 
 ## Splitting a single file
 

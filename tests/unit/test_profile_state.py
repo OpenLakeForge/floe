@@ -153,3 +153,19 @@ def test_a_blank_entity_state_path_is_refused_under_a_profile(tmp_path: Path, bl
     root = parse_config(tmp_path / "config.yml", {})
     with pytest.raises(FloeConfigError, match="entity.state.path must not be empty"):
         apply_profile(root, parse_profile(profile(tmp_path, "a", "p")))
+
+
+def test_1668_an_unfilled_placeholder_in_the_state_prefix_fails_validate(tmp_path: Path) -> None:  # fmt: skip
+    """A profile's `state.prefix` is not templated: `{{USER}}` would put every developer in one directory."""
+    root = apply_profile(parse_config(config(tmp_path), {}), parse_profile(profile(tmp_path, "dev", "'{{USER}}/state'")))  # fmt: skip
+    with pytest.raises(FloeConfigError) as e:
+        validate_config(root)
+    assert str(e.value) == "entity.name=orders state.path has unfilled placeholder {{USER}} ({{VAR}} is filled only in the fields listed in docs/guides/variables.md)"  # fmt: skip
+
+
+def test_1668_a_profile_local_storage_prefix_fails_validate(tmp_path: Path) -> None:
+    path = profile(tmp_path, "dev", "alice")
+    path.write_text(path.read_text().replace("{name: dev, type: local}", "{name: dev, type: local, prefix: alice}"))  # fmt: skip
+    with pytest.raises(FloeConfigError) as e:
+        parse_profile(path)
+    assert str(e.value) == "profile.storages.definitions name=dev prefix is not supported on local storage; put it in the path"  # fmt: skip

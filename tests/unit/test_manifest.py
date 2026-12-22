@@ -1239,7 +1239,7 @@ LINEAGE = "lineage: {url: 'http://ol', namespace: floe, api_key: '%s'}\n"
         ),
         (
             REST_CATALOG % "client_credentials:id:{{SECRET}}",
-            "catalogs.definitions[name=r].credential: a manifest never carries secrets, so a literal credential cannot be written to it; set its secret to a ${ENV_VAR} reference",
+            "catalogs.definitions[name=r].credential has an unfilled placeholder ({{VAR}} is filled only in the fields listed in docs/guides/variables.md)",
         ),
         (
             REST_CATALOG % "client_credentials:my-client:literal-secret:${TAIL}",

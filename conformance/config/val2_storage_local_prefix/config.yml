@@ -1,0 +1,22 @@
+version: '0.8'
+storages:
+  default: work
+  definitions:
+  - name: work
+    type: local
+    prefix: team_a
+entities:
+- name: orders
+  source:
+    format: csv
+    path: in/orders.csv
+  sink:
+    accepted:
+      format: parquet
+      path: out
+  policy:
+    severity: warn
+  schema:
+    columns:
+    - name: id
+      type: string
