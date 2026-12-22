@@ -30,7 +30,7 @@ Current model:
 ## Install
 
 Prereqs:
-- Floe 0.8.3 or newer, 0.9 for a 0.9 manifest, 0.10 for a 0.10 manifest, 1.0 for a 1.0 manifest, 1.1 for a 1.1 manifest, 1.2 for a 1.2 manifest, 1.3 for a 1.3 manifest, 1.4 for a 1.4 manifest, 1.5 for a 1.5 manifest, 1.6 for a 1.6 manifest, 1.7 for a 1.7 manifest (`pip install floe-python`, **or** Docker with the `ghcr.io/openlakeforge/floe` image).
+- Floe 0.8.3 or newer, 0.9 for a 0.9 manifest, 0.10 for a 0.10 manifest, 1.0 for a 1.0 manifest, 1.1 for a 1.1 manifest, 1.2 for a 1.2 manifest, 1.3 for a 1.3 manifest, 1.4 for a 1.4 manifest, 1.5 for a 1.5 manifest, 1.6 for a 1.6 manifest, 1.7 for a 1.7 manifest, 1.8 for a 1.8 manifest (`pip install floe-python`, **or** Docker with the `ghcr.io/openlakeforge/floe` image).
 - A `databricks_job` runner needs the Floe installed on the cluster to accept `floe run --env` (Floe 1.4.0 or newer):
   the connector passes the Dagster lineage parent with it, and an older Floe rejects the flag, so every run fails.
   Upgrade the cluster's Floe before the connector.
@@ -38,13 +38,14 @@ Prereqs:
 
 ```bash
 pip install dagster-floe
-pip install "dagster-floe[floe]"   # also installs floe-python>=1.7,<2 for the in-process runner
+pip install "dagster-floe[floe]"   # also installs floe-python>=1.8,<2 for the in-process runner
 ```
 
 ## Supported Floe versions
 
 | dagster-floe | Floe | Manifest `spec_version` |
 | --- | --- | --- |
+| 0.15.0 | 0.8.3 or newer (the `floe` extra installs 1.8 or a later 1.x; a `databricks_job` runner needs 1.4 or newer on the cluster) | `0.8`, `0.9`, `0.10`, `1.0`, `1.1`, `1.2`, `1.3`, `1.4`, `1.5`, `1.6`, `1.7`, `1.8` |
 | 0.14.0 | 0.8.3 or newer (the `floe` extra installs 1.7 or a later 1.x; a `databricks_job` runner needs 1.4 or newer on the cluster) | `0.8`, `0.9`, `0.10`, `1.0`, `1.1`, `1.2`, `1.3`, `1.4`, `1.5`, `1.6`, `1.7` |
 | 0.13.0 | 0.8.3 or newer (the `floe` extra installs 1.6 or a later 1.x; a `databricks_job` runner needs 1.4 or newer on the cluster) | `0.8`, `0.9`, `0.10`, `1.0`, `1.1`, `1.2`, `1.3`, `1.4`, `1.5`, `1.6` |
 | 0.12.0 | 0.8.3 or newer (the `floe` extra installs 1.5 or a later 1.x; a `databricks_job` runner needs 1.4 or newer on the cluster) | `0.8`, `0.9`, `0.10`, `1.0`, `1.1`, `1.2`, `1.3`, `1.4`, `1.5` |
@@ -240,7 +241,7 @@ When a run fails, the step failure's metadata adds what `run.failure.json` says:
 
 ## Notes
 
-- This connector does **not** parse YAML directly; it consumes Floe manifests (`spec_version` `0.8`, `0.9`, `0.10`, `1.0`, `1.1`, `1.2`, `1.3`, `1.4`, `1.5`, `1.6` or `1.7`), read from a file or built by `floe.build_manifest` in config mode.
+- This connector does **not** parse YAML directly; it consumes Floe manifests (`spec_version` `0.8`, `0.9`, `0.10`, `1.0`, `1.1`, `1.2`, `1.3`, `1.4`, `1.5`, `1.6`, `1.7` or `1.8`), read from a file or built by `floe.build_manifest` in config mode.
 - Connector logic lives under `src/floe_dagster/`; local wiring for demo lives in `example/definitions.py`.
 - For local development without an installed `floe` command, you can point `LocalRunner` to a custom command, e.g.:
   - `LocalRunner("python -m floe")`
