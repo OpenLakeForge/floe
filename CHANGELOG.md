@@ -11,6 +11,7 @@ All notable changes to Floe are documented in this file.
   - A `{{VAR}}` left in a field that is not templated, such as `sink.*.iceberg.table`, `sink.accepted.delta.table`, a catalog definition, `state.path` or a profile's `state.prefix`, fails `floe validate` and `floe run` with `config_invalid_value`, naming the field. It used to stay literal, so every profile wrote to one table named, say, `orders_{{DEV}}`. [Variables](docs/guides/variables.md#fields-that-accept-var) lists the fields that accept `{{VAR}}`.
   - A `prefix` on a `type: local` storage fails with `config_invalid_value` (`prefix is not supported on local storage; put it in the path`). It used to be ignored, so profiles that isolated developers by prefix wrote to one directory.
   - `floe validate` and `floe run` warn, without failing, when an entity sets `sink.archive` while a profile is active: an archive deletes source files, so a shared or read-only source needs it off.
+- **Breaking:** a `${` in an `env.vars` or `env.file` value fails `floe validate` and `floe run` with `config_invalid_value`, naming the variable, such as `env.vars.TARGET` (#1670). Configs that passed before can now fail; Floe has no users yet, so this is deliberate. Config variables are used as written, so `TARGET: "${BASE}/accepted"` used to write to a directory literally named `${BASE}`. `${KEY}` expands only in profile variables; to keep a secret out of the config, write the `${ENV_VAR}` reference in the field itself, such as `lineage.api_key: "${OL_API_KEY}"`.
 
 ## v1.7.0
 

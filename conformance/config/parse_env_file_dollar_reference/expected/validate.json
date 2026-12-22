@@ -1,0 +1,4 @@
+{
+  "ok": false,
+  "error": "env.file.TARGET contains '${': env.file values are used as written; ${KEY} expands only in profile variables"
+}
