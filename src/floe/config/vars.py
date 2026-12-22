@@ -49,6 +49,18 @@ def replace_placeholders(
     return "".join(result) + rest
 
 
+def _as_written(variables: Mapping[str, str], source: str) -> dict[str, str]:
+    """Config variables are used as written, so a `${KEY}` in one would reach a field literally."""
+    for key, value in variables.items():
+        if "${" in value:
+            raise FloeConfigError(
+                f"{source}.{key} contains '${{': {source} values are used as written; "
+                "${KEY} expands only in profile variables",
+                code="config_invalid_value",
+            )
+    return dict(variables)
+
+
 def build_env_vars(
     config_dir: Path,
     env_file: str | None,
@@ -63,8 +75,8 @@ def build_env_vars(
             raise FloeConfigError(
                 f"env file {path} is empty", code="config_invalid_value"
             )
-        merged |= string_map(docs[0], "env.file")
-    return merged | dict(env_vars)
+        merged |= _as_written(string_map(docs[0], "env.file"), "env.file")
+    return merged | _as_written(env_vars, "env.vars")
 
 
 def config_env_sources(path: Path) -> tuple[dict[str, str], dict[str, str]]:

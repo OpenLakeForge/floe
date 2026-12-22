@@ -131,7 +131,7 @@ config variables  >  env file variables  >  profile variables
 
 Profile variable values may themselves contain `${VAR}` references, to profile or
 config variables, that are expanded recursively (nested resolution); `env.file` and
-`env.vars` values are used as written. Unresolved placeholders and
+`env.vars` values are used as written, and a `${` in one is an error. Unresolved placeholders and
 circular references both produce an immediate, actionable error before
 the run begins.
 

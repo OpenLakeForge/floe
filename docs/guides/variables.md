@@ -102,7 +102,9 @@ profile ([profile catalogs](profiles.md#environment-catalog-overrides)).
    or a config variable.
 2. **Merge** – build a single map from all three sources, higher-priority
    sources overwriting lower ones. Values from `env.file` and `env.vars` are
-   used as written: they expand neither `${KEY}` nor `{{KEY}}`.
+   used as written: they expand neither `${KEY}` nor `{{KEY}}`, and a `${` in
+   one fails `floe validate` and `floe run` with `config_invalid_value`, naming
+   the variable (`env.vars.TARGET` or `env.file.TARGET`) (#1670).
 3. **Fail-fast** – any placeholder that cannot be resolved or forms a cycle
    produces an immediate, actionable error before the run begins.
 
@@ -117,6 +119,7 @@ profile ([profile catalogs](profiles.md#environment-catalog-overrides)).
 | Empty placeholder | `variable "VAR": empty placeholder ${}` |
 | Circular reference | `circular variable reference detected: A -> B -> A` |
 | Depth limit exceeded | `variable expansion exceeded maximum depth (32)` |
+| `${` in a config variable | `env.vars.TARGET contains '${': env.vars values are used as written; ${KEY} expands only in profile variables` |
 
 ---
 
@@ -150,7 +153,7 @@ variables:
 ### Cross-source reference
 
 A profile variable can reference a config variable. The reverse does not work: a config
-variable's value is used as written.
+variable's value is used as written, and a `${` in it is an error.
 
 ```yaml
 # config.yml
