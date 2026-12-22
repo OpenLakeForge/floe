@@ -1,0 +1,39 @@
+version: '0.8'
+storages:
+  default: lake
+  definitions:
+  - name: lake
+    type: s3
+    bucket: b
+    region: us-east-1
+catalogs:
+  default: u
+  definitions:
+  - name: u
+    type: unity
+    host: https://h
+    catalog: c
+    schema: s
+    token: ${DATABRICKS_TOKEN}
+env:
+  vars:
+    DEV: alice
+entities:
+- name: orders
+  source:
+    format: csv
+    path: in/orders.csv
+  sink:
+    accepted:
+      format: delta
+      path: out/{{DEV}}/accepted
+      delta:
+        catalog: u
+        schema: s_{{DEV}}
+        table: orders
+  policy:
+    severity: warn
+  schema:
+    columns:
+    - name: id
+      type: string

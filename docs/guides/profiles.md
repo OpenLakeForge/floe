@@ -513,8 +513,10 @@ apart, is the job of storage and catalog permissions (bucket policies, IAM, cata
 
 - Give each developer their own outputs, reports and state: a `{{VAR}}` in the path fields, a
   profile `storages` block with its own `prefix` (on `s3`, `adls` or `gcs`), its own `catalogs`, and a
-  `state:` block ([own state](#giving-each-developer-their-own-state)). A state shared by two profiles
-  fails with `run_state_conflict` (#1665).
+  `state:` block ([own state](#giving-each-developer-their-own-state)). Two profiles that share a
+  state file are caught only when they differ: a run fails with `run_state_conflict` (#1665) when its
+  resolved source root or accepted sink differs from the binding a non-empty state already records.
+  Two profiles with the same source and sink share the state without an error.
 - `sink.archive` deletes each source file after copying it, so one profile's run removes the file for
   every other profile, and a read-only source fails the run with `run_archive_failed` after the
   accepted sink was written. A shared or read-only source needs archive off: use

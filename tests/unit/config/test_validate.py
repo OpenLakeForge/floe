@@ -1093,6 +1093,11 @@ UNFILLED = "has unfilled placeholder {{%s}} ({{VAR}} is filled only in the field
             "entity.name=orders sink.accepted.delta.table " + UNFILLED % "DEV",
         ),
         (
+            unity_sink("{catalog: u, schema: 's_{{DEV}}', table: t}"),
+            UNITY,
+            "entity.name=orders sink.accepted.delta.schema " + UNFILLED % "DEV",
+        ),
+        (
             "{accepted: {format: parquet, path: out}}, state: {path: 'st/{{X}}/state.json'}",
             "",
             "entity.name=orders state.path " + UNFILLED % "X",
@@ -1135,6 +1140,37 @@ def test_1668_filled_paths_and_partition_tokens_still_validate(tmp_path: Path) -
         """)
     )
     validate_config(parse_config(tmp_path / "config.yml"))
+
+
+def test_1668_data_literals_may_hold_double_braces(tmp_path: Path) -> None:
+    """Read options, column checks, pii and metadata are data, not routes: `{{...}}` there is a literal."""
+    (tmp_path / "config.yml").write_text(
+        textwrap.dedent("""
+        version: "0.8"
+        entities:
+        - name: orders
+          metadata: {description: "{{not a var}}"}
+          source: {format: csv, path: in.csv, options: {null_values: ["{{NULL}}"]}}
+          sink: {accepted: {format: parquet, path: out}}
+          policy: {severity: warn}
+          schema: {columns: [{name: id, type: string, allowed_values: ["{{x}}"]}]}
+        """)
+    )
+    validate_config(parse_config(tmp_path / "config.yml"))
+
+
+def test_1668_an_unfilled_secret_is_named_never_quoted(tmp_path: Path) -> None:
+    secret = "client_credentials:my-id:s3cr3t-{{TAIL}}"
+    catalogs = CATALOG.replace("uri: u}", f"uri: u, credential: '{secret}'}}")
+    (tmp_path / "config.yml").write_text(catalogs + textwrap.dedent(f"""
+        version: "0.8"
+        entities:
+        - {{name: orders, source: {{format: csv, path: in.csv}}, sink: {{accepted: {{format: parquet, path: out}}}}, policy: {{severity: warn}}, schema: {{{COLS}}}}}
+        """))  # fmt: skip
+    with pytest.raises(FloeConfigError) as e:
+        validate_config(parse_config(tmp_path / "config.yml"))
+    assert str(e.value) == "catalogs.definitions[name=c].credential has an unfilled placeholder ({{VAR}} is filled only in the fields listed in docs/guides/variables.md)"  # fmt: skip
+    assert "s3cr3t" not in str(e.value) and "TAIL" not in str(e.value)
 
 
 def test_1668_a_local_storage_prefix_fails(tmp_path: Path) -> None:

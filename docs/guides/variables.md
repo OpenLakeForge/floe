@@ -88,7 +88,7 @@ entity.name=orders sink.accepted.iceberg.table has unfilled placeholder {{DEV}} 
 
 Without the check, every profile would write to the one table literally named `orders_{{DEV}}`.
 Single-brace tokens are not placeholders: partition patterns keep `{yyyy}`, `{MM}`, `{dd}`, `{HH}` and
-`{batch}`, and a Glue `database` keeps `{domain}`. Schema columns, `pii`, `metadata` and a profile's
+`{batch}`, and a Glue `database` keeps `{domain}`. An entity's data values (`source.options` such as `null_values`, `schema`, `pii` and `metadata`) and a profile's
 `lineage` block are not checked; a profile `lineage.api_key` that is still `{{VAR}}` counts as absent
 (see [Lineage](lineage.md)). To vary a catalog or table per environment, define the catalog in each
 profile ([profile catalogs](profiles.md#environment-catalog-overrides)).

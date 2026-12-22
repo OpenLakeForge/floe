@@ -1239,7 +1239,7 @@ LINEAGE = "lineage: {url: 'http://ol', namespace: floe, api_key: '%s'}\n"
         ),
         (
             REST_CATALOG % "client_credentials:id:{{SECRET}}",
-            "catalogs.definitions[name=r].credential has unfilled placeholder {{SECRET}} ({{VAR}} is filled only in the fields listed in docs/guides/variables.md)",
+            "catalogs.definitions[name=r].credential has an unfilled placeholder ({{VAR}} is filled only in the fields listed in docs/guides/variables.md)",
         ),
         (
             REST_CATALOG % "client_credentials:my-client:literal-secret:${TAIL}",
