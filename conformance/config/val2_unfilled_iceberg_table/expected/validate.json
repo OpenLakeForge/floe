@@ -1,0 +1,4 @@
+{
+  "ok": false,
+  "error": "entity.name=orders sink.accepted.iceberg.table has unfilled placeholder {{DEV}} ({{VAR}} is filled only in the fields listed in docs/guides/variables.md)"
+}

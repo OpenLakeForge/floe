@@ -79,6 +79,15 @@ def _load(
     return root
 
 
+def _warn_archive(entities: list[EntityConfig], profile: ProfileConfig | None) -> None:
+    """Floe cannot tell whether profiles share a source, and an archive deletes the files it moves."""
+    if profile is None:
+        return
+    for e in entities:
+        if e.sink.archive is not None:
+            print(f"warn: entity.name={e.name} sink.archive deletes source files under profile {profile.name}; turn it off when the source is shared or read-only", file=sys.stderr)  # fmt: skip
+
+
 def _validate(args: argparse.Namespace) -> int:
     profile = _profile(args.profile)
     if args.config is None:
@@ -94,7 +103,7 @@ def _validate(args: argparse.Namespace) -> int:
     path = _realpath(args.config)
     root = _load(path, profile)
     validate_config(root)
-    select_entities(root, args.entities)
+    _warn_archive(select_entities(root, args.entities), profile)
     print(f"Config valid: {path}")
     print(f"Version: {root.version}")
     print(f"Report: {root.report.path}")
@@ -133,6 +142,7 @@ def _env_pair(token: str) -> tuple[str, str]:
 def _run(args: argparse.Namespace) -> int:
     run_id = args.run_id or datetime.now(UTC).strftime("%Y-%m-%dT%H-%M-%S.%fZ")
     console = Console(args.log_format, run_id)
+    profile: ProfileConfig | None = None
     if args.manifest is not None:
         try:  # a manifest that fails to load is logged after a `run_started`
             root, observed, path = load_manifest(args.manifest)
@@ -171,6 +181,7 @@ def _run(args: argparse.Namespace) -> int:
             root = localize(root, selectors, Path(os.path.abspath(args.local)), sample)
             for setting in root.local or ():
                 print(f"Local run: {setting}", file=sys.stderr)
+        _warn_archive([e for e in root.entities if not selectors or {e.id, e.name} & set(selectors)], profile)  # fmt: skip
         outcome = run_with_lineage(
             path, root, observed, job, console, validate=args.manifest is None,
             run_id=run_id, entities=selectors, dry_run=args.dry_run, full_refresh=args.full_refresh,

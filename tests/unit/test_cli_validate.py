@@ -150,3 +150,38 @@ def test_a_cli_usage_error_carries_a_code() -> None:
     with pytest.raises(FloeConfigError) as err:
         _selectors(Mock(), argparse.Namespace(domain="d", entities=["e"]))
     assert err.value.code == "config_conflict"
+
+
+ARCHIVE_CONFIG = """\
+version: "0.8"
+entities:
+  - name: orders
+    incremental_mode: archive
+    source: {format: csv, path: in}
+    sink: {accepted: {format: parquet, path: out}, archive: {path: done}}
+    policy: {severity: warn}
+    schema: {columns: [{name: id, type: string}]}
+"""
+ARCHIVE_WARNING = "warn: entity.name=orders sink.archive deletes source files under profile dev; turn it off when the source is shared or read-only\n"  # fmt: skip
+
+
+@pytest.mark.parametrize("command", ["validate", "run"])
+def test_1668_an_archive_under_a_profile_warns(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    command: str,
+) -> None:
+    """Profiles may share a source, and an archive deletes it for all of them; Floe cannot tell, so it warns."""
+    monkeypatch.setenv("FLOE_PROFILE", "")
+    (tmp_path / "in").mkdir()
+    (tmp_path / "in/a.csv").write_text("id\n1\n")
+    (tmp_path / "config.yml").write_text(ARCHIVE_CONFIG)
+    (tmp_path / "p.yml").write_text("apiVersion: floe/v1\nkind: EnvironmentProfile\nmetadata: {name: dev}\n")  # fmt: skip
+    extra = ["--dry-run"] if command == "run" else []
+    code, _, err = floe(monkeypatch, capsys, command, "-c", str(tmp_path / "config.yml"), *extra)  # fmt: skip
+    assert code == 0
+    assert "sink.archive" not in err
+    code, _, err = floe(monkeypatch, capsys, command, "-c", str(tmp_path / "config.yml"), "-p", str(tmp_path / "p.yml"), *extra)  # fmt: skip
+    assert code == 0
+    assert ARCHIVE_WARNING in err

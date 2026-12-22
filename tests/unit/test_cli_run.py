@@ -288,7 +288,7 @@ storages:
   default: work
   definitions:
     - {name: work, type: local}
-    - {name: ops, type: local, prefix: ops}
+    - {name: ops, type: local}
 report: {storage: ops, prefix: activations/uat}
 """
 

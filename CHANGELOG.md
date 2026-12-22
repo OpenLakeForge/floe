@@ -7,6 +7,11 @@ All notable changes to Floe are documented in this file.
 - A profile `state: {storage, prefix}` block puts every entity's incremental state at `<prefix>/<tail>` on `state.storage`, where `<tail>` is the entity's relative `state.path` or `.floe/state/<domain>/<name>/state.json`; a URI, absolute or `..` `state.path` is refused. `floe manifest generate -p` records it as the entity's new optional `state_storage` (dagster-floe's vendored manifest schema is updated) (#1664).
 - `incremental_mode: file` state records the source root and accepted sink it belongs to as an additive `binding` field. A run of the entity against another source root or accepted sink now fails with `run_state_conflict`, naming both, and leaves the state as it was; it used to skip the files the first sink got, or list from the other source's watermark (#1665). Give each source and sink its own state; to hand a state over on purpose, a full refresh rebinds it, as does `floe state reset`, which replays every file. A state written by an older Floe is bound on its next write. A full refresh to another source also drops the old source's `pruned_before`.
 
+- **Breaking:** profile routes now fail closed (#1668). Configs that passed `floe validate` before can now fail it; Floe has no users yet, so this is deliberate.
+  - A `{{VAR}}` left in a field that is not templated, such as `sink.*.iceberg.table`, `sink.accepted.delta.table`, a catalog definition, `state.path` or a profile's `state.prefix`, fails `floe validate` and `floe run` with `config_invalid_value`, naming the field. It used to stay literal, so every profile wrote to one table named, say, `orders_{{DEV}}`. [Variables](docs/guides/variables.md#fields-that-accept-var) lists the fields that accept `{{VAR}}`.
+  - A `prefix` on a `type: local` storage fails with `config_invalid_value` (`prefix is not supported on local storage; put it in the path`). It used to be ignored, so profiles that isolated developers by prefix wrote to one directory.
+  - `floe validate` and `floe run` warn, without failing, when an entity sets `sink.archive` while a profile is active: an archive deletes source files, so a shared or read-only source needs it off.
+
 ## v1.7.0
 
 Floe 1.7 accepts configs with `version:` up to `"1.7"` and generates manifests with `spec_version: "1.7"`; use

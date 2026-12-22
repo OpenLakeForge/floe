@@ -1,0 +1,22 @@
+version: '0.8'
+env:
+  vars:
+    X: alice
+entities:
+- name: orders
+  incremental_mode: file
+  source:
+    format: csv
+    path: in
+  sink:
+    accepted:
+      format: parquet
+      path: out
+  state:
+    path: state/{{X}}/state.json
+  policy:
+    severity: warn
+  schema:
+    columns:
+    - name: id
+      type: string

@@ -1,8 +1,10 @@
 """Entity validation, ported from `config/validate.rs` (`validate_sink`, `validate_schema` and their helpers)."""
 
 import re
+from typing import cast
 
 import polars as pl
+from pydantic import BaseModel, SecretStr
 
 from floe import __version__
 from floe.checks.cast import cast_column, decimal_type
@@ -56,6 +58,10 @@ PARQUET_COMPRESSIONS = ("snappy", "gzip", "zstd", "uncompressed")
 PARTITION_TRANSFORMS = ("identity", "year", "month", "day", "hour", "bucket")
 PARTITION_TOKENS = ("yyyy", "MM", "dd", "HH", "batch")
 PARTITION_TOKEN = re.compile(r"\{([^{}]*)\}")
+UNFILLED = re.compile(r"\{\{[^{}]*\}\}")
+# data values, variables, raw `incoming_dir` (templated into `resolved_incoming_dir`) and the lineage block
+# (a profile's is never templated, and an unexpanded api key counts as absent) are not routes
+_UNTEMPLATED_SKIP = {"metadata", "schema_", "pii", "env", "domains", "lineage", "local"}
 # Iceberg accepts the merge modes; Parquet does not.
 SINK_WRITE_MODES: dict[str, tuple[WriteMode, ...]] = {
     "parquet": ("overwrite", "append"),
@@ -986,6 +992,37 @@ def _check_pii(entity: EntityConfig) -> None:
                 )
 
 
+def _unfilled(value: object, field: str) -> tuple[str, str] | None:
+    """The first field under `value` that still holds a `{{VAR}}` after the template pass, and the placeholder."""
+    if isinstance(value, SecretStr):
+        value = value.get_secret_value()
+    if isinstance(value, str):
+        return (field, found[0]) if (found := UNFILLED.search(value)) else None
+    dot = "." if field else ""
+    items: list[tuple[str, object]] = []
+    if isinstance(value, BaseModel):
+        fields = type(value).model_fields
+        items = [(f"{field}{dot}{info.alias or name}", getattr(value, name)) for name, info in fields.items() if name not in _UNTEMPLATED_SKIP]  # fmt: skip
+    elif isinstance(value, dict):
+        items = [(f"{field}{dot}{k}", v) for k, v in cast(dict[object, object], value).items()]  # fmt: skip
+    elif isinstance(value, list):
+        for i, v in enumerate(cast(list[object], value)):
+            name: object = getattr(v, "name", None)
+            items.append((f"{field}[name={name}]" if isinstance(name, str) else f"{field}[{i}]", v))  # fmt: skip
+    for sub, item in items:
+        if found := _unfilled(item, sub):
+            return found
+    return None
+
+
+def _check_placeholders(config: RootConfig) -> None:
+    """A `{{VAR}}` left in a field the template pass does not fill would route to its literal text."""
+    for entity, value in [*((e, e) for e in config.entities), (None, config.model_copy(update={"entities": []}))]:  # fmt: skip
+        if found := _unfilled(value, ""):
+            message = f"{found[0]} has unfilled placeholder {found[1]} ({{{{VAR}}}} is filled only in the fields listed in docs/guides/variables.md)"  # fmt: skip
+            raise _fail(entity, message, code="config_invalid_value") if entity else FloeConfigError(message, code="config_invalid_value")  # fmt: skip
+
+
 def _check_storages(config: RootConfig) -> None:
     storages, catalogs = config.storages, config.catalogs
     names: set[str] = set()
@@ -999,6 +1036,8 @@ def _check_storages(config: RootConfig) -> None:
                     f"(allowed: {', '.join(STORAGE_TYPES)})",
                     code="config_invalid_value",
                 )
+            if d.type == "local" and d.prefix is not None:
+                raise FloeConfigError(f"storages.definitions name={d.name} prefix is not supported on local storage; put it in the path", code="config_invalid_value")  # fmt: skip
             if d.type == "s3":
                 require("s3", "boto3", f"storages.definitions name={d.name} type=s3")
             if d.type == "s3" and (d.bucket is None or d.region is None):
@@ -1153,5 +1192,6 @@ def validate_entities(config: RootConfig) -> None:
 
 def validate_config(config: RootConfig) -> None:
     """Validate the whole config."""
+    _check_placeholders(config)
     validate_domains(config)
     validate_entities(config)

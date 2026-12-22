@@ -456,6 +456,8 @@ def _check_storages(storages: StoragesConfig) -> None:
                 "(allowed: local, s3, adls, gcs)",
                 code="config_invalid_value",
             )
+        if d.type == "local" and d.prefix is not None:
+            raise FloeConfigError(f"{ctx}.definitions name={d.name} prefix is not supported on local storage; put it in the path", code="config_invalid_value")  # fmt: skip
         fields = {"s3": ("bucket", "region"), "adls": ("account", "container"), "gcs": ("bucket",)}.get(d.type, ())  # fmt: skip
         for field in fields:
             if getattr(d, field) is None:

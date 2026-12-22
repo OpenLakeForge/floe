@@ -7,7 +7,7 @@ import pytest
 
 from floe.config.parse import parse_config
 from floe.config.types import BUILTIN_RULES
-from floe.config.validate import validate_entities
+from floe.config.validate import validate_config, validate_entities
 from floe.errors import FloeConfigError
 
 ALLOWED = "string, number, boolean, datetime, date"
@@ -1074,3 +1074,74 @@ def test_invalid_pattern_shows_the_polars_error(tmp_path: Path) -> None:
     assert err.code == "config_invalid_value"
     assert str(err).startswith("entity.name=orders schema.columns[name=x].pattern is invalid: ")  # fmt: skip
     assert "regex" in str(err)
+
+
+UNFILLED = "has unfilled placeholder {{%s}} ({{VAR}} is filled only in the fields listed in docs/guides/variables.md)"
+
+
+@pytest.mark.parametrize(
+    ("sink", "catalogs", "message"),
+    [
+        (
+            "{accepted: {format: iceberg, path: out, iceberg: {catalog: c, table: 't_{{DEV}}'}}}",
+            CATALOG,
+            "entity.name=orders sink.accepted.iceberg.table " + UNFILLED % "DEV",
+        ),
+        (
+            unity_sink("{catalog: u, schema: s, table: 'orders_{{DEV}}'}"),
+            UNITY,
+            "entity.name=orders sink.accepted.delta.table " + UNFILLED % "DEV",
+        ),
+        (
+            "{accepted: {format: parquet, path: out}}, state: {path: 'st/{{X}}/state.json'}",
+            "",
+            "entity.name=orders state.path " + UNFILLED % "X",
+        ),
+    ],
+)  # fmt: skip
+def test_1668_an_unfilled_placeholder_in_an_untemplated_field_fails(
+    tmp_path: Path, sink: str, catalogs: str, message: str
+) -> None:
+    """Only paths are templated: elsewhere `{{VAR}}` routes every profile to its literal text."""
+    (tmp_path / "config.yml").write_text(
+        catalogs
+        + textwrap.dedent(f"""
+        version: "0.8"
+        env: {{vars: {{DEV: alice, X: x}}}}
+        entities:
+        - {{name: orders, source: {{format: csv, path: in.csv}}, sink: {sink}, policy: {{severity: warn}}, schema: {{{COLS}}}}}
+        """)
+    )
+    with pytest.raises(FloeConfigError) as e:
+        validate_config(parse_config(tmp_path / "config.yml"))
+    assert str(e.value) == message
+    assert e.value.code == "config_invalid_value"
+
+
+def test_1668_filled_paths_and_partition_tokens_still_validate(tmp_path: Path) -> None:
+    (tmp_path / "config.yml").write_text(
+        textwrap.dedent("""
+        version: "0.8"
+        env: {vars: {DEV: alice}}
+        entities:
+        - name: orders
+          source:
+            format: csv
+            path: "in/{{DEV}}"
+            partitioning: {pattern: "{yyyy}/{MM}/{dd}", date_column: d}
+          sink: {accepted: {format: parquet, path: "out/{{DEV}}/{{entity.name}}"}}
+          policy: {severity: warn}
+          schema: {columns: [{name: id, type: string, pattern: "^a{2}$"}]}
+        """)
+    )
+    validate_config(parse_config(tmp_path / "config.yml"))
+
+
+def test_1668_a_local_storage_prefix_fails(tmp_path: Path) -> None:
+    storages = (
+        "storages: {default: w, definitions: [{name: w, type: local, prefix: p}]}"
+    )
+    with pytest.raises(FloeConfigError) as e:
+        check(tmp_path, f"{{{COLS}}}", catalogs=storages)
+    assert str(e.value) == "storages.definitions name=w prefix is not supported on local storage; put it in the path"  # fmt: skip
+    assert e.value.code == "config_invalid_value"

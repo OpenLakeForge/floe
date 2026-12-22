@@ -1,0 +1,36 @@
+version: '0.8'
+storages:
+  default: lake
+  definitions:
+  - name: lake
+    type: s3
+    bucket: b
+    region: us-east-1
+catalogs:
+  default: r
+  definitions:
+  - name: r
+    type: rest
+    uri: http://cat
+    warehouse_storage: lake
+env:
+  vars:
+    DEV: alice
+entities:
+- name: orders
+  source:
+    format: csv
+    path: in/orders.csv
+  sink:
+    accepted:
+      format: iceberg
+      path: out/{{DEV}}/accepted
+      iceberg:
+        namespace: sales
+        table: t_{{DEV}}
+  policy:
+    severity: warn
+  schema:
+    columns:
+    - name: id
+      type: string
