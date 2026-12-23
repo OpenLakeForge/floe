@@ -2,6 +2,10 @@
 
 All notable changes to Floe are documented in this file.
 
+## v1.8.1 (unreleased)
+
+- A `merge_scd2` no longer leaves two current rows for a key, or closes a version that another run just wrote, when that run commits while the merge reads the table (#1682). The changed rows are now read in the merge's own transaction, so such a commit is a conflict and the merge reruns.
+
 ## v1.8.0
 
 Floe 1.8 accepts configs with `version:` up to `"1.8"` and generates manifests with `spec_version: "1.8"`; use
