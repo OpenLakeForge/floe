@@ -262,7 +262,6 @@ def _raw_rejected(plan: Plan) -> bool:
 def _typed(
     plan: Plan,
     raw: pl.DataFrame,
-    mismatch: MismatchOutcome,
     derived: list[pl.Expr],
     read: list[RowCheck],
 ) -> tuple[pl.DataFrame, pl.DataFrame, list[RowCheck]]:
@@ -273,10 +272,10 @@ def _typed(
     if derived:
         df = df.with_columns(derived)
     if df.columns != plan.names:
-        df = df.select(
-            pl.col(n) if n in df.columns else pl.lit(None, pl.String).alias(n)
-            for n in plan.names
-        )
+        # the nulls join the frame first: a select of literals alone would give one row
+        df = df.with_columns(
+            pl.lit(None, pl.String).alias(n) for n in plan.names if n not in df.columns
+        ).select(plan.names)
     columns = entity.schema_.columns
     config = dict(zip(plan.names, columns, strict=True))
     tag = "_e_cast_"  # the mask columns' prefix: no declared column may start with it
@@ -401,7 +400,7 @@ def run_file(plan: Plan, file: InputFile, path: Path, spill: Path) -> tuple[dict
     try:
         for offset, raw_df, ragged in chain(first, chunks):
             read = [RowCheck("csv_read_error", "", RAGGED_MESSAGE, ragged, rule_level(entity, "csv_read_error"))] if ragged is not None and ragged.any() else []  # fmt: skip
-            typed, pre_cast, checks = _typed(plan, raw_df, mismatch, derived, read)
+            typed, pre_cast, checks = _typed(plan, raw_df, derived, read)
             good, bad, warned = split_rows(
                 typed, checks, plan.formatter, plan.sources, pre_cast, plan.out_map
             )

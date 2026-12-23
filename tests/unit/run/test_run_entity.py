@@ -469,6 +469,18 @@ def test_a_json_source_maps_nested_selectors_to_the_schema_names(
     ]
 
 
+def test_a_file_without_any_declared_column_keeps_its_rows(tmp_path: Path) -> None:
+    config = CONFIG.format(severity="reject", mismatch="")
+    config = config.replace("{name: id, type: int64, nullable: false}", "{name: id, type: int64}")  # fmt: skip
+    (tmp_path / "in").mkdir()
+    (tmp_path / "config.yml").write_text(config)
+    (tmp_path / "in" / "a.csv").write_text("other\na\nb\n")
+    entity = parse_config(tmp_path / "config.yml").entities[0]
+    (file,) = run_entity(entity, tmp_path, "0.3").report["files"]
+    assert (file["row_count"], file["accepted_count"]) == (2, 2)
+    assert accepted(tmp_path).to_dicts() == [{"id": None, "name": None}] * 2
+
+
 def test_an_extra_json_key_named_like_a_nested_column_does_not_null_it(tmp_path: Path) -> None:  # fmt: skip
     config = CONFIG.format(severity="reject", mismatch="normalize_columns: {enabled: true, strategy: snake_case}")  # fmt: skip
     for old, new in (
