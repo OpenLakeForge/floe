@@ -563,7 +563,10 @@ class RunKubernetesJobTests(unittest.TestCase):
         jobs_api = _make_mock_jobs_api(poll_responses=[_make_job_status(succeeded=1)])
         core_api = _make_mock_core_api(logs="some unexpected output\n")
 
-        with patch("time.sleep"):
+        with (
+            patch("time.sleep"),
+            self.assertLogs("airflow_floe.kubernetes_runner", "WARNING") as logged,
+        ):
             payload = run_kubernetes_job(
                 ["floe", "run", "-c", "/cfg.yml"],
                 "/cfg.yml",
@@ -575,6 +578,22 @@ class RunKubernetesJobTests(unittest.TestCase):
 
         self.assertEqual(payload["status"], STATUS_SUCCEEDED)
         self.assertNotIn("entity", payload)  # entities=None
+        self.assertIn("no run_finished event", "\n".join(logged.output))
+
+    def test_a_warning_line_in_the_pod_log_keeps_the_run_finished_fields(self) -> None:
+        # the pod log merges stdout and stderr
+        logs = f"warn: lineage: connection refused\n{_run_finished_line()}\n"
+        payload = run_kubernetes_job(
+            ["floe", "run"],
+            "/cfg.yml",
+            ["orders"],
+            runner=self._runner(),
+            jobs_api=_make_mock_jobs_api(poll_responses=[_make_job_status(succeeded=1)]),
+            core_api=_make_mock_core_api(logs=logs),
+        )
+        self.assertEqual((payload["run_id"], payload["status"]), ("run-k8s-1", "success"))
+        self.assertEqual((payload["rows"], payload["accepted"], payload["rejected"]), (100, 95, 5))
+        self.assertEqual(payload["summary_uri"], "local:///tmp/report/run.summary.json")
 
     def test_plural_entities_omit_entity_key(self) -> None:
         logs = _run_finished_line()

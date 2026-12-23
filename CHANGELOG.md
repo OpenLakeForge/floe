@@ -2,6 +2,10 @@
 
 All notable changes to Floe are documented in this file.
 
+## v1.8.1 (unreleased)
+
+- **airflow-floe:** a line in the log that is not a Floe event, such as a warning on stderr, no longer makes a `kubernetes_job` task lose the run's counts, `exit_code` and `summary_uri` (#1686). A finished Job whose log has no `run_finished` event is logged as a warning.
+
 ## v1.8.0
 
 Floe 1.8 accepts configs with `version:` up to `"1.8"` and generates manifests with `spec_version: "1.8"`; use

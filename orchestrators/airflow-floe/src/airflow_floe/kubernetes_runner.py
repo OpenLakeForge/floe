@@ -278,8 +278,14 @@ def run_kubernetes_job(
             from .runtime import parse_run_finished
 
             run_finished = parse_run_finished(logs)
-        except Exception:  # pod logs are arbitrary text: any failure means no run_finished
+        except ValueError:  # no run_finished event: warned about below
             pass
+    if reached_final_state and not run_finished:
+        _log.warning(
+            "no run_finished event in the log of Kubernetes Job %s/%s: its counts and summary are unknown",
+            namespace,
+            job_name,
+        )
 
     run_id = run_finished.get("run_id") or job_name
     floe_status = run_finished.get("status") or current_status
