@@ -70,6 +70,8 @@ class DatabricksRunnerTests(unittest.TestCase):
         self.assertEqual(payload["backend_run_id"], 456)
         self.assertEqual(payload["backend_status"], "SUCCESS")
         self.assertEqual(payload["entity"], "orders")
+        for count in ("files", "rows", "accepted", "rejected", "warnings", "errors"):
+            self.assertIsNone(payload[count], count)  # unknown, not 0
         self.assertNotIn("failure_reason", payload)
         self.assertEqual(payload["backend_metadata"]["job_id"], 123)
         self.assertEqual(
@@ -99,6 +101,7 @@ class DatabricksRunnerTests(unittest.TestCase):
         self.assertEqual(payload["status"], "failed")
         self.assertEqual(payload["exit_code"], 1)
         self.assertEqual(payload["failure_reason"], "task crashed")
+        self.assertIsNone(payload["errors"])
 
     @patch.dict(os.environ, {"DATABRICKS_TOKEN": "token"}, clear=False)
     def test_timeout_maps_to_timeout(self) -> None:

@@ -349,6 +349,9 @@ class FloeRunOperator(BaseOperator):  # pyright: ignore[reportGeneralTypeIssues]
             target_entities = self.entities
         else:
             target_entities = list(self.manifest_context.entities_by_name.keys())
+        run = payload
+        if len(target_entities) > 1:  # the run's totals are no single entity's counts
+            run = payload | dict.fromkeys(("accepted", "rejected", "warnings", "errors"))
 
         for entity_name in target_entities:
             manifest_entity = self.manifest_context.entities_by_name.get(entity_name)
@@ -362,7 +365,7 @@ class FloeRunOperator(BaseOperator):  # pyright: ignore[reportGeneralTypeIssues]
                 continue
             event.extra = build_asset_event_extra(
                 entity=manifest_entity,
-                run_finished=payload,
+                run_finished=run,
                 summary_entity=summary_entities.get(entity_name),
                 config_path=self.config_path,
             )
