@@ -38,26 +38,14 @@ jobs:
         if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
         with:
           filters: |
-            polaris:
-              - "src/floe/iceberg/**"
-              - "src/floe/delta/**"
-              - "src/floe/storage/**"
-              - "src/floe/run/**"
-              - "src/floe/checks/**"
+            polaris: &stores
+              - "src/floe/**"
               - "tests/integration/**"
               - "pyproject.toml"
               - "uv.lock"
               - ".github/workflows/python-integration.yml"
               - "scripts/assert_tests_ran.py"
-            object_stores:
-              - "src/floe/iceberg/**"
-              - "src/floe/storage/**"
-              - "src/floe/run/**"
-              - "tests/integration/**"
-              - "pyproject.toml"
-              - "uv.lock"
-              - ".github/workflows/python-integration.yml"
-              - "scripts/assert_tests_ran.py"
+            object_stores: *stores
 
   polaris:
     needs: changes
