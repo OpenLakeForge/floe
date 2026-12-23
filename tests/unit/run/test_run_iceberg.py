@@ -1047,3 +1047,94 @@ def test_a_merge_scd1_full_refresh_that_forces_out_every_row_fails_and_keeps_the
         run_project(path, parse_config(path), full_refresh=True)
     assert err.value.code == "run_invalid_input"
     assert rows(catalog) == [(1, "a")]
+
+
+class CasCatalog(LocalCatalog):
+    """`LocalCatalog` with REST semantics: each `load_table` is its own handle, and a stale commit is refused."""
+
+    def load_table(self, identifier: tuple[str, str]) -> Table:
+        t = super().load_table(identifier)
+        return Table(identifier, t.metadata, t.metadata_location, t.io, self)  # pyright: ignore[reportArgumentType] -- duck-typed stand-in for a catalog
+
+    def commit_table(
+        self,
+        table: Table,
+        requirements: tuple[TableRequirement, ...],
+        updates: tuple[TableUpdate, ...],
+    ) -> CommitTableResponse:
+        identifier = (table.name()[0], table.name()[1])
+        current = self.load_table(identifier)
+        response = super().commit_table(current, requirements, updates)
+        self.tables[".".join(identifier)] = Table(
+            identifier, response.metadata, response.metadata_location, current.io, self,  # pyright: ignore[reportArgumentType] -- as above
+        )  # fmt: skip
+        return response
+
+
+@pytest.fixture
+def raced(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[CasCatalog, list[Callable[[], object]]]:  # fmt: skip
+    """The catalog, and the rivals: each runs once, after our run checked the table and before its write loads it."""
+    local = CasCatalog(tmp_path / "warehouse")
+    rivals: list[Callable[[], object]] = []
+    ensure = sink_module.ensure_table
+
+    def after_rival(*args: Any) -> Any:
+        if rivals:
+            rivals.pop()()
+        return ensure(*args)
+
+    monkeypatch.setattr(sink_module, "open_catalog", lambda *_: local)  # pyright: ignore[reportUnknownLambdaType] -- stub
+    monkeypatch.setattr(sink_module, "ensure_table", after_rival)
+    return local, rivals
+
+
+# the table when our run checks it: missing, holding a row, or about to gain a column
+RACES = {
+    "new_table": (False, {}),
+    "seeded": (True, {}),
+    "add_columns": (True, {"evolution": "schema_evolution: {mode: add_columns}", "extra": "- {name: qty, type: int64}"}),
+}  # fmt: skip
+
+
+@pytest.mark.parametrize(("seeded", "values"), RACES.values(), ids=RACES)
+def test_an_append_skips_a_batch_a_rival_committed_after_the_guard(
+    tmp_path: Path, raced: tuple[CasCatalog, list[Callable[[], object]]], seeded: bool, values: dict[str, str],
+) -> None:  # fmt: skip
+    local, rivals = raced
+    if seeded:
+        run(tmp_path, "id,name\n100,seed\n", mode="append")
+    batch = "id,name,qty\n1,a,5\n2,b,6\n" if values else "id,name\n1,a\n2,b\n"
+    root = config(tmp_path, mode="append", **values)
+
+    def same_files() -> None:
+        run_entity(root.entities[0], tmp_path, "0.3", storages=root.storages, catalogs=root.catalogs)  # fmt: skip
+
+    rivals.append(same_files)
+    report = run(tmp_path, batch, mode="append", **values)
+    assert [(f["status"], f["skip_reason"]) for f in report["files"]] == [("skipped", "already_committed")]  # fmt: skip
+    assert [r[0] for r in rows(local)] == ([1, 2, 100] if seeded else [1, 2])
+
+
+@pytest.mark.parametrize(("seeded", "values"), RACES.values(), ids=RACES)
+def test_an_append_fails_on_a_key_a_rival_committed_after_the_unique_check(
+    tmp_path: Path, raced: tuple[CasCatalog, list[Callable[[], object]]], seeded: bool, values: dict[str, str],
+) -> None:  # fmt: skip
+    local, rivals = raced
+    if seeded:
+        run(tmp_path, "id,name\n100,seed\n", mode="append")
+    batch, other = ("id,name,qty\n1,a,5\n2,b,6\n", "id,name,qty\n2,x,7\n3,y,8\n") if values else ("id,name\n1,a\n2,b\n", "id,name\n2,x\n3,y\n")  # fmt: skip
+    rivals.append(lambda: run(tmp_path, other, mode="append", **values))
+    with pytest.raises(FloeRunError, match="already committed by a concurrent run") as err:  # fmt: skip
+        run(tmp_path, batch, mode="append", **values)
+    assert err.value.code == "run_merge_key"
+    assert [r[0] for r in rows(local)] == ([2, 3, 100] if seeded else [2, 3])
+
+
+def test_an_append_lands_beside_a_rival_with_other_keys(
+    tmp_path: Path, raced: tuple[CasCatalog, list[Callable[[], object]]]
+) -> None:
+    local, rivals = raced
+    run(tmp_path, "id,name\n100,seed\n", mode="append")
+    rivals.append(lambda: run(tmp_path, "id,name\n3,y\n", mode="append"))
+    assert run(tmp_path, "id,name\n1,a\n", mode="append")["files"][0]["status"] == "success"  # fmt: skip
+    assert [r[0] for r in rows(local)] == [1, 3, 100]

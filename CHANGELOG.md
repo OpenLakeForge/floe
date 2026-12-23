@@ -2,6 +2,10 @@
 
 All notable changes to Floe are documented in this file.
 
+## v1.8.1 (unreleased)
+
+- An Iceberg `append` no longer duplicates rows when another run commits to the table after this run checked it and before it opens it to write (#1683). The same batch is skipped (`already_committed`), and a unique key the other run added fails the run with `run_merge_key`, as on a commit conflict.
+
 ## v1.8.0
 
 Floe 1.8 accepts configs with `version:` up to `"1.8"` and generates manifests with `spec_version: "1.8"`; use
