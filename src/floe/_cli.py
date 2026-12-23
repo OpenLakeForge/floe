@@ -461,7 +461,7 @@ class _Parser(argparse.ArgumentParser):
         self.exit(EX_USAGE, f"{self.prog}: error: {message}\n")
 
 
-def _parser() -> argparse.ArgumentParser:
+def _parser() -> argparse.ArgumentParser:  # noqa: PLR0915 -- older than the limit, see #1679
     parser = _Parser(prog="floe")
     parser.add_argument("--version", action="version", version=f"floe {__version__}")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -551,7 +551,7 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main() -> int:
+def main() -> int:  # noqa: C901 -- older than the limit, see #1679
     parser = _parser()
     args, extra = parser.parse_known_args()
     if args.command == "run" and args.manifest is not None and args.profile is not None:

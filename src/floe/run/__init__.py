@@ -126,7 +126,7 @@ def _finished(
     )
 
 
-def run(
+def run(  # noqa: PLR0915 -- older than the limit, see #1679
     path: Path,
     root: RootConfig,
     *,

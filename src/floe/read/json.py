@@ -163,7 +163,7 @@ def _no_surrogates(value: Any) -> Any:
 _DECODER = json.JSONDecoder(parse_constant=_reject_constant, parse_float=_float, parse_int=_int)
 
 
-def _array_items(handle: TextIO, block: int) -> Iterator[Any]:
+def _array_items(handle: TextIO, block: int) -> Iterator[Any]:  # noqa: C901 -- older than the limit, see #1679
     """The root array's elements one by one, decoded as `json_loads` decodes the whole file.
 
     `buf[pos:]` is still unread; `skipped` characters and `lines` newlines were dropped before `buf`,

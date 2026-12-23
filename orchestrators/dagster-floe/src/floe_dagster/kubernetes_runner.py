@@ -238,7 +238,7 @@ def _delete_job(jobs_api: Any, job_name: str, namespace: str) -> None:
         _log.warning("could not delete Kubernetes Job %s/%s", namespace, job_name, exc_info=True)
 
 
-def build_k8s_job_spec(
+def build_k8s_job_spec(  # noqa: C901 -- older than the limit, see #1679
     job_name: str,
     cmd_args: list[str],
     runner: ManifestRunnerDefinition,
