@@ -392,7 +392,7 @@ def _load_run_summary(context: Any, finished: FloeRunFinished, config_uri: str) 
         return None
 
 
-def _entity_events(
+def _entity_events(  # noqa: C901 -- older than the limit, see #1679
     context: Any,
     *,
     entity: ManifestEntity,

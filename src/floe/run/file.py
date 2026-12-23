@@ -333,7 +333,7 @@ def _replay(plan: Plan, held: list[pl.DataFrame | Path]) -> Iterator[pl.DataFram
         yield output(plan, item if isinstance(item, pl.DataFrame) else unspill(item))
 
 
-def run_file(plan: Plan, file: InputFile, path: Path, spill: Path) -> tuple[dict[str, Any], Iterable[pl.DataFrame]]:
+def run_file(plan: Plan, file: InputFile, path: Path, spill: Path) -> tuple[dict[str, Any], Iterable[pl.DataFrame]]:  # noqa: C901, PLR0915 -- older than the limit, see #1679
     """The file's report and its accepted frames, one by one (none when it aborted the run); `path` is the local copy.
 
     A file's rows are accepted only once it is read to the end (a late read error or an abort drops them all), so

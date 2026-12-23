@@ -264,7 +264,7 @@ def run_entity(
     return run
 
 
-def _run_entity(
+def _run_entity(  # noqa: C901, PLR0915 -- older than the limit, see #1679
     entity: EntityConfig,
     config_dir: Path,
     spec_version: str,
