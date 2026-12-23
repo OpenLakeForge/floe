@@ -501,7 +501,7 @@ def _write_new(path: str, text: str) -> None:
         os.unlink(tmp)
 
 
-def add_entity(
+def add_entity(  # noqa: C901, PLR0915 -- older than the limit, see #1679
     config: str,
     input: str,
     fmt: str | None,

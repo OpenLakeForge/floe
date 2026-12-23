@@ -46,7 +46,7 @@ def _entity_files(domain: Hash, domain_file: Path) -> list[Path]:
     return sorted(p for p in files if p.resolve() != domain_file.resolve())
 
 
-def assemble_includes(doc: object, config_dir: Path, config_files: list[Path]) -> IncludeOrigins:
+def assemble_includes(doc: object, config_dir: Path, config_files: list[Path]) -> IncludeOrigins:  # noqa: C901, PLR0915 -- older than the limit, see #1679
     """Splice included sources, domains and entities into `doc` so parsing sees one document."""
     if not isinstance(doc, dict) or "include" not in doc:
         return IncludeOrigins()

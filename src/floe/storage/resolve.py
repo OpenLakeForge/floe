@@ -22,7 +22,7 @@ def _definition(storages: StoragesConfig | None, name: str | None, field: str) -
     return found
 
 
-def resolve_path(
+def resolve_path(  # noqa: C901 -- older than the limit, see #1679
     storages: StoragesConfig | None,
     config_dir: Path,
     name: str | None,
