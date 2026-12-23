@@ -117,7 +117,7 @@ def _left(f: BinaryIO) -> int:
 
 def _bytes(f: BinaryIO, size: int) -> bytes:
     # a corrupt length must not size the read: past 64 KiB it is checked against the file first
-    data = f.read(size) if 0 <= size and (size < 1 << 16 or size <= _left(f)) else b""
+    data = f.read(size) if size >= 0 and (size < 1 << 16 or size <= _left(f)) else b""
     if len(data) != size:
         raise ValueError("truncated Avro file")
     return data

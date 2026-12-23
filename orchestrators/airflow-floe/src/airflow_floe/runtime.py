@@ -71,10 +71,10 @@ def build_dag_manifest_context_or_empty(
             manifest_path=manifest_path,
             config_override=config_override,
         )
-    except Exception:
+    except Exception as exc:
         fallback_config = config_override or default_config_path
         if fallback_config is None:
-            raise ValueError("manifest loading failed and no fallback config path was provided")
+            raise ValueError("manifest loading failed and no fallback config path was provided") from exc
         return DagManifestContext(
             manifest_path=manifest_path,
             manifest=None,

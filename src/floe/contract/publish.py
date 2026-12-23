@@ -14,6 +14,7 @@ import secrets
 import stat
 from collections import Counter
 from collections.abc import Sequence
+from contextlib import suppress
 from dataclasses import dataclass
 from typing import Literal
 
@@ -117,10 +118,8 @@ def _write(full: str, text: str, create: bool) -> None:
     except OSError as e:
         raise FloeIoError(f"failed to write {full}: {e}", code="io_write_error") from e
     finally:
-        try:
+        with suppress(FileNotFoundError):
             os.unlink(tmp)
-        except FileNotFoundError:
-            pass
 
 
 def publish(root: str, plan: Sequence[PlannedFile]) -> None:

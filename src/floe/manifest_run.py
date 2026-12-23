@@ -415,5 +415,5 @@ def load_manifest(location: str | Path) -> tuple[RootConfig, list[EntityConfig],
         config_files=[],
         entity_workers=workers,
     )
-    observed = [_lineage_entity(e, me) for e, me in zip(entities, m["entities"])]
+    observed = [_lineage_entity(e, me) for e, me in zip(entities, m["entities"], strict=True)]
     return root, observed, _replay_base(location, m)
