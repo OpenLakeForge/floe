@@ -21,12 +21,13 @@ from floe.config.profile import (
     active_profile,
     entity_workers,
     list_profiles,
-    load_config_with_profile,
+    load_project,
     named_profile,
+    open_profile,
     parse_profile,
+    real_path,
     resolve_profile,
     use_profile,
-    validate_runners,
 )
 from floe.config.project import RootConfig
 from floe.config.types import EntityConfig
@@ -50,31 +51,6 @@ from floe.storage.resolve import write_object
 from floe.storage.types import StorageClient
 
 
-def _realpath(path: str) -> Path:
-    if path.startswith("s3://"):
-        raise FloeConfigError(
-            f"{path}: a config must be a local path; download it first",
-            code="config_invalid_value",
-        )
-    try:
-        return Path(os.path.realpath(path, strict=True))
-    except OSError as e:
-        raise FloeIoError(f"{e.strerror} (os error {e.errno})", code="io_read_error") from e
-
-
-def _profile(location: str | None) -> ProfileConfig | None:
-    if not location:
-        return None
-    return parse_profile(location if location.startswith((*REMOTE_URIS, "env:")) else _realpath(location))
-
-
-def _load(path: Path, profile: ProfileConfig | None, *, check_runners: bool = True) -> RootConfig:
-    root = load_config_with_profile(path, profile)
-    if check_runners:
-        validate_runners(root, profile)
-    return root
-
-
 def _warn_archive(entities: list[EntityConfig], profile: ProfileConfig | None) -> None:
     """Floe cannot tell whether profiles share a source, and an archive deletes the files it moves."""
     if profile is None:
@@ -88,7 +64,7 @@ def _warn_archive(entities: list[EntityConfig], profile: ProfileConfig | None) -
 
 
 def _validate(args: argparse.Namespace) -> int:
-    profile = _profile(args.profile)
+    profile = open_profile(args.profile)
     if args.config is None:
         if profile is None:
             raise FloeConfigError(
@@ -99,8 +75,7 @@ def _validate(args: argparse.Namespace) -> int:
         print(f"Schema: {API_VERSION}/{KIND}")
         print(f"Catalogs: {len(profile.catalogs.definitions) if profile.catalogs else 0}")
         return 0
-    path = _realpath(args.config)
-    root = _load(path, profile)
+    path, root = load_project(args.config, profile)
     validate_config(root)
     _warn_archive(select_entities(root, args.entities), profile)
     print(f"Config valid: {path}")
@@ -156,14 +131,14 @@ def _run(args: argparse.Namespace) -> int:
     elif args.config is None:
         raise FloeConfigError("one of --config or --manifest is required", code="config_missing_key")
     else:
-        profile = _profile(args.profile)
+        profile = open_profile(args.profile)
         try:  # a missing config is logged without `run_started`
-            path = _realpath(args.config)
+            path = real_path(args.config)
         except FloeError as e:
             console.failed(e, None)
             raise
         try:
-            root = _load(path, profile)
+            _, root = load_project(path, profile)
         except FloeError as e:
             console.failed(e, str(path))
             raise
@@ -275,7 +250,7 @@ def _profile_show(args: argparse.Namespace) -> int:
         "location": args.profile,
     }
     if args.config:
-        head["config"] = str(_realpath(args.config))
+        head["config"] = str(real_path(args.config))
         shown = _profile_and_config(profile, Path(str(head["config"])))
     if args.json:
         print(json.dumps(head | {"profile": shown}))
@@ -329,7 +304,7 @@ def _manifest(args: argparse.Namespace) -> int:
 
 
 def _add_entity(args: argparse.Namespace) -> int:
-    config = args.config if not os.path.exists(args.config) else str(_realpath(args.config))
+    config = args.config if not os.path.exists(args.config) else str(real_path(args.config))
     added = add_entity(
         config,
         args.input,
@@ -359,8 +334,8 @@ def _contract(args: argparse.Namespace) -> int:
         return run_import(
             args.workbook, args.output_dir, args.domain, args.dry_run, args.check, args.accept_breaking, args.config
         )
-    path = _realpath(args.config)
-    [entity] = select_entities(_load(path, _profile(args.profile), check_runners=False), [args.entity])
+    _, root = load_project(args.config, open_profile(args.profile), check_runners=False)
+    [entity] = select_entities(root, [args.entity])
     changes = diff_entity(entity, Path(args.input))
     print(render_diff(entity.name, args.input, changes, args.format))
     return int(any(c.kind == "breaking" for c in changes))
@@ -399,9 +374,8 @@ def _state(args: argparse.Namespace) -> int:
             f"state {args.state_command} is destructive, rerun with --yes to confirm",
             code="config_invalid_value",
         )
-    profile = _profile(args.profile)
-    path = _realpath(args.config)
-    root = _load(path, profile, check_runners=False)
+    profile = open_profile(args.profile)
+    path, root = load_project(args.config, profile, check_runners=False)
     [entity] = select_entities(root, [args.entity])
     uri, client = state_uri(entity, normalize_local_path(path.parent), root.storages)
     if args.state_command == "forget":
@@ -423,11 +397,11 @@ def _state(args: argparse.Namespace) -> int:
 
 
 def _maintain(args: argparse.Namespace) -> int:
-    profile = _profile(args.profile)
-    path = _realpath(args.config)
+    profile = open_profile(args.profile)
+    path, root = load_project(args.config, profile)
     results = maintain(
         path,
-        _load(path, profile),
+        root,
         args.entities,
         args.older_than_days,
         args.retain_last,

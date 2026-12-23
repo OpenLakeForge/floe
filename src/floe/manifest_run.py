@@ -346,7 +346,7 @@ def _read(location: str) -> bytes:
         return read_object(location, "manifest")
     try:
         return Path(location).read_bytes()
-    except OSError as e:  # as the CLI's `_realpath`
+    except OSError as e:  # as `real_path`
         raise FloeIoError(f"{e.strerror} (os error {e.errno})", code="io_read_error") from e
 
 

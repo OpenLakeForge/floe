@@ -228,6 +228,56 @@ def test_inspect_and_reset_entity_state(tmp_path: Path) -> None:
     assert floe.reset_entity_state(config, "sales") is False
 
 
+def test_state_functions_follow_a_symlinked_config(tmp_path: Path) -> None:
+    real, linked = tmp_path / "real", tmp_path / "linked"
+    (real / "in").mkdir(parents=True)
+    linked.mkdir()
+    (real / "in/a.csv").write_text("id\n1\n")
+    (real / "floe.yml").write_text(
+        """version: "0.3"
+report: {path: report}
+domains: [{name: sales}]
+entities:
+  - name: orders
+    domain: sales
+    incremental_mode: file
+    source: {format: csv, path: in}
+    sink: {accepted: {format: parquet, path: out}}
+    policy: {severity: warn}
+    schema: {columns: [{name: id, type: string}]}
+"""
+    )
+    link = linked / "floe.yml"
+    link.symlink_to(real / "floe.yml")
+    floe.run(str(link))
+
+    result = floe.inspect_entity_state(str(link), "orders")
+    assert result["path_local"] == str(real.resolve() / "in/.floe/state/sales/orders/state.json")
+    assert result["state"] is not None
+    assert floe.reset_entity_state(str(link), "orders") is True
+    assert floe.inspect_entity_state(str(real / "floe.yml"), "orders")["state"] is None
+
+
+def test_a_symlinked_config_reads_the_env_file_beside_its_target(tmp_path: Path) -> None:
+    real = tmp_path / "real"
+    real.mkdir()
+    (real / "dev.env").write_text("ROOT: landing\n")
+    (real / "floe.yml").write_text(
+        """version: "0.3"
+env: {file: dev.env}
+entities:
+  - name: orders
+    source: {format: csv, path: "{{ROOT}}/in"}
+    sink: {accepted: {format: parquet, path: out}}
+    policy: {severity: warn}
+    schema: {columns: [{name: id, type: string}]}
+"""
+    )
+    link = tmp_path / "floe.yml"
+    link.symlink_to(real / "floe.yml")
+    assert floe.load_config(str(link)).entities[0].source_path == "landing/in"
+
+
 def test_inspection_and_state_api_do_not_require_a_runner_profile(
     tmp_path: Path,
 ) -> None:
