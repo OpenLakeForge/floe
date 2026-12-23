@@ -987,3 +987,39 @@ def test_an_omitted_manifest_enum_keeps_its_default(
     Path("m.json").write_text(json.dumps(doc))
     entity = load_manifest("m.json")[0].entities[0]
     assert (entity.sink.write_mode, entity.policy.severity, entity.incremental_mode) == ("overwrite", "warn", "none")  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("block", "value", "field"),
+    [
+        ("source.options", {"separator": 1}, "source.options.separator"),
+        ("sinks.accepted.options", {"compression": 1}, "sink.accepted.options.compression"),
+        ("sinks.accepted.merge", {"ignore_columns": "a"}, "sink.accepted.merge.ignore_columns"),
+        ("sinks.accepted.iceberg", {"catalog": 1}, "sink.accepted.iceberg.catalog"),
+        ("schema.normalize_columns", {"enabled": "maybe"}, "schema.normalize_columns.enabled"),
+        ("schema.mismatch", {"missing_columns": 1}, "schema.mismatch.missing_columns"),
+        ("schema.schema_evolution", {"mode": 1}, "schema.schema_evolution.mode"),
+        ("schema.mismatch", "reject_file", "schema.mismatch"),
+    ],
+)  # fmt: skip
+def test_a_malformed_manifest_option_block_fails_closed(
+    block: str, value: object, field: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+) -> None:  # fmt: skip
+    """Dropping the block would run with the defaults: another separator, or a file the config rejects accepted."""
+    work = copy_case("severity_warn", tmp_path / "w")
+    monkeypatch.chdir(work)
+    assert floe(monkeypatch, "manifest", "generate", "-c", "config.yml", "-o", "m.json") == 0  # fmt: skip
+    doc = json.loads(Path("m.json").read_text())
+    *parents, name = block.split(".")
+    target = doc["entities"][0]
+    for parent in parents:
+        target = target[parent]
+    target[name] = value
+    Path("m.json").write_text(json.dumps(doc))
+    with pytest.raises(FloeConfigError) as err:
+        load_manifest("m.json")
+    assert err.value.code == "config_invalid_value"
+    capsys.readouterr()
+    assert floe(monkeypatch, "run", "--manifest", "m.json", "--run-id", "r") == 1
+    assert field in capsys.readouterr().err
+    assert not list(work.glob("out/**/*.*"))

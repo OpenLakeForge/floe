@@ -2,6 +2,10 @@
 
 All notable changes to Floe are documented in this file.
 
+## v1.8.1 (unreleased)
+
+- `floe run --manifest` now fails with `config_invalid_value` on a malformed `options`, `merge`, `iceberg`, `normalize_columns`, `mismatch` or `schema_evolution` block (#1685). It used to drop the block and run with the defaults. A manifest written by `floe manifest generate` is not affected.
+
 ## v1.8.0
 
 Floe 1.8 accepts configs with `version:` up to `"1.8"` and generates manifests with `spec_version: "1.8"`; use
