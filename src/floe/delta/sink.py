@@ -59,17 +59,18 @@ def _reader(entity: EntityConfig, frames: Iterator[pl.DataFrame], names: list[st
     first = next(frames)
 
     def arrow(df: pl.DataFrame) -> pa.Table:
-        return df.select(pl.col(n).cast(_WIDER.get(df.schema[n], df.schema[n])) for n in names).to_arrow()
+        types = df.schema  # built on each access, so not once per column
+        return df.select(pl.col(n).cast(_WIDER.get(types[n], types[n])) for n in names).to_arrow()
 
+    types = first.schema
     for n in names:  # before the table is created
-        if first.schema[n] == pl.UInt64:
+        if types[n] == pl.UInt64:
             raise FloeRunError(
                 f"entity.name={entity.name} sink.accepted.format=delta cannot store the uint64 column {n}: Delta has no unsigned integers",
                 code="run_not_supported",
             )
-    schema = arrow(first.head(0)).schema
-    for i, c in enumerate(entity.schema_.columns):
-        schema = schema.set(i, schema.field(i).with_nullable(c.nullable is not False))
+    fields = zip(arrow(first.head(0)).schema, entity.schema_.columns, strict=True)
+    schema = pa.schema([f.with_nullable(c.nullable is not False) for f, c in fields])
     frames = chain([first], frames)  # `batches` must not keep `first` alive
     del first
 

@@ -88,9 +88,10 @@ def diff_entity(entity: EntityConfig, path: Path) -> list[Change]:
         rows += df.height
         ragged_rows += 0 if ragged is None else int(ragged.sum())
         checked = [(n, c) for n, c in present if n in df.columns]
+        types = df.schema  # built on each access, so not once per column
         # nulls on the typed value, as the run's not_null; a value that does not cast is reported once, as a cast error
         try:
-            casts = [cast_column(n, c.column_type, src.cast_mode, df.schema[n]) for n, c in checked]
+            casts = [cast_column(n, c.column_type, src.cast_mode, types[n]) for n, c in checked]
             counts = (
                 df.select(
                     *(m.sum().alias(f"bad{i}") for i, (_, m) in enumerate(casts)),

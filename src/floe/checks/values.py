@@ -2,6 +2,7 @@
 
 import math
 from collections.abc import Mapping
+from functools import lru_cache
 
 import polars as pl
 
@@ -15,16 +16,22 @@ _RULES = ("out_of_range", "not_allowed", "pattern_mismatch", "length")
 Value = int | float | str
 
 
+@lru_cache(maxsize=65536)  # validation and every chunk convert the same literals, each a Polars query
+def _cast(column_type: str, text: str) -> tuple[object, bool]:
+    typed, mask = cast_column("v", column_type)
+    typed, bad = pl.DataFrame({"v": [text]}).select(typed, mask.alias("m")).row(0)
+    return typed, bad
+
+
 def literal(column_type: str, value: Value) -> object:
     """A config literal as the column's typed value: it goes through the column's own cast, as a CSV value would.
 
     Manifest runs skip validation, so a value the cast refuses raises instead of dropping the check.
     """
-    typed, mask = cast_column("v", column_type)
-    row = pl.DataFrame({"v": [str(value)]}).select(typed, mask.alias("m")).row(0)
-    if row[1] or (isinstance(row[0], float) and not math.isfinite(row[0])):
+    typed, bad = _cast(column_type, str(value))
+    if bad or (isinstance(typed, float) and not math.isfinite(typed)):
         raise FloeConfigError(f"{value} is not a valid {column_type} value", code="config_invalid_value")
-    return row[0]
+    return typed
 
 
 def _literal(c: ColumnConfig, key: str, value: Value) -> object:
@@ -70,8 +77,8 @@ def _masks(n: str, c: ColumnConfig, dtype: pl.DataType) -> dict[str, tuple[pl.Ex
 
 def value_checks(typed: pl.DataFrame, config: Mapping[str, ColumnConfig], entity: EntityConfig) -> list[RowCheck]:
     """One check per rule and column that sets it, in rule order. A null passes, so a failed cast is not reported twice."""
-    # ponytail: the literals are converted on every chunk; compute them once on `Plan` (run/file.py) if that shows in profiles
-    masks = {n: _masks(n, c, typed.schema[n]) for n, c in config.items()}
+    types = typed.schema  # built on each access, so not once per column
+    masks = {n: _masks(n, c, types[n]) for n, c in config.items()}
     found = [(rule, n) for rule in _RULES for n in config if rule in masks[n]]
     if not found:
         return []

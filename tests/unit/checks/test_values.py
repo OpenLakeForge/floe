@@ -8,6 +8,7 @@ from typing import Any
 import polars as pl
 import pytest
 
+import floe.checks.values as values_module
 from floe.checks.cast import cast_column
 from floe.checks.values import literal, value_checks
 from floe.config.parse import parse_config
@@ -176,3 +177,21 @@ def test_a_bad_bound_names_its_column_and_key() -> None:
         FloeConfigError, match=r"^schema\.columns\[name=d\]\.allowed_values\[1\]=x is not a valid int64 value$"
     ):
         value_checks(pl.DataFrame({"d": [1]}), {"d": column}, _entity())
+
+
+def test_a_literal_is_cast_once_for_every_chunk(monkeypatch: pytest.MonkeyPatch) -> None:
+    casts: list[str] = []
+
+    def counted(name: str, column_type: str) -> tuple[pl.Expr, pl.Expr]:
+        casts.append(column_type)
+        return cast_column(name, column_type)
+
+    monkeypatch.setattr(values_module, "cast_column", counted)
+    for _ in range(3):  # bounds no other test uses: the cache is per process
+        assert _masks("int64", ["5"], min=-987_001, max=987_002) == {"out_of_range": [False]}
+    assert casts == ["int64", "int64"]
+
+
+def test_equal_values_of_another_type_are_not_mixed_up() -> None:
+    assert literal("string", 1) == "1"
+    assert literal("string", 1.0) == "1.0"
