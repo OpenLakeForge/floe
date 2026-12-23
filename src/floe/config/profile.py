@@ -555,6 +555,30 @@ def load_config_with_profile(path: Path, profile: ProfileConfig | None) -> RootC
     return apply_profile(parse_config(path, variables), profile)
 
 
+def real_path(path: str | Path) -> Path:
+    """A config or profile file with its symlinks resolved: relative paths start at the target, not at the link."""
+    if str(path).startswith("s3://"):
+        raise FloeConfigError(
+            f"{path}: a config must be a local path; download it first",
+            code="config_invalid_value",
+        )
+    try:
+        return Path(os.path.realpath(path, strict=True))
+    except OSError as e:
+        raise FloeIoError(f"{e.strerror} (os error {e.errno})", code="io_read_error") from e
+
+
+def load_project(
+    path: str | Path, profile: ProfileConfig | None, *, check_runners: bool = True
+) -> tuple[Path, RootConfig]:
+    """The config's real path and the config, for the CLI and the Python API alike."""
+    real = real_path(path)
+    root = load_config_with_profile(real, profile)
+    if check_runners:
+        validate_runners(root, profile)
+    return real, root
+
+
 ENV_PREFIX = "env:"
 
 
@@ -679,3 +703,10 @@ def parse_profile(location: str | Path) -> ProfileConfig:
     profile = _parse_doc(docs[0])
     validate_profile(profile)
     return profile
+
+
+def open_profile(location: str | None) -> ProfileConfig | None:
+    """The profile at `-p`: a file (through its symlinks), a remote URI or `env:NAME`."""
+    if not location:
+        return None
+    return parse_profile(location if location.startswith((*REMOTE_URIS, ENV_PREFIX)) else real_path(location))

@@ -14,9 +14,9 @@ from floe import manifest as _manifest
 from floe import run as _run
 from floe.config.profile import (
     ProfileConfig,
-    load_config_with_profile,
+    load_project,
+    open_profile,
     parse_profile,
-    validate_runners,
 )
 from floe.config.project import RootConfig as _Root
 from floe.config.validate import validate_config
@@ -139,11 +139,6 @@ def _profile(path: str | None, variables: dict[str, str] | None) -> ProfileConfi
     return replace(profile, variables=profile.variables | (variables or {}))
 
 
-def _load(config_path: str, profile: ProfileConfig | None = None) -> tuple[Path, _Root]:
-    path = Path(config_path).absolute()
-    return path, load_config_with_profile(path, profile)
-
-
 def validate(
     config_path: str,
     entities: list[str] | None = None,
@@ -151,8 +146,7 @@ def validate(
     profile_path: str | None = None,
 ) -> None:
     profile = _profile(profile_path, profile_vars)
-    _, root = _load(config_path, profile)
-    validate_runners(root, profile)
+    _, root = load_project(config_path, profile)
     validate_config(root)
     _run.select_entities(root, entities or [])
 
@@ -167,8 +161,7 @@ def run(
     profile_path: str | None = None,
 ) -> RunOutcome:
     profile = _profile(profile_path, profile_vars)
-    path, root = _load(config_path, profile)
-    validate_runners(root, profile)
+    path, root = load_project(config_path, profile)
     # as `floe run -c`: OpenLineage events, and validation after the observer so lineage sees a failure
     out = run_with_lineage(
         path,
@@ -199,8 +192,7 @@ def maintain(
 ) -> list[dict[str, Any]]:
     """`floe maintain`: expire Iceberg snapshots behind the retention floor (7 days, 10 snapshots), then remove orphan files."""
     profile = _profile(profile_path, profile_vars)
-    path, root = _load(config_path, profile)
-    validate_runners(root, profile)
+    path, root = load_project(config_path, profile)
     return _maintain(
         path, root, entities or [], older_than_days, retain_last, orphan_delay_days, dry_run, compact, experimental
     )
@@ -244,13 +236,8 @@ def build_manifest(
     entities: list[str] | None = None,
 ) -> dict[str, Any]:
     """What `floe manifest generate` writes; `manifest_uri` is a remote `-o` (where it is deployed)."""
-    from floe._cli import _load as _cli_load  # pyright: ignore[reportPrivateUsage] -- the CLI's config loading, so both build the same manifest
-    from floe._cli import _profile as _cli_profile  # pyright: ignore[reportPrivateUsage] -- as above
-    from floe._cli import _realpath  # pyright: ignore[reportPrivateUsage] -- as above
-
-    path = _realpath(config_path)
-    profile = _cli_profile(profile_path)
-    root = _cli_load(path, profile)
+    profile = open_profile(profile_path)
+    path, root = load_project(config_path, profile)
     validate_config(root)
     options = _manifest.Options(
         config_path,
@@ -295,7 +282,7 @@ def _outcome(root: _Root, entities: list[str] | None, out: _run.RunOutcome) -> R
 
 
 def load_config(config_path: str) -> RootConfig:
-    _, root = _load(config_path)
+    _, root = load_project(config_path, None, check_runners=False)
     return RootConfig(
         root.version,
         [
@@ -321,7 +308,7 @@ def extract_config_env_vars(config_path: str) -> dict[str, str]:
 
 def _state(config_path: str, entity_name: str) -> tuple[str, str, str, StorageClient]:
     clear_storage_clients()
-    path, root = _load(config_path)
+    path, root = load_project(config_path, None, check_runners=False)
     [entity] = _run.select_entities(root, [entity_name])
     uri, client = state_uri(entity, normalize_local_path(path.parent), root.storages)
     return entity.name, entity.incremental_mode, uri, client

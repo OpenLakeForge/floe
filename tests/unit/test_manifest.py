@@ -11,6 +11,7 @@ import pytest
 import yaml
 from botocore.stub import ANY, Stubber
 
+import floe
 from floe import __version__
 from floe._cli import main
 from floe.manifest import detect_runtime
@@ -911,7 +912,7 @@ UNITY_CONFIG = CONFIG.replace(
 def test_1394_unity_catalog_and_delta_round_trip_and_validate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from jsonschema import Draft202012Validator
 
-    from floe._cli import _load  # pyright: ignore[reportPrivateUsage] -- the loader `build_manifest` goes through
+    from floe.config.profile import load_project
     from floe.manifest_run import load_manifest
 
     monkeypatch.setenv("DATABRICKS_TOKEN", "dapi-expanded-secret")
@@ -919,7 +920,7 @@ def test_1394_unity_catalog_and_delta_round_trip_and_validate(tmp_path: Path, mo
     assert manifest["entities"][0]["sinks"]["accepted"]["delta"] == {"schema": "s", "table": "a"}
     schema = Path(__file__).parents[2] / "orchestrators/schemas/floe.manifest.schema.json"
     Draft202012Validator(json.loads(schema.read_text())).validate(manifest)  # pyright: ignore[reportUnknownMemberType] -- jsonschema ships no types
-    root = _load(tmp_path / "config.yml", None)
+    _, root = load_project(tmp_path / "config.yml", None)
     replayed, [back], _ = load_manifest(tmp_path / "manifest.json")
     catalogs = replayed.catalogs
     assert back.sink.accepted.delta == root.entities[0].sink.accepted.delta
@@ -946,20 +947,18 @@ def test_1394_manifest_without_unity_carries_no_delta_key(tmp_path: Path, monkey
 
 def with_rule_severity(monkeypatch: pytest.MonkeyPatch) -> None:
     """Config parsing of `rule_severity` is done elsewhere: set it on the loaded models."""
-    import floe._cli as cli
-
-    load = cli._load  # pyright: ignore[reportPrivateUsage] -- the loader `build_manifest` goes through
+    from floe.config.profile import load_project
 
     def patched(path: Any, profile: Any) -> Any:
-        root = load(path, profile)
+        real, root = load_project(path, profile)
         entity = root.entities[0]
         column = entity.schema_.columns[0].model_copy(update={"rule_severity": {"not_null": "warn"}, "nullable": False})
         schema = entity.schema_.model_copy(update={"columns": [column]})
         policy = entity.policy.model_copy(update={"rule_severity": {"unique": "warn", "cast_error": "warn"}})
         entity = entity.model_copy(update={"schema_": schema, "policy": policy})
-        return root.model_copy(update={"entities": [entity]})
+        return real, root.model_copy(update={"entities": [entity]})
 
-    monkeypatch.setattr(cli, "_load", patched)
+    monkeypatch.setattr(floe, "load_project", patched)
 
 
 def test_1358_rule_severity_round_trips_and_validates(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
