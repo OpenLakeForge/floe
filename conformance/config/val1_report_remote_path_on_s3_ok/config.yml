@@ -32,4 +32,4 @@ catalogs:
     type: rest
     uri: http://catalog
 report:
-  path: s3://bucket/report
+  path: s3://b/report

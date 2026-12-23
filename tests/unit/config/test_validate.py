@@ -1206,3 +1206,49 @@ def test_1668_a_local_storage_prefix_fails(tmp_path: Path) -> None:
         check(tmp_path, f"{{{COLS}}}", catalogs=storages)
     assert str(e.value) == "storages.definitions name=w prefix is not supported on local storage; put it in the path"
     assert e.value.code == "config_invalid_value"
+
+
+_PATHS = {"source": "in", "accepted": "out", "rejected": "bad", "archive": "arch", "report": "rep"}
+
+
+def _paths_config(tmp_path: Path, storage: str, **paths: str) -> Path:
+    p = _PATHS | paths
+    path = tmp_path / "config.yml"
+    path.write_text(
+        f"""version: "0.3"
+report: {{path: "{p["report"]}", storage: {storage}}}
+storages: {{default: loc, definitions: [{{name: loc, type: local}}, {{name: s, type: s3, bucket: b, region: r}}]}}
+entities:
+- name: orders
+  source: {{format: csv, path: "{p["source"]}", storage: {storage}}}
+  sink:
+    accepted: {{format: parquet, path: "{p["accepted"]}", storage: {storage}}}
+    rejected: {{format: csv, path: "{p["rejected"]}", storage: {storage}}}
+    archive: {{path: "{p["archive"]}"}}
+  policy: {{severity: reject}}
+  schema: {{columns: [{{name: id, type: string}}]}}
+"""
+    )
+    return path
+
+
+@pytest.mark.parametrize("where", list(_PATHS))
+@pytest.mark.parametrize(
+    ("storage", "path", "message"),
+    [
+        ("s", "s3://other/x", "storage s bucket mismatch: other"),
+        ("s", "gs://b/x", "must use an s3:// uri for s3 storage s"),
+        ("loc", "s3://b/x", "must be a local path"),
+    ],
+)
+def test_a_path_outside_its_storage_is_refused(
+    tmp_path: Path, where: str, storage: str, path: str, message: str
+) -> None:
+    with pytest.raises(FloeConfigError, match=message):
+        validate_config(parse_config(_paths_config(tmp_path, storage, **{where: path})))
+
+
+@pytest.mark.parametrize("where", list(_PATHS))
+def test_a_full_uri_inside_its_storage_is_accepted(tmp_path: Path, where: str) -> None:
+    # the archive has no storage of its own: it lives on the source's, not on the default
+    validate_config(parse_config(_paths_config(tmp_path, "s", **{where: "s3://b/x"})))

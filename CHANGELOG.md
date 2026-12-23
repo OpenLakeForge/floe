@@ -13,6 +13,8 @@ All notable changes to Floe are documented in this file.
 - A `merge_scd2` no longer leaves two current rows for a key, or closes a version that another run just wrote, when that run commits while the merge reads the table (#1682). The changed rows are now read in the merge's own transaction, so such a commit is a conflict and the merge reruns.
 - **dagster-floe:** the output of a run that crashed is logged once instead of twice (#1741).
 - A unique check on a large file takes about half the memory (#1722): 16 million keys peak at 0.9 GB instead of 1.7 GB, in 4.2 s instead of 6.4 s.
+- `floe validate` and `floe manifest generate` now refuse a path that is not in its storage, such as `s3://other/in` on a storage with `bucket: lake` (#1732). Only the run did, and a `gs://` or `abfss://` path on an S3 storage became a key named `gs://...` in the bucket.
+- A manifest records `sink.archive` on the source's storage (#1732). When the source was not on `storages.default`, `floe run --manifest` wrote the output and then failed on the archive.
 - **airflow-floe:** a `kubernetes_job` task retries a status read that fails with a 429, a 5xx or a dropped connection, until the timeout (#1687). It used to delete the running Job and fail the task.
 - **dagster-floe:** a crashed run reports the run id Floe logged, so its report files can be found (#1742). It used to report the Kubernetes Job name, and a domain run with a custom runner reported Dagster's run id.
 - A JSON or XML column read from a nested `source`, such as `{name: user_id, source: user.id}`, is no longer null when the file also has an undeclared top-level field with the column's name (#1684).

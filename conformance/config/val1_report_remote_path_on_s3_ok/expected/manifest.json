@@ -6,8 +6,8 @@
   "manifest_revision": "<volatile>",
   "runtime_env": "cli",
   "config_uri": "local://<ROOT>/work/config.yml",
-  "config_checksum": "sha256:15adf7ac3d6cd061e5ba7807b50dd6d6def5fad9f0caece3e20d78d311fddba7",
-  "report_base_uri": "s3://bucket/report",
+  "config_checksum": "sha256:2d8db6c2c882b8f15d14b0f917f936b981a488547a78c30bb19413ec65d69bad",
+  "report_base_uri": "s3://b/report",
   "domains": [],
   "execution": {
     "entrypoint": "floe",
