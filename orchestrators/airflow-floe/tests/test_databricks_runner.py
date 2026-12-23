@@ -229,6 +229,33 @@ class DatabricksRunnerTests(unittest.TestCase):
         self.assertEqual(payload["backend_metadata"]["error_type"], "timeout")
 
     @patch.dict(os.environ, {"DATABRICKS_TOKEN": "token"}, clear=False)
+    def test_a_run_is_cancelled_when_polling_fails(self) -> None:
+        for error, status in ((TimeoutError("too long"), "timeout"), (ConnectionError("down"), "failed")):
+            with (
+                self.subTest(error=error),
+                patch("airflow_floe.databricks_runner.DatabricksJobsClient") as client_cls,
+            ):
+                client = client_cls.return_value
+                client.ensure_domain_job.return_value = 99
+                client.run_now.return_value = 77
+                client.poll_run_to_terminal.side_effect = error
+                payload = run_databricks_job(cmd_args=["floe", "run"], runner=self._runner(), entities=["orders"])
+                self.assertEqual((payload["status"], payload["failure_reason"]), (status, str(error)))
+                client.cancel_run.assert_called_once_with(77)
+
+    @patch.dict(os.environ, {"DATABRICKS_TOKEN": "token"}, clear=False)
+    def test_nothing_is_cancelled_when_no_run_is_left_going(self) -> None:
+        with patch("airflow_floe.databricks_runner.DatabricksJobsClient") as client_cls:
+            client = client_cls.return_value
+            client.ensure_domain_job.return_value = 99
+            client.run_now.return_value = 77
+            client.poll_run_to_terminal.return_value = DatabricksRunResult(77, "TERMINATED", "FAILED", "boom", None)
+            run_databricks_job(cmd_args=["floe", "run"], runner=self._runner(), entities=["orders"])
+            client.run_now.side_effect = RuntimeError("jobs api unavailable")
+            run_databricks_job(cmd_args=["floe", "run"], runner=self._runner(), entities=["orders"])
+            client.cancel_run.assert_not_called()
+
+    @patch.dict(os.environ, {"DATABRICKS_TOKEN": "token"}, clear=False)
     def test_infra_error_returns_structured_payload(self) -> None:
         with patch("airflow_floe.databricks_runner.DatabricksJobsClient") as client_cls:
             client = client_cls.return_value

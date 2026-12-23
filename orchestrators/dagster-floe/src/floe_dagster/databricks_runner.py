@@ -54,11 +54,16 @@ def run_databricks_job(
     try:
         job_id = dbx_client.ensure_domain_job(spec)
         run_id = dbx_client.run_now(job_id=job_id, parameters=spec.parameters)
-        terminal = dbx_client.poll_run_to_terminal(
-            run_id=run_id,
-            poll_interval_seconds=spec.poll_interval_seconds,
-            timeout_seconds=spec.timeout_seconds,
-        )
+        try:
+            terminal = dbx_client.poll_run_to_terminal(
+                run_id=run_id,
+                poll_interval_seconds=spec.poll_interval_seconds,
+                timeout_seconds=spec.timeout_seconds,
+            )
+        except BaseException:
+            # an interrupt, an error or the poll timeout leaves a run nobody watches: it would keep writing
+            dbx_client.cancel_run(run_id)
+            raise
     except TimeoutError as exc:
         return _infra_failure_result(
             status=STATUS_TIMEOUT,

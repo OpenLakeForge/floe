@@ -185,3 +185,20 @@ def test_databricks_client_run_now_refuses_non_ascii_argv() -> None:
         _client(http).run_now(job_id=7, parameters=["run", "-c", "dbfs:/café.yml"])
 
     assert http.calls == []
+
+
+def test_databricks_client_cancels_a_run_and_survives_a_refusal(caplog) -> None:
+    calls: list[tuple] = []
+
+    class Refusing:
+        def request(self, method, url, *, headers=None, json_body=None, timeout_seconds=None):
+            del headers, timeout_seconds
+            calls.append((method, url, json_body))
+            raise RuntimeError("403")
+
+    client = DatabricksJobsClient(
+        http_client=Refusing(), workspace_url="https://adb.example.com", oauth_bearer_token="token"
+    )
+    client.cancel_run(88)
+    assert calls == [("POST", "https://adb.example.com/api/2.1/jobs/runs/cancel", {"run_id": 88})]
+    assert "could not cancel Databricks run 88" in caplog.text
