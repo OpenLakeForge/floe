@@ -118,11 +118,15 @@ def main() -> int:
     selected = [c for c in cases() if args.case in (None, case_name(c))]
     if not selected:
         raise SystemExit(f"no such case: {args.case}")
-    # each case runs in its own temp dir, so they run in parallel; threads only wait on subprocesses
+    # validate cases run in this process and share its cwd, so one at a time
+    results = {c: check_case(c) for c in selected if is_validate(c)}
+    # the others each run in their own temp dir, so they run in parallel; threads only wait on subprocesses
+    others = [c for c in selected if not is_validate(c)]
     with ThreadPoolExecutor(os.cpu_count()) as pool:
-        results = list(zip(selected, pool.map(check_case, selected), strict=True))
+        results |= zip(others, pool.map(check_case, others), strict=True)
     failed = 0
-    for case, problems in results:
+    for case in selected:
+        problems = results[case]
         print(f"{'FAIL' if problems else 'ok  '} {case_name(case)}")
         for line in problems:
             print("    " + line)

@@ -13,6 +13,8 @@ Re-record a case only for an intended behaviour change, and review the diff.
 from __future__ import annotations
 
 import argparse
+import contextlib
+import io
 import json
 import os
 import re
@@ -20,15 +22,20 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import traceback
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 import pyarrow as pa
 import pyarrow.parquet as pq
 from deltalake import DeltaTable
 
+from floe._cli import main as floe_main
+
 HERE = Path(__file__).resolve().parent
 FLOE = ["uv", "run", "--project", str(HERE.parent), "floe"]
+os.environ["FLOE_RUNTIME"] = "cli"  # recorded in the manifests; a container would say `image`
 
 # Paths in expected/ use filesystem-safe tokens (run_ID, part-UUID): `<` and `>` break Windows checkouts.
 # Differ between any two runs of the same binary: masked when recording.
@@ -130,6 +137,25 @@ def snapshot(work: Path) -> Snapshot:
     return out
 
 
+def run_floe(case: Path, cmd: list[str], args: list[str], work: Path) -> subprocess.CompletedProcess[str]:
+    """One `floe` command in `work`: in this process for a validate case, which saves the start-up time."""
+    if not is_validate(case):
+        return subprocess.run([*cmd, *args], cwd=work, check=False, capture_output=True, text=True)
+    out, err = io.StringIO(), io.StringIO()
+    with (
+        contextlib.chdir(work),
+        patch.object(sys, "argv", ["floe", *args]),
+        contextlib.redirect_stdout(out),
+        contextlib.redirect_stderr(err),
+    ):
+        try:
+            code = floe_main()
+        except (Exception, SystemExit):  # noqa: BLE001 -- one broken case must not stop the others
+            traceback.print_exc()
+            code = 1
+    return subprocess.CompletedProcess(args, code, out.getvalue(), err.getvalue())
+
+
 def validate_snapshot(work: Path, proc: subprocess.CompletedProcess[str]) -> Snapshot:
     """`floe validate` outcome: `ok`, or the message from the last `Error: ` line of stderr."""
     out: dict[str, object] = {"ok": proc.returncode == 0}
@@ -166,8 +192,7 @@ def manifest_snapshot(case: Path, cmd: list[str], work: Path) -> Snapshot:
     if (case / "profile.yml").exists():
         return {}
     args = ["manifest", "generate", "-c", "config.yml", "-o", "-", "--deterministic"]
-    env = {**os.environ, "FLOE_RUNTIME": "cli"}
-    proc = subprocess.run([*cmd, *args], cwd=work, check=False, capture_output=True, text=True, env=env)
+    proc = run_floe(case, cmd, args, work)
     if proc.returncode != 0:
         return {}
     manifest = json.loads(proc.stdout)
@@ -186,8 +211,7 @@ def run_in_copy(case: Path, cmd: list[str], tmp: Path) -> tuple[Path, subprocess
         args = ["validate", "-c", "config.yml", *profile]
     if (case / "manifest_run").exists():  # run from the manifest this implementation generates
         generate = ["manifest", "generate", "-c", "config.yml", "-o", "manifest.json"]
-        env = {**os.environ, "FLOE_RUNTIME": "cli"}
-        subprocess.run([*cmd, *generate], cwd=work, check=True, capture_output=True, env=env)
+        subprocess.run([*cmd, *generate], cwd=work, check=True, capture_output=True)
         args = ["run", "--manifest", "manifest.json"]
     # optional `runs`: a run count, or one line of extra `run` args per run (`-` for none); only the last run's report is kept
     marker = case / "runs"
@@ -197,7 +221,7 @@ def run_in_copy(case: Path, cmd: list[str], tmp: Path) -> tuple[Path, subprocess
         shutil.rmtree(work / "report", ignore_errors=True)
         line = runs.pop(0).strip()
         extra = [] if line == "-" else line.split()
-        proc = subprocess.run([*cmd, *args, *extra], cwd=work, check=False, capture_output=True, text=True)
+        proc = run_floe(case, cmd, [*args, *extra], work)
         if not runs:
             return work, proc
 

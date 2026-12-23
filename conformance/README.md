@@ -36,8 +36,8 @@ uv sync --group conformance
 uv run python conformance/check.py [--case NAME]
 ```
 
-Runs `uv run floe run -c config.yml` (`validate -c config.yml` for the cases under `config/`) on every case, in
-parallel, and prints a diff for each difference; exits 1 if any.
+Runs `floe validate -c config.yml` on every case under `config/`, in one process, then `uv run floe run -c config.yml`
+on the others, in parallel. Prints a diff for each difference; exits 1 if any.
 
 ## Record
 
