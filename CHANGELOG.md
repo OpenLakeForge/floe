@@ -2,6 +2,10 @@
 
 All notable changes to Floe are documented in this file.
 
+## v1.8.1 (unreleased)
+
+- A JSON or XML column read from a nested `source`, such as `{name: user_id, source: user.id}`, is no longer null when the file also has an undeclared top-level field with the column's name (#1684).
+
 ## v1.8.0
 
 Floe 1.8 accepts configs with `version:` up to `"1.8"` and generates manifests with `spec_version: "1.8"`; use

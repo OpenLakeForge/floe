@@ -14,7 +14,6 @@ import polars as pl
 from floe.checks.cast import CAST_ERROR_MESSAGE, cast_column
 from floe.checks.mismatch import (
     MismatchOutcome,
-    apply_mismatch,
     declared_names,
     json_probe,
     plan_mismatch,
@@ -152,7 +151,7 @@ def _failed_file(
         report["warning"] = base["warning"]
     outcome = MismatchOutcome(
         report, False, False, plan.warnings if plan else 0, 1 + (plan.errors if plan else 0),
-        [], [], False, False,
+        [], [],
     )  # fmt: skip
     out = file_report(entity, uri, 0, 0, [], outcome, rejected_path)
     out["status"] = "aborted" if action == "aborted" else "rejected"
@@ -270,7 +269,7 @@ def _typed(
     """The typed frame, the same rows before the casts (what the rejected sink holds) and the row checks, the reader's `read` first."""
     entity, src = plan.entity, plan.entity.source
     # the derived columns join after the file's own columns are normalised and matched
-    df = apply_mismatch(normalize_columns(raw, plan.strategy), mismatch)
+    df = normalize_columns(raw, plan.strategy)
     if derived:
         df = df.with_columns(derived)
     if df.columns != plan.names:

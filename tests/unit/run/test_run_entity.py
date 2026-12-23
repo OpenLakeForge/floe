@@ -469,6 +469,23 @@ def test_a_json_source_maps_nested_selectors_to_the_schema_names(
     ]
 
 
+def test_an_extra_json_key_named_like_a_nested_column_does_not_null_it(tmp_path: Path) -> None:  # fmt: skip
+    config = CONFIG.format(severity="reject", mismatch="normalize_columns: {enabled: true, strategy: snake_case}")  # fmt: skip
+    for old, new in (
+        ("format: csv\n      path: ./in", "format: json\n      path: ./in"),
+        ('options: {header: true, separator: ","}', "options: {}"),
+        ("{name: name, type: string}", "{name: user_id, source: user.id, type: string}"),
+    ):  # fmt: skip
+        config = config.replace(old, new)
+    (tmp_path / "in").mkdir()
+    (tmp_path / "config.yml").write_text(config)
+    (tmp_path / "in" / "a.json").write_text('[{"id": 1, "user": {"id": 7}, "user_id": "x"}]')  # fmt: skip
+    entity = parse_config(tmp_path / "config.yml").entities[0]
+    (file,) = run_entity(entity, tmp_path, "0.3").report["files"]
+    assert file["mismatch"]["extra_columns"] == ["user", "user_id"]
+    assert accepted(tmp_path).to_dicts() == [{"id": 1, "user_id": "7"}]
+
+
 @pytest.mark.parametrize(
     ("body", "rule"),
     [
