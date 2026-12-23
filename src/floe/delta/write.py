@@ -3,6 +3,7 @@
 # pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportUnknownParameterType=false, reportMissingTypeStubs=false
 # ^ pyarrow and deltalake ship no usable type stubs
 
+from contextlib import suppress
 from pathlib import PurePosixPath
 
 import pyarrow as pa
@@ -90,10 +91,8 @@ def write_table(
     """
     try:
         if table is None:
-            try:
+            with suppress(TableNotFoundError):
                 table = DeltaTable(uri, storage_options=options)
-            except TableNotFoundError:
-                pass
         if table is not None:
             _refuse_drift(who, table, reader.schema)
         before = _files(table) if table is not None else {}

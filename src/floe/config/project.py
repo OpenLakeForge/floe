@@ -294,7 +294,7 @@ def _entity_error(
     origin = origins.entities[index] if index < len(origins.entities) else None
     contributors: list[Path | None] = []
     if (domain := _hint(entity, "domain")) in defaults:
-        files = [o for d, o in zip(domains, origins.domains) if d.name == domain]
+        files = [o for d, o in zip(domains, origins.domains, strict=False) if d.name == domain]
         contributors.append(files[-1] if files else None)
     ref = _field(_field(entity, "source"), "ref")
     if isinstance(ref, str) and ref in sources:

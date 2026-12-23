@@ -357,7 +357,7 @@ def _config_files(files: list[Path]) -> list[Json] | None:
     entries: list[Json] = []
     for file in files:
         parts = file.parts
-        common = sum(1 for _ in takewhile(lambda p: p[0] == p[1], zip(parts, root)))
+        common = sum(1 for _ in takewhile(lambda p: p[0] == p[1], zip(parts, root, strict=False)))
         path = "/".join([".."] * (len(root) - common) + list(parts[common:]))
         entries.append({"path": path, "sha256": hashlib.sha256(file.read_bytes()).hexdigest()})
     return sorted(entries, key=lambda e: e["path"])
@@ -438,7 +438,7 @@ def _sources(entities: list[Json]) -> list[Json] | None:
             continue
         # ponytail: an entity overlay can change a named source's format; the first entity's wins
         entry = index.setdefault(ref, {"name": ref, "format": source["format"], "uri": source["uri"]})
-        pairs = zip(entry["uri"].split("/"), source["uri"].split("/"))
+        pairs = zip(entry["uri"].split("/"), source["uri"].split("/"), strict=False)
         common = takewhile(lambda p: p[0] == p[1], pairs)
         entry["uri"] = "/".join(a for a, _ in common)
         entry.setdefault("entities", []).append(entity["name"])
