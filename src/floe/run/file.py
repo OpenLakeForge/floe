@@ -276,6 +276,7 @@ def _typed(
         df = df.with_columns(pl.lit(None, pl.String).alias(n) for n in plan.names if n not in df.columns).select(
             plan.names
         )
+    types = df.schema  # built on each access, so not once per column
     columns = entity.schema_.columns
     config = dict(zip(plan.names, columns, strict=True))
     tag = "_e_cast_"  # the mask columns' prefix: no declared column may start with it
@@ -283,7 +284,7 @@ def _typed(
         tag = f"_{tag}"
     try:
         casts = [
-            cast_column(n, c.column_type, src.cast_mode, df.schema[n]) for n, c in zip(plan.names, columns, strict=True)
+            cast_column(n, c.column_type, src.cast_mode, types[n]) for n, c in zip(plan.names, columns, strict=True)
         ]
         # one plan for both; unlike select, with_columns broadcasts the constant masks
         masks = [m.alias(f"{tag}{n}") for n, (_, m) in zip(plan.names, casts, strict=True)]
@@ -300,7 +301,7 @@ def _typed(
     if (
         unwritable := []
         if _parquet_rejected(plan)
-        else [n for n in plan.names if not (df.schema[n].is_numeric() or df.schema[n].base_type() in _CSV_TYPES)]
+        else [n for n in plan.names if not (types[n].is_numeric() or types[n].base_type() in _CSV_TYPES)]
     ):
         df = df.with_columns(typed[n] for n in unwritable)
     if any(c.severity == "abort" and c.mask.any() for c in cast_checks):

@@ -2,6 +2,7 @@
 
 import json
 import re
+from functools import cache
 
 import polars as pl
 
@@ -97,6 +98,12 @@ def _datetime(raw: pl.Expr) -> pl.Expr:
 def _boolean(raw: pl.Expr) -> pl.Expr:
     value = raw.str.strip_chars().str.to_lowercase()
     return pl.when(value.is_in(["true", "1"])).then(True).when(value.is_in(["false", "0"])).then(False)
+
+
+@cache
+def column_dtype(column_type: str) -> pl.DataType:
+    """The dtype `cast_column` gives a column of this type."""
+    return pl.DataFrame(schema={"v": pl.String}).select(cast_column("v", column_type)[0]).schema["v"]
 
 
 def cast_column(

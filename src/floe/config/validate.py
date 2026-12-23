@@ -7,7 +7,7 @@ import polars as pl
 from pydantic import BaseModel, SecretStr
 
 from floe import __version__
-from floe.checks.cast import cast_column, decimal_type
+from floe.checks.cast import column_dtype, decimal_type
 from floe.checks.normalize import (
     normalize_name,
     output_column_mapping,
@@ -155,7 +155,7 @@ def check_value_checks(entity_name: str, c: ColumnConfig) -> None:
     keys = {k: v for k, v in c.model_dump(include=_VALUE_KEYS).items() if v is not None}
     if not keys:
         return
-    dtype = pl.DataFrame(schema={"v": pl.String}).select(cast_column("v", c.column_type)[0]).schema["v"]
+    dtype = column_dtype(c.column_type)
     for names, applies, kinds in (
         (("min", "max"), dtype.is_numeric() or dtype.is_temporal(), "int, float, decimal, date or datetime"),
         (("allowed_values",), dtype.is_integer() or dtype == pl.String, "int or string"),

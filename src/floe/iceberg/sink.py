@@ -124,7 +124,8 @@ def _reader(entity: EntityConfig, frames: Iterator[pl.DataFrame], names: list[st
     columns = entity.schema_.columns
 
     def arrow(df: pl.DataFrame) -> pa.Table:  # Iceberg has no unsigned types
-        return df.select(pl.col(n).cast(_WIDER.get(df.schema[n], df.schema[n])) for n in names).to_arrow()
+        types = df.schema  # built on each access, so not once per column
+        return df.select(pl.col(n).cast(_WIDER.get(types[n], types[n])) for n in names).to_arrow()
 
     def checked(df: pl.DataFrame) -> pl.DataFrame:
         for name, c in zip(names, columns, strict=True):
@@ -135,16 +136,16 @@ def _reader(entity: EntityConfig, frames: Iterator[pl.DataFrame], names: list[st
         return df
 
     first = checked(next(frames))  # a violation in the first chunk fails before the table is created
+    types = first.schema
     for n in names:  # no Iceberg integer holds its range: PyIceberg would write a `long` until a value overflows
-        if first.schema[n] == pl.UInt64:
+        if types[n] == pl.UInt64:
             raise FloeRunError(
                 f"entity.name={entity.name} sink.accepted.format=iceberg cannot store the uint64 column {n}: Iceberg has no unsigned integers",
                 code="run_not_supported",
             )
-    schema = arrow(first.head(0)).schema
+    fields = zip(arrow(first.head(0)).schema, columns, strict=True)
+    schema = pa.schema([f.with_nullable(c.nullable is not False) for f, c in fields])
     frames = chain([first], frames)  # `batches` must not keep `first` alive
-    for i, c in enumerate(columns):
-        schema = schema.set(i, schema.field(i).with_nullable(c.nullable is not False))
 
     def batches() -> Iterator[pa.RecordBatch]:
         for df in frames:
