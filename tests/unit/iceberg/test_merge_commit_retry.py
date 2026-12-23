@@ -339,7 +339,7 @@ def test_scd1_merge_inserts_updates_and_skips_unchanged_rows(
 def test_scd2_merge_closes_the_changed_version_and_inserts_the_new_one(
     server: tuple[RestCatalog, CatalogDefinition],
 ) -> None:
-    _, definition = server
+    catalog, definition = server
     system = ["is_current", "valid_from", "valid_to"]
     table = new_table(
         definition,
@@ -355,6 +355,57 @@ def test_scd2_merge_closes_the_changed_version_and_inserts_the_new_one(
         again = merge_scd2(con, table, reader((1, "a")), ["id"], system_columns=system)
         changed = merge_scd2(con, table, reader((1, "b")), ["id"], system_columns=system)  # fmt: skip
     assert (again.inserted_count, again.closed_count) == (0, 0)
+    assert catalog.commits == [200, 200]  # a merge with no changes commits nothing
     assert (changed.inserted_count, changed.closed_count) == (1, 1)
     history = sorted((r["v"], r["is_current"], r["valid_to"] is None) for r in rows(table))  # fmt: skip
     assert history == [("a", False, False), ("b", True, True)]
+
+
+def test_a_commit_before_the_scd2_merge_reruns_it_on_the_fresh_table(
+    server: tuple[RestCatalog, CatalogDefinition], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The changed rows are read in the MERGE's own transaction, so a rival's commit after that read is a conflict."""
+    catalog, definition = server
+    monkeypatch.setattr(merge_module, "_backoff", no_backoff)
+    system = ["is_current", "valid_from", "valid_to"]
+    table = new_table(
+        definition,
+        Schema(
+            *SCHEMA.fields,
+            NestedField(3, system[0], BooleanType()),
+            NestedField(4, system[1], TimestampType()),
+            NestedField(5, system[2], TimestampType()),
+        ),
+    )
+    rivals = [reader((2, "rival"))]
+
+    class RacedConnection:
+        """A rival commits key 2 once our changed rows are copied, before our MERGE."""
+
+        def __init__(self, con: duckdb.DuckDBPyConnection) -> None:
+            self.con = con
+
+        def __getattr__(self, name: str) -> Any:
+            return getattr(self.con, name)
+
+        def execute(self, sql: str, *args: Any) -> Any:
+            result = self.con.execute(sql, *args)
+            if sql.startswith("COPY") and rivals:
+                with open_duckdb(definition) as con:
+                    fresh = open_catalog(definition).load_table(("ns", "t"))
+                    merge_scd2(con, fresh, rivals.pop(), ["id"], system_columns=system)
+            return result
+
+    with open_duckdb(definition) as con:
+        merge_scd2(con, table, reader((1, "old")), ["id"], system_columns=system)
+        raced: Any = RacedConnection(con)
+        result = merge_scd2(raced, table, reader((1, "new"), (2, "new")), ["id"], system_columns=system)  # fmt: skip
+    assert catalog.commits == [
+        200,
+        200,
+        409,
+        200,
+    ]  # the first merge, the rival, us twice
+    assert (result.inserted_count, result.closed_count) == (2, 2)
+    current = sorted((r["id"], r["v"]) for r in rows(table) if r["is_current"])
+    assert current == [(1, "new"), (2, "new")]
