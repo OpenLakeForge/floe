@@ -1,6 +1,7 @@
 """Accepted chunks go to the sink as they are read; memory follows the chunk, not the entity."""
 
 import gc
+import json
 from collections.abc import Callable, Iterable, Iterator
 from functools import partial
 from pathlib import Path
@@ -163,3 +164,31 @@ def test_a_failure_after_parts_were_written_leaves_none_and_keeps_its_message(
     with pytest.raises(FloeRunError, match="^boom$"):
         run(tmp_path, files, mode=mode, part_bytes=CHUNK * 24)
     assert not list((tmp_path / "out" / "accepted").glob("*"))
+
+
+@pytest.mark.parametrize(("severity", "indexes"), [("reject", [3]), ("abort", [3, 24, 47])])
+def test_the_error_report_counts_rows_over_the_whole_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, severity: str, indexes: list[int]
+) -> None:
+    """Row 3 warns, rows 24 and 47 do not cast; an abort reports them all."""
+    monkeypatch.setattr(file_module, "read_csv", partial(read_csv, chunk_rows=2))
+    body = csv_rows(range(50)).replace("\n24,", "\nx,").replace("\n47,", "\nx,").replace("3,n3,3.5,", "3,n3,x,", 1)
+    config = CONFIG.replace("type: float64", "type: float64, rule_severity: {{cast_error: warn}}")
+    monkeypatch.setitem(globals(), "CONFIG", config)
+    (file,) = run(tmp_path, {"orders.csv": body}, severity=severity)["files"]
+    errors = json.loads(Path(file["output"]["errors_path"]).read_text())
+    assert [r["row_index"] for r in errors] == indexes
+
+
+def test_rejected_rows_are_not_copied_into_python_lists(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    to_list, longest = pl.Series.to_list, 0
+
+    def sized(series: pl.Series) -> list[Any]:
+        nonlocal longest
+        longest = max(longest, series.len())
+        return to_list(series)
+
+    monkeypatch.setattr(pl.Series, "to_list", sized)
+    report = run(tmp_path, {"orders.csv": csv_rows(range(500)).replace(".5,", ".5x,")})
+    assert report["results"]["rejected_total"] == 500
+    assert longest < 500

@@ -37,7 +37,7 @@ from floe.checks.unique import (
     seed_from_history,
 )
 from floe.checks.values import value_checks
-from floe.config.types import EntityConfig, PolicySeverity, rule_level
+from floe.config.types import EntityConfig, PolicySeverity, max_level, rule_level
 from floe.errors import FloeConfigError, FloeIoError, FloeRunError
 from floe.pii import apply_pii_masking
 from floe.read.avro import read_avro
@@ -187,9 +187,10 @@ def _copy_raw(plan: "Plan", source: Path, severity: str, name: str) -> str:
     return _put(plan, severity, name, source.read_bytes())
 
 
-def _error_report(plan: "Plan", stem: str, rows: list[tuple[int, str]], severity: str) -> str:
-    """`<stem>_reject_errors.json`."""
-    items = ",".join(f'{{"row_index":{i},"errors":{e}}}' for i, e in rows)
+def _error_report(plan: "Plan", stem: str, rows: list[pl.DataFrame], severity: str) -> str:
+    """`<stem>_reject_errors.json`, from each frame's row index and errors."""
+    ordered = pl.concat(rows).sort(ROW_INDEX).iter_rows()
+    items = ",".join(f'{{"row_index":{i},"errors":{e}}}' for i, e in ordered)
     return _put(plan, severity, f"{stem}_reject_errors.json", f"[{items}]".encode())
 
 
@@ -389,9 +390,10 @@ def run_file(plan: Plan, file: InputFile, path: Path, spill: Path) -> tuple[dict
     accepted: list[pl.DataFrame | Path] = []
     rejected: list[pl.DataFrame] = []
     spilled_rejected: list[Path] = []  # a Parquet rejected sink spills every chunk
-    # the rejected rows' errors, reported only when the file aborts
-    failed_rows: list[tuple[int, str]] = []
-    warned_rows: list[tuple[int, str]] = []
+    # row index and errors for the error report: the rejected rows' only when the file aborts
+    failed_rows: list[pl.DataFrame] = []
+    warned_rows: list[pl.DataFrame] = []
+    can_abort = max_level(entity) == "abort"
     aborted = False
     try:
         for offset, raw_df, ragged in chain(first, chunks):
@@ -408,8 +410,10 @@ def run_file(plan: Plan, file: InputFile, path: Path, spill: Path) -> tuple[dict
             bad_total += bad.height
             for c in checks:
                 masks.setdefault((c.rule, c.column, c.message, c.severity, c.key), []).append(c.mask)
-            failed_rows += zip(bad[ROW_INDEX].to_list(), bad[ERRORS].to_list(), strict=True)
-            warned_rows += zip((i + offset for i in warned[ROW_INDEX].to_list()), warned[ERRORS].to_list(), strict=True)
+            if can_abort and bad.height:
+                failed_rows.append(bad.select(ROW_INDEX, ERRORS))
+            if entity.sink.rejected is not None and warned.height:
+                warned_rows.append(warned.with_columns(pl.col(ROW_INDEX) + offset))
             # NULL never matches in the MERGE's ON, so a null key would be inserted again on every run
             ambiguous = [
                 c.mask
@@ -489,7 +493,7 @@ def run_file(plan: Plan, file: InputFile, path: Path, spill: Path) -> tuple[dict
     elif aborted:
         rejected_path = _copy_raw(plan, path, "abort", file.source_name)
     # the rows accepted with warnings; an aborted file accepts none, so it lists every failing row
-    errors = sorted(failed_rows + warned_rows) if aborted else warned_rows
+    errors = [*failed_rows, *warned_rows] if aborted else warned_rows
     if errors and entity.sink.rejected:
         errors_path = _error_report(plan, file.source_stem, errors, "abort" if aborted else "warn")
     plan.to_archive.append(file)
