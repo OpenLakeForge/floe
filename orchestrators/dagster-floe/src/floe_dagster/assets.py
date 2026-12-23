@@ -375,11 +375,17 @@ def _parse_finished(context: Any, result: RunResult, execution: ManifestExecutio
         context.log.warning(f"failed to parse Floe run events: {exc}")
         synthetic_status = result.status or ("success" if result.exit_code == 0 else "failed")
         return FloeRunFinished(
-            run_id=str((result.backend_metadata or {}).get("backend_run_id") or run_id or "unknown"),
+            run_id=_crashed_run_id(result, run_id),
             status=synthetic_status,
             exit_code=result.exit_code,
             summary_uri=None,
         )
+
+
+def _crashed_run_id(result: RunResult, run_id: str | None) -> str:
+    """The run id Floe logged before it stopped, which its report files are under; else the best one known."""
+    logged = next((e["run_id"] for e in parse_json_event_lines(result.stdout) if e.get("run_id")), None)
+    return str(logged or (result.backend_metadata or {}).get("backend_run_id") or run_id or "unknown")
 
 
 def _load_run_summary(context: Any, finished: FloeRunFinished, config_uri: str) -> dict[str, Any] | None:
@@ -691,7 +697,7 @@ def _make_domain_multi_asset(
                         )
             except StopIteration as stop:
                 result = stop.value
-        finished = _parse_finished(context, result, execution, run_id)
+        finished = _parse_finished(context, result, execution, floe_run_id)
         summary = _load_run_summary(context, finished, config_uri)
         run_failed = (
             result.exit_code != 0

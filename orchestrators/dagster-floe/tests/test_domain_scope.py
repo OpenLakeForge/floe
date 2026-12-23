@@ -13,7 +13,7 @@ from dagster import AssetKey, AssetSelection, DagsterInstance, materialize
 from floe_dagster.asset_checks import FLOE_CHECK_NAMES
 from floe_dagster.assets import build_floe_asset_defs
 from floe_dagster.definitions import build_definitions_from_manifest_paths
-from floe_dagster.runner import LocalRunner
+from floe_dagster.runner import LocalRunner, Runner, RunResult
 
 FIXTURE = Path(__file__).parent / "fixtures" / "manifest.json"
 NAMES = ["orders", "returns", "refunds"]
@@ -102,6 +102,7 @@ def _run(
     instance: DagsterInstance | None = None,
     reports: dict[str, dict[str, Any]] | None = None,
     follow: Callable[[], Iterator[dict]] | None = None,
+    crash: bool = False,
     **manifest_kw: Any,
 ):
     """Materialize with the Kubernetes client mocked; returns the result and the Job API mock."""
@@ -126,7 +127,7 @@ def _run(
         "summary_uri": _summary(tmp_path, statuses, reports),
     }
     core_api.list_namespaced_pod.return_value.items = [{"metadata": {"name": "pod-1"}}]
-    end_read = "\n".join(json.dumps(e) for e in [*(events or []), finished])
+    end_read = "\n".join(json.dumps(e) for e in [*(events or []), *([] if crash else [finished])])
 
     def pod_log(**kwargs):
         return _Followed(follow()) if kwargs.get("follow") and follow else end_read
@@ -218,6 +219,36 @@ def test_domain_scope_failed_entity_fails_alone_and_the_ones_before_it_materiali
     [failure] = [e for e in result.all_events if e.event_type_value == "STEP_FAILURE"]
     message = failure.event_specific_data.error.message
     assert "entities returns; not run: refunds" in message
+
+
+def _check_run_ids(result) -> set[str]:
+    return {str(c.metadata["run_id"].value) for c in result.get_asset_check_evaluations()}
+
+
+def test_a_crashed_domain_run_reports_the_run_id_floe_logged(tmp_path: Path) -> None:
+    events = [{"event": "run_started", "run_id": "2026-01-02T03-04-05Z", "config": "c", "report_base": "r"}]
+    result, jobs_api = _run(tmp_path, {}, exit_code=1, events=events, crash=True)
+    assert not result.success
+    assert _check_run_ids(result) == {"2026-01-02T03-04-05Z"}
+
+    result, jobs_api = _run(tmp_path, {}, exit_code=1, crash=True)  # it died before its first event
+    job = jobs_api.create_namespaced_job.call_args.kwargs["body"]["metadata"]["name"]
+    assert _check_run_ids(result) == {job}
+
+
+def test_a_crashed_domain_run_without_a_backend_reports_the_run_id_it_was_given(tmp_path: Path) -> None:
+    given: list[str | None] = []
+
+    class Crashing(LocalRunner):
+        def run_floe_entities(self, config_uri, run_id, *args, **kwargs) -> RunResult:
+            given.append(run_id)
+            return RunResult(stdout="", stderr="", exit_code=1)
+
+        stream_floe_entities = Runner.stream_floe_entities
+
+    assets, sources, _ = build_floe_asset_defs(manifest_path=str(_manifest(tmp_path)), runner=Crashing())
+    result = materialize([*assets, *sources], raise_on_error=False)
+    assert _check_run_ids(result) == set(given)
 
 
 def test_domain_scope_failure_carries_the_failure_report_evidence(tmp_path: Path) -> None:
