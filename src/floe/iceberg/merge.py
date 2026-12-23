@@ -180,26 +180,27 @@ def run_merge(
 ) -> tuple[int, ...]:
     """The counts, then one MERGE per staged file, all in one transaction (one catalog commit).
 
-    With `changed` (SCD2), each file's changed rows are copied next to it before any MERGE.
+    With `changed` (SCD2), each file's changed rows are copied next to it before any MERGE. The counts and
+    the copies read the snapshot the MERGE commits against, so a rival's commit in between is a conflict.
     """
-    counts = con.execute(count, [files]).fetchone()
-    assert counts is not None  # an aggregate always returns one row
-    # nothing to insert, update or close: no MERGE, so no snapshot
-    if counts[0] or counts[1]:
-        params = [
-            [f] if changed is None else [f, f"{f}.changed.parquet"] for f in files
-        ]
-        if changed is not None:
-            for p in params:
-                con.execute(changed, p)
-        con.begin()
-        try:
+    con.begin()
+    try:
+        counts = con.execute(count, [files]).fetchone()
+        assert counts is not None  # an aggregate always returns one row
+        # nothing to insert, update or close: no MERGE, so no snapshot
+        if counts[0] or counts[1]:
+            params = [
+                [f] if changed is None else [f, f"{f}.changed.parquet"] for f in files
+            ]
+            if changed is not None:
+                for p in params:
+                    con.execute(changed, p)
             for p in params:
                 con.execute(merge, p)
-        except BaseException:
-            con.rollback()
-            raise
-        con.commit()  # a failed commit has already ended the transaction: no rollback
+    except BaseException:
+        con.rollback()
+        raise
+    con.commit()  # a failed commit has already ended the transaction: no rollback
     return counts
 
 
