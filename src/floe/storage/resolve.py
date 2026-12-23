@@ -82,6 +82,10 @@ def resolve_path(  # noqa: C901 -- older than the limit, see #1679
         bucket, key = parse_s3_uri(raw)
         if bucket != definition.bucket:
             raise FloeConfigError(f"storage {definition.name} bucket mismatch: {bucket}", code="config_invalid_value")
+    elif "://" in raw:
+        raise FloeConfigError(
+            f"{field} must use an s3:// uri for s3 storage {definition.name} (got {raw})", code="config_invalid_value"
+        )
     else:
         key = "/".join(p for p in ((definition.prefix or "").strip("/"), raw.lstrip("/")) if p)
     return f"s3://{definition.bucket}/{key}" if key else f"s3://{definition.bucket}", definition

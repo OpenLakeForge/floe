@@ -49,6 +49,8 @@ def test_local_and_s3_uris() -> None:
     assert resolve_path(config, Path("/c"), "lake", "s3://b/k", "f")[0] == "s3://b/k"
     with pytest.raises(FloeConfigError, match="storage lake bucket mismatch: x"):
         resolve_path(config, Path("/c"), "lake", "s3://x/k", "f")
+    with pytest.raises(FloeConfigError, match=r"f must use an s3:// uri for s3 storage lake \(got gs://b/k\)"):
+        resolve_path(config, Path("/c"), "lake", "gs://b/k", "f")
 
 
 def adls(prefix: str | None = None, endpoint: str | None = None) -> StorageDefinition:

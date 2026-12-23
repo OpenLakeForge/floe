@@ -31,7 +31,6 @@ from floe.storage.resolve import read_object, resolve_path
 
 Json = dict[str, Any]
 _ENV_REF = r"\$\{[^{}]+\}"
-_REMOTE = ("s3://", "gs://", "gcs://", "abfs://", "abfss://", "az://")
 
 
 def _sorted(value: object) -> Any:
@@ -85,46 +84,24 @@ class _Context(NamedTuple):
     resolved_uri_paths: bool
 
 
-def _s3_uri(bucket: str, prefix: str | None, raw: str) -> str | None:
-    """`resolve_s3_uri`: the bucket-qualified URI, or None when the URI names another bucket."""
-    uri_bucket, _, uri_key = raw.removeprefix("s3://").partition("/")
-    if raw.startswith("s3://") and uri_bucket:
-        if uri_bucket != bucket:
-            return None
-        return f"s3://{bucket}/{uri_key}" if uri_key else f"s3://{bucket}"
-    key = "/".join(p for p in ((prefix or "").strip("/"), raw.lstrip("/")) if p)
-    return f"s3://{bucket}/{key}" if key else f"s3://{bucket}"
-
-
 class _Target:
-    """`resolve_or_raw`: the resolved URI, else the raw path as typed."""
+    """The location the run uses, from the run's own resolver."""
 
     def __init__(
         self,
         ctx: _Context,
         target: SourceConfig | SinkTarget | ArchiveTarget | ReportConfig,
+        storage: str | None = None,
     ) -> None:
-        storages, self.raw = ctx.storages, target.path
-        name = target.storage or (storages.default if storages else "local")
-        definition = storages and next((d for d in storages.definitions if d.name == name), None)
-        kind = definition.type if definition else "local" if not storages else None
-        uri = None
-        if kind == "local" and not self.raw.startswith(_REMOTE):
-            uri = f"local://{normalize_local_path(ctx.config_dir / self.raw)}"
-        elif kind == "s3" and definition and definition.bucket is not None:
-            uri = _s3_uri(definition.bucket, definition.prefix, self.raw)
-        elif definition and definition.type in ("adls", "gcs"):
-            # the run's own resolver: a manifest URI is the location the run writes
-            uri = resolve_path(ctx.storages, ctx.config_dir, name, self.raw, "path")[0]
-        self.resolved = uri is not None
-        self.storage = name if uri else target.storage or "local"
-        self.uri = uri or self.raw
+        storages = ctx.storages
+        self.storage = target.storage or storage or (storages and storages.default) or "local"
+        self.uri = resolve_path(storages, ctx.config_dir, self.storage, target.path, "path")[0]
         # `--manifest-path-mode resolved-uri`: a resolved path is recorded as its URI, minus `local://`
-        self.path = self.uri.removeprefix("local://") if ctx.resolved_uri_paths and uri else self.raw
+        self.path = self.uri.removeprefix("local://") if ctx.resolved_uri_paths else target.path
 
     def json(self, fmt: str | None = None) -> Json:
         fields = {"storage": self.storage, "uri": self.uri, "path": self.path}
-        return ({"format": fmt} if fmt else {}) | fields | {"resolved": self.resolved}
+        return ({"format": fmt} if fmt else {}) | fields | {"resolved": True}
 
 
 def _pii_key(entity: EntityConfig, column: PiiColumn) -> str | None:
@@ -221,7 +198,7 @@ def _entity(entity: EntityConfig, ctx: _Context, default_domain: str | None) -> 
             "sinks": {
                 "accepted": _sink(ctx, sink.accepted),
                 "rejected": sink.rejected and _sink(ctx, sink.rejected),
-                "archive": sink.archive and _Target(ctx, sink.archive).json(),
+                "archive": sink.archive and _Target(ctx, sink.archive, entity.source.storage).json(),
             },
             "runner": entity.runner,
             **_put(

@@ -1,6 +1,7 @@
 """Entity validation, ported from `config/validate.rs` (`validate_sink`, `validate_schema` and their helpers)."""
 
 import re
+from pathlib import Path
 from typing import cast
 
 import polars as pl
@@ -38,6 +39,7 @@ from floe.extras import require
 from floe.pii import token_n
 from floe.read.json import parse_selector as parse_json_selector
 from floe.read.xml import parse_selector
+from floe.storage.resolve import resolve_path
 
 MIN_VERSION = (0, 1)
 QUALIFIED_VERSION = (0, 3)
@@ -1218,6 +1220,21 @@ def _check_report_lineage(config: RootConfig) -> None:
         check_lineage(lineage, "lineage")
 
 
+def _check_paths(config: RootConfig) -> None:
+    """Each path lies in its storage, by the run's own resolver; the config's directory does not matter here."""
+    report = config.report
+    resolve_path(config.storages, Path(), report.storage, report.path, "report.storage")
+    for e in config.entities:
+        sink = e.sink
+        for field, storage, path in (
+            ("source", e.source.storage, e.source.path),
+            ("sink.accepted", sink.accepted.storage, sink.accepted.path),
+            *([("sink.rejected", sink.rejected.storage, sink.rejected.path)] if sink.rejected else []),
+            *([("sink.archive", e.source.storage, sink.archive.path)] if sink.archive else []),
+        ):
+            resolve_path(config.storages, Path(), storage, path, f"entity.name={e.name} {field}.storage")
+
+
 def validate_entities(config: RootConfig) -> None:
     version = config_version(config.version)
     if version < MIN_VERSION:
@@ -1269,6 +1286,7 @@ def validate_entities(config: RootConfig) -> None:
                 "sink.accepted.format=iceberg requires sink.accepted.iceberg with a catalog in 0.8",
                 code="config_missing_key",
             )
+    _check_paths(config)
 
 
 def validate_config(config: RootConfig) -> None:

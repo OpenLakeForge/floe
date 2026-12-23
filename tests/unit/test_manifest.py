@@ -11,6 +11,7 @@ import pytest
 import yaml
 from botocore.stub import ANY, Stubber
 
+import floe
 from floe import __version__
 from floe._cli import main
 from floe.manifest import detect_runtime
@@ -131,6 +132,31 @@ report: {{path: rep}}
     assert entity["source"]["uri"] == f"{root}/base/in/a.csv"
     assert entity["source"]["resolved"] is True
     assert doc["report_base_uri"] == f"{root}/base/rep"
+
+
+def test_an_archive_is_recorded_on_the_source_storage(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """As `floe run -c` writes it: a replay on the default storage failed after the sink had committed."""
+    storages = "[{name: loc, type: local}, {name: lake, type: s3, bucket: b, region: r}]"
+    config = f"""\
+version: "0.3"
+storages: {{default: lake, definitions: {storages}}}
+domains: [{{name: d}}]
+entities:
+  - name: a
+    domain: d
+    source: {{format: csv, path: in, storage: loc}}
+    sink: {{accepted: {{format: parquet, path: out, storage: loc}}, archive: {{path: arch}}}}
+    policy: {{severity: warn}}
+    schema: {{columns: [{{name: id, type: int64}}]}}
+report: {{path: rep, storage: loc}}
+"""
+    (tmp_path / "in").mkdir()
+    (tmp_path / "in/a.csv").write_text("id\n1\n")
+    archive = manifest_of(tmp_path, monkeypatch, config)["entities"][0]["sinks"]["archive"]
+    assert (archive["storage"], archive["uri"]) == ("loc", f"local://{tmp_path}/arch")
+    outcome = floe.run_manifest(str(tmp_path / "manifest.json"))
+    assert outcome.summary["run"]["status"] == "success"
+    assert len(list((tmp_path / "arch").rglob("*.csv"))) == 1
 
 
 def test_manifest_adls_uri_naming_another_container_fails(
