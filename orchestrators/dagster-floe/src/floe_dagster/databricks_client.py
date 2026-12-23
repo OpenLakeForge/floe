@@ -6,10 +6,13 @@ Primary auth model: service principal OAuth bearer token supplied by caller.
 from __future__ import annotations
 
 import json
+import logging
 import time
 from dataclasses import dataclass
 from typing import Any, Protocol
 from urllib.parse import urlencode
+
+_log = logging.getLogger(__name__)
 
 # Bumped whenever floe materially changes the job-settings shape it produces.
 # Stored on the Databricks job as a tag so we can detect drift without comparing
@@ -139,6 +142,13 @@ class DatabricksJobsClient:
             if time.monotonic() >= deadline:
                 raise TimeoutError(f"databricks run {run_id} did not reach terminal state within {timeout_seconds}s")
             time.sleep(max(1, poll_interval_seconds))
+
+    def cancel_run(self, run_id: int) -> None:
+        """Best effort: a failure is logged and must not mask the error being raised."""
+        try:
+            self._call("POST", "/api/2.1/jobs/runs/cancel", {"run_id": run_id})
+        except Exception:  # noqa: BLE001 -- whatever refused the cancel, the caller's own error is the one to report
+            _log.warning("could not cancel Databricks run %s", run_id, exc_info=True)
 
     def _find_job_by_name(self, job_name: str) -> dict[str, Any] | None:
         limit = 25

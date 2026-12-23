@@ -16,6 +16,7 @@ All notable changes to Floe are documented in this file.
 - A JSON or XML column read from a nested `source`, such as `{name: user_id, source: user.id}`, is no longer null when the file also has an undeclared top-level field with the column's name (#1684).
 - A large config is parsed about five times faster (#1723), with the same values and error messages.
 - **airflow-floe:** a task that runs several entities no longer publishes the whole run's counts on each entity's asset event; without a readable run summary they are null (#1688). A `databricks_job` run reports its counts as null instead of 0, so the counts in the `floe.airflow.run.v1` payload can now be null.
+- **dagster-floe, airflow-floe:** a `databricks_job` run is cancelled when its task times out, fails to read its status, or is interrupted or killed (#1740). It used to keep running, and a retry waited behind it.
 - **airflow-floe:** a `kubernetes_job` run whose log has no `run_finished` event reports its counts as null instead of 0 (#1696).
 
 ## v1.8.0

@@ -6,7 +6,9 @@ import sys
 import tempfile
 import types
 import unittest
+from dataclasses import replace
 from pathlib import Path
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 
@@ -32,6 +34,7 @@ def _install_airflow_stub() -> None:
 _install_airflow_stub()
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
+from airflow_floe.databricks_client import DatabricksRunResult
 from airflow_floe.hooks import FloeManifestHook
 from airflow_floe.manifest import ManifestExecution, ManifestRunnerDefinition
 from airflow_floe.operators import FloeRunHook, FloeRunOperator, _floe_run_id
@@ -610,6 +613,42 @@ class ManifestRoutingTests(unittest.TestCase):
             }
             with patch("airflow_floe.operators.run_kubernetes_job", return_value=payload):
                 self.assertEqual(operator.execute({}), payload)
+
+    def _killed_databricks_task(self, kill_during: str) -> Any:
+        """Runs a Databricks task that Airflow kills during one client call; returns the client mock."""
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.dict("os.environ", {"FLOE_DATABRICKS_OAUTH_TOKEN": "token"}),
+            patch("airflow_floe.databricks_runner.DatabricksJobsClient") as client_cls,
+        ):
+            operator = self._remote_operator(tmp, "databricks_job")
+            context = operator.manifest_context
+            [(name, definition)] = context.manifest.runners.definitions.items()
+            context.manifest.runners.definitions[name] = replace(
+                definition,
+                workspace_url="https://adb.example.com",
+                existing_cluster_id="c",
+                config_uri="dbfs:/config.yml",
+                python_file_uri="dbfs:/entry.py",
+            )
+            client = client_cls.return_value
+            canceled = DatabricksRunResult(77, "TERMINATED", "CANCELED", None, None)
+            results = {"run_now": 77, "poll_run_to_terminal": canceled}
+            for call, result in results.items():
+                getattr(client, call).return_value = result
+            # Airflow calls `on_kill` from its signal handler, then the interrupted call goes on
+            getattr(client, kill_during).side_effect = lambda **_: (operator.on_kill(), results[kill_during])[1]
+            with self.assertRaises(RuntimeError):
+                operator.execute({})
+            return client
+
+    def test_on_kill_cancels_the_databricks_run(self) -> None:
+        self._killed_databricks_task("poll_run_to_terminal").cancel_run.assert_called_once_with(77)
+
+    def test_a_kill_while_the_databricks_run_starts_cancels_it_and_stops(self) -> None:
+        client = self._killed_databricks_task("run_now")
+        client.cancel_run.assert_called_once_with(77)
+        client.poll_run_to_terminal.assert_not_called()
 
     def test_databricks_job_failed_fails_task(self) -> None:
         for status, backend_status in (("failed", "FAILED"), ("timeout", None)):

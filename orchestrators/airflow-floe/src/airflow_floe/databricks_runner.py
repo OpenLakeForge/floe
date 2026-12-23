@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import os
 import time
+from collections.abc import Callable
+from functools import partial
 from typing import Any
 
 from .databricks_client import DatabricksJobsClient, DatabricksJobSpec
@@ -15,7 +17,9 @@ def run_databricks_job(
     cmd_args: list[str],
     runner: ManifestRunnerDefinition,
     entities: list[str] | None,
+    on_started: Callable[[Callable[[], None]], None] | None = None,
 ) -> dict[str, Any]:
+    """`on_started` receives a callback that cancels the run, for Airflow's `on_kill`."""
     workspace_url = runner.workspace_url
     existing_cluster_id = runner.existing_cluster_id
     config_uri = runner.config_uri
@@ -51,11 +55,18 @@ def run_databricks_job(
     try:
         job_id = client.ensure_domain_job(spec)
         run_id = client.run_now(job_id=job_id, parameters=spec.parameters)
-        terminal = client.poll_run_to_terminal(
-            run_id=run_id,
-            poll_interval_seconds=spec.poll_interval_seconds,
-            timeout_seconds=spec.timeout_seconds,
-        )
+        if on_started is not None:
+            on_started(partial(client.cancel_run, run_id))
+        try:
+            terminal = client.poll_run_to_terminal(
+                run_id=run_id,
+                poll_interval_seconds=spec.poll_interval_seconds,
+                timeout_seconds=spec.timeout_seconds,
+            )
+        except BaseException:
+            # an interrupt, an error or the poll timeout leaves a run nobody watches: it would keep writing
+            client.cancel_run(run_id)
+            raise
     except TimeoutError as exc:
         return _infra_failure_payload(
             status="timeout",

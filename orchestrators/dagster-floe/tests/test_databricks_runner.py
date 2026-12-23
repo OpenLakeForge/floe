@@ -9,9 +9,16 @@ from floe_dagster.manifest import ManifestRunnerDefinition
 
 
 class FakeDatabricksClient:
-    def __init__(self, terminal: DatabricksRunResult | None = None, exc: Exception | None = None) -> None:
+    def __init__(
+        self,
+        terminal: DatabricksRunResult | None = None,
+        exc: Exception | None = None,
+        poll_exc: BaseException | None = None,
+    ) -> None:
         self._terminal = terminal
         self._exc = exc
+        self._poll_exc = poll_exc
+        self.cancelled: list[int] = []
         self.last_run_now: dict[str, object] | None = None
         self.last_spec = None
 
@@ -27,10 +34,13 @@ class FakeDatabricksClient:
 
     def poll_run_to_terminal(self, *, run_id, poll_interval_seconds, timeout_seconds):  # type: ignore[no-untyped-def]
         del run_id, poll_interval_seconds, timeout_seconds
-        if self._exc is not None:
-            raise self._exc
+        if self._poll_exc is not None:
+            raise self._poll_exc
         assert self._terminal is not None
         return self._terminal
+
+    def cancel_run(self, run_id):  # type: ignore[no-untyped-def]
+        self.cancelled.append(run_id)
 
 
 def _runner(**overrides) -> ManifestRunnerDefinition:
@@ -271,3 +281,32 @@ def test_fallback_used_when_no_auth_ref(monkeypatch) -> None:
         monkeypatch.setattr(runner_mod, "DatabricksJobsClient", original_cls)
 
     assert captured["token"] == "fallback"
+
+
+@pytest.mark.parametrize(
+    ("poll_exc", "status"), [(TimeoutError("too long"), STATUS_TIMEOUT), (ConnectionError("down"), STATUS_FAILED)]
+)
+def test_a_run_is_cancelled_when_polling_fails(monkeypatch, poll_exc: Exception, status: str) -> None:
+    monkeypatch.setenv("DATABRICKS_TOKEN", "token")
+    client = FakeDatabricksClient(poll_exc=poll_exc)
+    result = run_databricks_job(["floe", "run"], entity="orders", runner=_runner(), client=client)
+    assert (result.status, result.failure_reason) == (status, str(poll_exc))
+    assert client.cancelled == [456]
+
+
+def test_a_run_is_cancelled_when_the_step_is_interrupted(monkeypatch) -> None:
+    monkeypatch.setenv("DATABRICKS_TOKEN", "token")
+    client = FakeDatabricksClient(poll_exc=KeyboardInterrupt())
+    with pytest.raises(KeyboardInterrupt):
+        run_databricks_job(["floe", "run"], entity="orders", runner=_runner(), client=client)
+    assert client.cancelled == [456]
+
+
+def test_nothing_is_cancelled_when_no_run_is_left_going(monkeypatch) -> None:
+    monkeypatch.setenv("DATABRICKS_TOKEN", "token")
+    ended = FakeDatabricksClient(DatabricksRunResult(456, "TERMINATED", "FAILED", "boom", None))
+    never_started = FakeDatabricksClient(exc=RuntimeError("jobs api unavailable"))
+    for client in (ended, never_started):
+        result = run_databricks_job(["floe", "run"], entity="orders", runner=_runner(), client=client)
+        assert result.status == STATUS_FAILED
+        assert client.cancelled == []
