@@ -115,9 +115,7 @@ class ManifestLoaderTests(unittest.TestCase):
             ["sales.customers", "sales.order_lines", "sales.orders"],
         )
         context = build_dag_manifest_context(str(FIXTURES / "business_contract_manifest.json"))
-        self.assertEqual(
-            context.entity_names, ["sales.customers", "sales.order_lines", "sales.orders"]
-        )
+        self.assertEqual(context.entity_names, ["sales.customers", "sales.order_lines", "sales.orders"])
 
     def test_load_manifest_accepts_floe_0_9(self) -> None:
         payload = self._manifest_payload()

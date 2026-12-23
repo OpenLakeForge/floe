@@ -287,9 +287,7 @@ class BuildJobSpecTests(unittest.TestCase):
 
 class MapK8sJobStatusTests(unittest.TestCase):
     def test_complete_condition_is_succeeded(self) -> None:
-        job = _make_job_status(
-            succeeded=1, conditions=[{"type": "Complete", "status": "True", "reason": ""}]
-        )
+        job = _make_job_status(succeeded=1, conditions=[{"type": "Complete", "status": "True", "reason": ""}])
         self.assertEqual(map_k8s_job_status(job), STATUS_SUCCEEDED)
 
     def test_succeeded_count_without_condition_is_succeeded(self) -> None:
@@ -327,9 +325,7 @@ class MapK8sJobStatusTests(unittest.TestCase):
 
     def test_condition_complete_false_does_not_succeed(self) -> None:
         # condition present but status=False — should not count as terminal
-        job = _make_job_status(
-            active=1, conditions=[{"type": "Complete", "status": "False", "reason": ""}]
-        )
+        job = _make_job_status(active=1, conditions=[{"type": "Complete", "status": "False", "reason": ""}])
         self.assertEqual(map_k8s_job_status(job), STATUS_RUNNING)
 
 
@@ -347,9 +343,7 @@ class _ApiError(Exception):
 
 
 class RunKubernetesJobTests(unittest.TestCase):
-    def _runner(
-        self, *, timeout_seconds: int = 300, poll_interval_seconds: int = 1
-    ) -> ManifestRunnerDefinition:
+    def _runner(self, *, timeout_seconds: int = 300, poll_interval_seconds: int = 1) -> ManifestRunnerDefinition:
         return ManifestRunnerDefinition(
             runner_type="kubernetes_job",
             image="floe-runner:latest",
@@ -403,9 +397,7 @@ class RunKubernetesJobTests(unittest.TestCase):
             poll_responses=[
                 _make_job_status(
                     failed=1,
-                    conditions=[
-                        {"type": "Failed", "status": "True", "reason": "BackoffLimitExceeded"}
-                    ],
+                    conditions=[{"type": "Failed", "status": "True", "reason": "BackoffLimitExceeded"}],
                 ),
             ]
         )
@@ -507,9 +499,7 @@ class RunKubernetesJobTests(unittest.TestCase):
         jobs_api.read_namespaced_job.side_effect = KeyboardInterrupt
         jobs_api.delete_namespaced_job.side_effect = lambda *a, **k: order.append("delete")
         core_api = _make_mock_core_api()
-        core_api.read_namespaced_pod_log.side_effect = lambda **k: (
-            order.append("logs") or "last words"
-        )
+        core_api.read_namespaced_pod_log.side_effect = lambda **k: order.append("logs") or "last words"
         with (
             self.assertRaises(KeyboardInterrupt),
             self.assertLogs("airflow_floe.kubernetes_runner", "WARNING") as logged,
@@ -733,9 +723,7 @@ class RunKubernetesJobTests(unittest.TestCase):
             )
 
         call_kwargs = jobs_api.create_namespaced_job.call_args
-        self.assertEqual(
-            call_kwargs.kwargs.get("namespace") or call_kwargs[1].get("namespace"), "data"
-        )
+        self.assertEqual(call_kwargs.kwargs.get("namespace") or call_kwargs[1].get("namespace"), "data")
 
     def test_job_name_derived_from_entity(self) -> None:
         jobs_api = _make_mock_jobs_api(poll_responses=[_make_job_status(succeeded=1)])
@@ -883,9 +871,7 @@ class OperatorKubernetesRoutingTests(unittest.TestCase):
         from airflow_floe.operators import FloeRunOperator
         from airflow_floe.runtime import build_dag_manifest_context
 
-        jobs_api = _make_mock_jobs_api(
-            poll_responses=[_make_job_status(active=1), _make_job_status(succeeded=1)]
-        )
+        jobs_api = _make_mock_jobs_api(poll_responses=[_make_job_status(active=1), _make_job_status(succeeded=1)])
         core_api = _make_mock_core_api(logs=_run_finished_line())
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
@@ -895,9 +881,7 @@ class OperatorKubernetesRoutingTests(unittest.TestCase):
                 task_id="run_k8s",
                 config_path=str(config_path),
                 entities=["orders"],
-                manifest_context=build_dag_manifest_context(
-                    str(self._write_k8s_manifest(base, config_path))
-                ),
+                manifest_context=build_dag_manifest_context(str(self._write_k8s_manifest(base, config_path))),
             )
             # SIGTERM arrives while the poll sleeps; Airflow calls on_kill and the poll goes on
             with (
@@ -924,9 +908,7 @@ class OperatorKubernetesRoutingTests(unittest.TestCase):
             task_id="run_k8s",
             config_path=str(config_path),
             entities=["orders"],
-            manifest_context=build_dag_manifest_context(
-                str(self._write_k8s_manifest(base, config_path))
-            ),
+            manifest_context=build_dag_manifest_context(str(self._write_k8s_manifest(base, config_path))),
         )
 
     def test_a_kill_while_the_job_is_created_deletes_it_and_stops(self) -> None:
@@ -982,9 +964,7 @@ class OperatorKubernetesRoutingTests(unittest.TestCase):
         import tempfile
 
         order: list[str] = []
-        jobs_api = _make_mock_jobs_api(
-            poll_responses=[_make_job_status(active=1), _make_job_status(succeeded=1)]
-        )
+        jobs_api = _make_mock_jobs_api(poll_responses=[_make_job_status(active=1), _make_job_status(succeeded=1)])
         jobs_api.delete_namespaced_job.side_effect = lambda *a, **k: order.append("delete")
         core_api = _make_mock_core_api()
         # a stalled API: the diagnostic reads must not stand in front of the delete
@@ -1011,9 +991,7 @@ class OperatorKubernetesRoutingTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             operator = self._k8s_operator(Path(tmp))
             # SIGTERM lands while the finished Job's log is read
-            core_api.read_namespaced_pod_log.side_effect = lambda **k: (
-                operator.on_kill() or _run_finished_line()
-            )
+            core_api.read_namespaced_pod_log.side_effect = lambda **k: operator.on_kill() or _run_finished_line()
             with patch(
                 "airflow_floe.operators.run_kubernetes_job",
                 functools.partial(run_kubernetes_job, jobs_api=jobs_api, core_api=core_api),
@@ -1046,9 +1024,7 @@ class OperatorKubernetesRoutingTests(unittest.TestCase):
 
         body = jobs_api.create_namespaced_job.call_args.kwargs["body"]
         key = body["metadata"]["labels"]["floe-task"]
-        self.assertEqual(
-            jobs_api.list_namespaced_job.call_args.kwargs["label_selector"], f"floe-task={key}"
-        )
+        self.assertEqual(jobs_api.list_namespaced_job.call_args.kwargs["label_selector"], f"floe-task={key}")
         jobs_api.delete_namespaced_job.assert_called_once_with(
             "floe-orders-orphan01", "data", propagation_policy="Foreground", _request_timeout=1
         )

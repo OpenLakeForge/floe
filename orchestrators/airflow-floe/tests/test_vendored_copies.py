@@ -9,9 +9,7 @@ _PKG = Path(__file__).resolve().parents[1] / "src" / "airflow_floe"
 _CANONICAL_PKG = Path(__file__).resolve().parents[2] / "dagster-floe" / "src" / "floe_dagster"
 
 
-@unittest.skipUnless(
-    _CANONICAL_PKG.is_dir(), "dagster-floe is not next to this package (installed sdist)"
-)
+@unittest.skipUnless(_CANONICAL_PKG.is_dir(), "dagster-floe is not next to this package (installed sdist)")
 class VendoredCopiesTest(unittest.TestCase):
     def test_copies_match_dagster_canonical(self) -> None:
         for name in ("databricks_client.py", "k8s_status.py"):

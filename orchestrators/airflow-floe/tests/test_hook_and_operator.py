@@ -142,9 +142,7 @@ class HookAndOperatorTests(unittest.TestCase):
 
     def test_run_hook_build_args_from_manifest_execution(self) -> None:
         hook = FloeRunHook(floe_cmd=None)
-        execution = ManifestExecution.from_dict(
-            _execution_and_runners("/tmp/config.yml")["execution"]
-        )
+        execution = ManifestExecution.from_dict(_execution_and_runners("/tmp/config.yml")["execution"])
         args = hook.build_args(
             "/tmp/config.yml",
             entities=["orders", "customer"],
@@ -197,9 +195,7 @@ class HookAndOperatorTests(unittest.TestCase):
 
     def test_build_args_unrendered_token_raises(self) -> None:
         with self.assertRaisesRegex(ValueError, r"\{manifest_uri\}"):
-            FloeRunHook().build_args(
-                "/tmp/config.yml", execution=self._generated_execution(), manifest_uri=None
-            )
+            FloeRunHook().build_args("/tmp/config.yml", execution=self._generated_execution(), manifest_uri=None)
 
     def test_remote_runner_rejects_local_manifest_path(self) -> None:
         runner = ManifestRunnerDefinition.from_dict({"type": "kubernetes_job"})
@@ -448,9 +444,7 @@ class HookAndOperatorTests(unittest.TestCase):
 class ManifestRoutingTests(unittest.TestCase):
     """Tests for manifest-driven execution routing in FloeRunOperator / FloeManifestHook."""
 
-    def _write_manifest_with_runner_type(
-        self, base: Path, config_path: Path, runner_type: str
-    ) -> Path:
+    def _write_manifest_with_runner_type(self, base: Path, config_path: Path, runner_type: str) -> Path:
         manifest_path = base / "manifest.airflow.json"
         payload = {
             "spec_version": "0.8",
@@ -518,9 +512,7 @@ class ManifestRoutingTests(unittest.TestCase):
             base = Path(tmp)
             config_path = base / "config.yml"
             config_path.write_text("version: v1\n", encoding="utf-8")
-            manifest_path = self._write_manifest_with_runner_type(
-                base, config_path, "local_process"
-            )
+            manifest_path = self._write_manifest_with_runner_type(base, config_path, "local_process")
 
             from airflow_floe.runtime import build_dag_manifest_context
 

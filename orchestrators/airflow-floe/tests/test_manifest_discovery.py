@@ -33,9 +33,7 @@ class ManifestDiscoveryTests(unittest.TestCase):
             (base / "sales_data.manifest.json").write_text("{}", encoding="utf-8")
 
             specs = discover_manifest_dag_specs(str(base))
-            self.assertEqual(
-                [spec.dag_id for spec in specs], ["floe_sales_data", "floe_sales_data_2"]
-            )
+            self.assertEqual([spec.dag_id for spec in specs], ["floe_sales_data", "floe_sales_data_2"])
 
     def test_discover_manifest_dag_specs_returns_empty_for_missing_dir(self) -> None:
         specs = discover_manifest_dag_specs("/definitely/missing/path")

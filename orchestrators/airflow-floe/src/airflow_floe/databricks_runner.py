@@ -22,17 +22,14 @@ def run_databricks_job(
     python_file_uri = runner.python_file_uri
     if not workspace_url or not existing_cluster_id or not config_uri or not python_file_uri:
         raise ValueError(
-            "databricks_job runner requires workspace_url, existing_cluster_id, "
-            "config_uri and python_file_uri"
+            "databricks_job runner requires workspace_url, existing_cluster_id, config_uri and python_file_uri"
         )
 
     auth_ref = _extract_oauth_ref(runner.auth)
     oauth_token = _resolve_oauth_token(auth_ref)
     domain = _resolve_domain(entities)
     env_name = _resolve_env_name(runner.env_parameters)
-    job_name = _render_job_name(
-        runner.job_name or "floe-{domain}-{env}", domain=domain, env=env_name
-    )
+    job_name = _render_job_name(runner.job_name or "floe-{domain}-{env}", domain=domain, env=env_name)
 
     client = DatabricksJobsClient(
         http_client=_RequestsHttpClient(),
@@ -138,8 +135,7 @@ def _resolve_domain(entities: list[str] | None) -> str:
     domains = {entity.split(".", 1)[0] for entity in dotted}
     if len(domains) > 1:
         raise ValueError(
-            "databricks_job runner expects entities from one domain per run; "
-            f"got domains: {sorted(domains)}"
+            f"databricks_job runner expects entities from one domain per run; got domains: {sorted(domains)}"
         )
     return next(iter(domains), "default")
 
@@ -169,8 +165,7 @@ def _resolve_oauth_token(auth_ref: str | None) -> str:
             if resolved:
                 return resolved
             raise ValueError(
-                f"databricks oauth token env var '{env_var}' "
-                f"(from auth.service_principal_oauth_ref) not found"
+                f"databricks oauth token env var '{env_var}' (from auth.service_principal_oauth_ref) not found"
             )
         raise ValueError(
             "databricks oauth reference is not directly resolvable by airflow-floe; "
@@ -275,9 +270,7 @@ def _map_databricks_status(*, life_cycle_state: str | None, result_state: str | 
     return "failed"
 
 
-def _resolve_failure_reason(
-    *, status: str, result_state: str | None, state_message: str | None
-) -> str | None:
+def _resolve_failure_reason(*, status: str, result_state: str | None, state_message: str | None) -> str | None:
     if status == "success":
         return None
     if state_message:

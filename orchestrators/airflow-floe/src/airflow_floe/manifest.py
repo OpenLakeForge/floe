@@ -124,17 +124,13 @@ class ManifestExecution:
         orchestration_raw = data.get("orchestration")
         return ManifestExecution(
             orchestration=(
-                ManifestOrchestration.from_dict(orchestration_raw)
-                if isinstance(orchestration_raw, dict)
-                else None
+                ManifestOrchestration.from_dict(orchestration_raw) if isinstance(orchestration_raw, dict) else None
             ),
             entrypoint=_required_str(data, "entrypoint"),
             base_args=_required_string_list(data, "base_args"),
             per_entity_args=_required_string_list(data, "per_entity_args"),
             log_format=_required_str(data, "log_format"),
-            result_contract=ManifestExecutionResultContract.from_dict(
-                _required_object(data, "result_contract")
-            ),
+            result_contract=ManifestExecutionResultContract.from_dict(_required_object(data, "result_contract")),
             defaults=ManifestExecutionDefaults.from_dict(_required_object(data, "defaults")),
         )
 
@@ -182,12 +178,8 @@ class ManifestRunnerDefinition:
     auth: dict[str, str] | None = None
     env_parameters: dict[str, str] | None = None
     job_scope: str | None = None  # "entity" (when unset) or "domain"
-    domain_resources: dict[str, ManifestRunnerResources] | None = (
-        None  # by domain, replaces `resources`
-    )
-    job_resources: dict[str, ManifestRunnerResources] | None = (
-        None  # by DAG id, beats `domain_resources`
-    )
+    domain_resources: dict[str, ManifestRunnerResources] | None = None  # by domain, replaces `resources`
+    job_resources: dict[str, ManifestRunnerResources] | None = None  # by DAG id, beats `domain_resources`
 
     @staticmethod
     def from_dict(data: dict[str, Any]) -> ManifestRunnerDefinition:
@@ -234,9 +226,7 @@ class ManifestRunnerDefinition:
         secrets_raw = data.get("secrets")
         secrets: list[dict[str, Any]] | None = None
         if secrets_raw is not None:
-            if not isinstance(secrets_raw, list) or not all(
-                isinstance(s, dict) for s in secrets_raw
-            ):
+            if not isinstance(secrets_raw, list) or not all(isinstance(s, dict) for s in secrets_raw):
                 raise ValueError("runners.definitions.*.secrets must be list[object] or null")
             secrets = secrets_raw
 
@@ -357,19 +347,11 @@ class AirflowManifest:
             "generated_at_ts_ms": self.generated_at_ts_ms,
             "floe_version": self.floe_version,
             **({"manifest_name": self.manifest_name} if self.manifest_name is not None else {}),
-            **(
-                {"manifest_revision": self.manifest_revision}
-                if self.manifest_revision is not None
-                else {}
-            ),
+            **({"manifest_revision": self.manifest_revision} if self.manifest_revision is not None else {}),
             "config_uri": self.config_uri,
             "config_checksum": self.config_checksum,
             **({"profile_uri": self.profile_uri} if self.profile_uri is not None else {}),
-            **(
-                {"profile_checksum": self.profile_checksum}
-                if self.profile_checksum is not None
-                else {}
-            ),
+            **({"profile_checksum": self.profile_checksum} if self.profile_checksum is not None else {}),
             "execution": {
                 "entrypoint": self.execution.entrypoint,
                 "base_args": self.execution.base_args,
@@ -492,8 +474,7 @@ def _optional_int(data: dict[str, Any], key: str) -> int | None:
 def _required_string_map(data: dict[str, Any], key: str) -> dict[str, str]:
     value = data.get(key)
     if not isinstance(value, dict) or not all(
-        isinstance(item_key, str) and isinstance(item_value, str)
-        for item_key, item_value in value.items()
+        isinstance(item_key, str) and isinstance(item_value, str) for item_key, item_value in value.items()
     ):
         raise ValueError(f"{key} must be a map<string,string>")
     return value
@@ -504,8 +485,7 @@ def _optional_string_map(data: dict[str, Any], key: str) -> dict[str, str] | Non
     if value is None:
         return None
     if not isinstance(value, dict) or not all(
-        isinstance(item_key, str) and isinstance(item_value, str)
-        for item_key, item_value in value.items()
+        isinstance(item_key, str) and isinstance(item_value, str) for item_key, item_value in value.items()
     ):
         raise ValueError(f"{key} must be a map<string,string> when provided")
     return value
