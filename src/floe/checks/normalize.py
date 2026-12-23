@@ -45,11 +45,7 @@ def _words(value: str) -> list[str]:
         prev_digit = prev.isascii() and prev.isdigit()
         prev_upper = prev.isascii() and prev.isupper()
         next_lower = nxt.isascii() and nxt.islower()
-        if (
-            current
-            and ch.isupper()
-            and (prev_lower or prev_digit or (prev_upper and next_lower))
-        ):
+        if current and ch.isupper() and (prev_lower or prev_digit or (prev_upper and next_lower)):
             words.append(current)
             current = ""
         current += ch.translate(_LOWER)
@@ -63,10 +59,7 @@ def normalize_name(value: str, strategy: str | None) -> str:
         case "lower":
             return value.translate(_LOWER)
         case "camelcase":
-            return "".join(
-                w if i == 0 else w[:1].upper() + w[1:]
-                for i, w in enumerate(_words(value))
-            )
+            return "".join(w if i == 0 else w[:1].upper() + w[1:] for i, w in enumerate(_words(value)))
         case _:
             return value
 
@@ -76,9 +69,7 @@ def source_names(columns: Sequence[ColumnConfig], strategy: str | None) -> list[
     seen: dict[str, str] = {}
     for column in columns:
         name = normalize_name(column.source or column.name, strategy)
-        label = (
-            f"{column.name} (source {column.source})" if column.source else column.name
-        )
+        label = f"{column.name} (source {column.source})" if column.source else column.name
         if name in seen:
             raise FloeConfigError(
                 f"column source collision: {seen[name]} and {label} -> {name}",
@@ -93,9 +84,7 @@ def output_names(columns: Sequence[ColumnConfig], strategy: str | None) -> list[
     return [c.name if c.source else normalize_name(c.name, strategy) for c in columns]
 
 
-def output_column_mapping(
-    columns: Sequence[ColumnConfig], strategy: str | None
-) -> dict[str, str]:
+def output_column_mapping(columns: Sequence[ColumnConfig], strategy: str | None) -> dict[str, str]:
     """Normalised source name -> output name, for the columns the rename changes."""
     targets: dict[str, str] = {}
     mapping: dict[str, str] = {}

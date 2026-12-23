@@ -32,9 +32,7 @@ def localized_inputs(
             if ahead and held + size > PREFETCH_BYTES:
                 break
             held += size
-            ahead.append(
-                (pool.submit(localize_input, todo.popleft(), client, temp_dir), size)
-            )
+            ahead.append((pool.submit(localize_input, todo.popleft(), client, temp_dir), size))
 
     try:
         refill()

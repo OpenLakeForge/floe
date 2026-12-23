@@ -63,17 +63,17 @@ class _RewriteFiles(_OverwriteFiles):
                 continue
             spec = self.spec(manifest.partition_spec_id)
             writer: ManifestWriter = (
-                _DeleteManifestWriter(spec, self.schema(), self.new_manifest_output(), self._snapshot_id, self._compression)
+                _DeleteManifestWriter(
+                    spec, self.schema(), self.new_manifest_output(), self._snapshot_id, self._compression
+                )
                 if manifest.content == ManifestContent.DELETES
                 else self.new_manifest_writer(spec)
-            )  # fmt: skip
+            )
             with writer:
                 for e in entries:
-                    writer.delete(e) if e.data_file in self._deleted_data_files else writer.existing(e)  # fmt: skip
+                    writer.delete(e) if e.data_file in self._deleted_data_files else writer.existing(e)
             out.append(writer.to_manifest_file())
-        return [
-            m for m in out if m.has_added_files() or m.has_existing_files()
-        ]  # as `_LiveOverwrite`
+        return [m for m in out if m.has_added_files() or m.has_existing_files()]  # as `_LiveOverwrite`
 
     def _summary(self, snapshot_properties: Mapping[str, str] = {}) -> Summary:
         # built as an OVERWRITE: PyIceberg 0.12's `update_snapshot_summaries` rejects REPLACE
@@ -85,18 +85,19 @@ class _RewriteFiles(_OverwriteFiles):
         window = self._commit_window
         if window is None or window.is_empty() or window.head is None:
             return
-        table, data = self._transaction._table, {f for f in self._deleted_data_files if f.content == DataFileContent.DATA}  # fmt: skip
-        _validate_data_files_exist(
-            table, window.head, self._deleted_data_files, window.base
+        table, data = (
+            self._transaction._table,
+            {f for f in self._deleted_data_files if f.content == DataFileContent.DATA},
         )
-        _validate_no_new_deletes_for_data_files(
-            table, window.head, None, data, window.base
-        )
+        _validate_data_files_exist(table, window.head, self._deleted_data_files, window.base)
+        _validate_no_new_deletes_for_data_files(table, window.head, None, data, window.base)
 
     def _commit(self) -> UpdatesAndRequirements:
         # first attempt: validate the commits since the snapshot the rewrite read
         if self._commit_window is None:
-            self._commit_window = CommitWindow.resolve(self._transaction.table_metadata, self._starting_snapshot_id, self._target_branch)  # fmt: skip
+            self._commit_window = CommitWindow.resolve(
+                self._transaction.table_metadata, self._starting_snapshot_id, self._target_branch
+            )
             self._validate_concurrency()
         return super()._commit()
 
@@ -108,10 +109,13 @@ def compact(table: Table, con: duckdb.DuckDBPyConnection) -> dict[str, int]:
     """
     base = table.current_snapshot()
     if base is None:
-        return {"rewritten_data_files": 0, "removed_delete_files": 0, "added_data_files": 0}  # fmt: skip
+        return {"rewritten_data_files": 0, "removed_delete_files": 0, "added_data_files": 0}
     if not table.spec().is_unpartitioned() or table.format_version != 2:
         # ponytail: PyIceberg 0.12 streams unpartitioned v2 writes only; partitioned needs an ordered per-partition flush
-        raise FloeRunError(f"iceberg compaction supports unpartitioned format v2 tables only ({'.'.join(table.name())})", code="run_not_supported")  # fmt: skip
+        raise FloeRunError(
+            f"iceberg compaction supports unpartitioned format v2 tables only ({'.'.join(table.name())})",
+            code="run_not_supported",
+        )
     with run_error("iceberg compaction plan failed"):
         tasks = list(table.scan(snapshot_id=base.snapshot_id).plan_files())
     data = {t.file for t in tasks}
@@ -126,14 +130,19 @@ def compact(table: Table, con: duckdb.DuckDBPyConnection) -> dict[str, int]:
     with run_error("iceberg compaction rewrite failed"):
         cursor = con.execute(f"SELECT * FROM {source}")
         batches = (b.cast(schema) for b in cursor.to_arrow_reader(CHUNK_ROWS))
-        new = list(_dataframe_to_data_files(table.metadata, pa.RecordBatchReader.from_batches(schema, batches), table.io))  # fmt: skip
+        new = list(
+            _dataframe_to_data_files(table.metadata, pa.RecordBatchReader.from_batches(schema, batches), table.io)
+        )
         live = con.execute(f"SELECT count(*) FROM {source}").fetchone()
     if live is None or live[0] != sum(f.record_count for f in new):
-        raise FloeRunError(f"iceberg compaction wrote {sum(f.record_count for f in new)} rows, expected {live and live[0]}; nothing was committed", code="run_commit_failed")  # fmt: skip
+        raise FloeRunError(
+            f"iceberg compaction wrote {sum(f.record_count for f in new)} rows, expected {live and live[0]}; nothing was committed",
+            code="run_commit_failed",
+        )
     with run_error("iceberg compaction commit failed"):
         table.refresh()  # the head may have moved: its manifests are the ones carried over
         tx = table.transaction()
-        rewrite = _RewriteFiles(Operation.OVERWRITE, tx, table.io, snapshot_properties={"floe.maintenance": "compact"})  # fmt: skip
+        rewrite = _RewriteFiles(Operation.OVERWRITE, tx, table.io, snapshot_properties={"floe.maintenance": "compact"})
         rewrite._starting_snapshot_id = base.snapshot_id
         for f in data | deletes:
             rewrite.delete_data_file(f)
@@ -141,4 +150,4 @@ def compact(table: Table, con: duckdb.DuckDBPyConnection) -> dict[str, int]:
             rewrite.append_data_file(f)
         rewrite.commit()
         tx.commit_transaction()
-    return {"rewritten_data_files": len(data), "removed_delete_files": len(deletes), "added_data_files": len(new)}  # fmt: skip
+    return {"rewritten_data_files": len(data), "removed_delete_files": len(deletes), "added_data_files": len(new)}

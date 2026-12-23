@@ -54,7 +54,7 @@ _ON_CHANGED_FILE = ("skip", "fail", "reprocess")
 _ABSENT = object()  # an omitted field keeps its default; an explicit `null` is refused
 
 
-def _omitted_as_none(model: type[BaseModel], value: object, at: str | None = None) -> object:  # fmt: skip
+def _omitted_as_none(model: type[BaseModel], value: object, at: str | None = None) -> object:
     """An omitted nullable field is `None`, in nested blocks too; with `at`, the block's place, an unknown key is refused."""
     if not isinstance(value, dict):
         return value
@@ -64,15 +64,15 @@ def _omitted_as_none(model: type[BaseModel], value: object, at: str | None = Non
     filled = dict(cast(Json, value))
     for name, field in model.model_fields.items():
         args = get_args(field.annotation)
-        nested = next((a for a in args if isinstance(a, type) and issubclass(a, BaseModel)), None)  # fmt: skip
+        nested = next((a for a in args if isinstance(a, type) and issubclass(a, BaseModel)), None)
         if name in filled and nested:
-            filled[name] = _omitted_as_none(nested, filled[name], at and f"{at}.{name}")  # fmt: skip
+            filled[name] = _omitted_as_none(nested, filled[name], at and f"{at}.{name}")
         elif name not in filled and field.is_required() and type(None) in args:
             filled[name] = None
     return filled
 
 
-def _pick(value: object, allowed: tuple[str, ...], default: str, entity: str, field: str) -> str:  # fmt: skip
+def _pick(value: object, allowed: tuple[str, ...], default: str, entity: str, field: str) -> str:
     """An absent value is the default; a present one, `null` included, must be one of `allowed`, exactly."""
     if value is _ABSENT:
         return default
@@ -92,7 +92,7 @@ def _pii(m: Json) -> PiiConfig | None:
         errors = e.errors(include_input=False, include_url=False)
     # without the input values, and raised outside `except` so no traceback chains the pydantic error:
     # a column carries its hash key, which a hand-edited manifest may hold as a literal secret
-    why = "; ".join(f"{'.'.join(map(str, err['loc']))}: {err['msg']}" for err in errors)  # fmt: skip
+    why = "; ".join(f"{'.'.join(map(str, err['loc']))}: {err['msg']}" for err in errors)
     raise FloeConfigError(
         f"manifest entity.name={m['name']} pii block is malformed: {why}",
         code="config_invalid_value",
@@ -104,10 +104,10 @@ def _storage(name: str, named_local: bool) -> str | None:
     return None if name == "local" and not named_local else name
 
 
-def _sink(t: Json, write_mode: str, named_local: bool, entity: str, target: str) -> Json:  # fmt: skip
+def _sink(t: Json, write_mode: str, named_local: bool, entity: str, target: str) -> Json:
     at = f"entities[{entity}].sinks.{target}"
     merge = _omitted_as_none(MergeOptions, t.get("merge"), f"{at}.merge")
-    if write_mode == "merge_scd1" and isinstance(merge, dict) and cast(Json, merge).get("compare_columns") is not None:  # fmt: skip
+    if write_mode == "merge_scd1" and isinstance(merge, dict) and cast(Json, merge).get("compare_columns") is not None:
         raise FloeConfigError(
             f"sink.accepted.merge.compare_columns with sink.write_mode=merge_scd1 {NOT_SUPPORTED}",
             code="config_not_supported",
@@ -118,18 +118,12 @@ def _sink(t: Json, write_mode: str, named_local: bool, entity: str, target: str)
         "storage": _storage(t["storage"], named_local),
         "options": _omitted_as_none(SinkOptions, t.get("options"), f"{at}.options"),
         "merge": merge,
-        "iceberg": _omitted_as_none(
-            IcebergSinkOptions, t.get("iceberg"), f"{at}.iceberg"
-        ),
-        "delta": (d := t.get("delta"))
-        and _omitted_as_none(DeltaSinkOptions, d, f"{at}.delta"),
+        "iceberg": _omitted_as_none(IcebergSinkOptions, t.get("iceberg"), f"{at}.iceberg"),
+        "delta": (d := t.get("delta")) and _omitted_as_none(DeltaSinkOptions, d, f"{at}.delta"),
         "partition_by": t.get("partition_by"),
         # `num_buckets` may be omitted
         "partition_spec": (spec := t.get("partition_spec"))
-        and [
-            _omitted_as_none(IcebergPartitionField, f, f"{at}.partition_spec[{i}]")
-            for i, f in enumerate(spec)
-        ],
+        and [_omitted_as_none(IcebergPartitionField, f, f"{at}.partition_spec[{i}]") for i, f in enumerate(spec)],
         "write_mode": _pick(
             t.get("write_mode", _ABSENT),
             _WRITE_MODES,
@@ -141,14 +135,21 @@ def _sink(t: Json, write_mode: str, named_local: bool, entity: str, target: str)
 
 
 def _schema(s: Json, at: str) -> Json:
-    keys = ("source", "nullable", "rule_severity", "min", "max", "allowed_values",
-            "pattern", "min_length", "max_length")  # fmt: skip
+    keys = (
+        "source",
+        "nullable",
+        "rule_severity",
+        "min",
+        "max",
+        "allowed_values",
+        "pattern",
+        "min_length",
+        "max_length",
+    )
     for c in s["columns"]:
         for key in ("width", "trim"):
             if c.get(key) is not None:
-                raise FloeConfigError(
-                    f"schema.columns.{key} {NOT_SUPPORTED}", code="config_not_supported"
-                )
+                raise FloeConfigError(f"schema.columns.{key} {NOT_SUPPORTED}", code="config_not_supported")
         if c.get("unique") is not None:
             raise FloeConfigError(
                 f"schema.columns.unique {NOT_SUPPORTED}; use schema.unique_keys",
@@ -156,9 +157,7 @@ def _schema(s: Json, at: str) -> Json:
             )
     return {
         "columns": [
-            {"name": c["name"], "column_type": c["column_type"]}
-            | {k: c.get(k) for k in keys}
-            for c in s["columns"]
+            {"name": c["name"], "column_type": c["column_type"]} | {k: c.get(k) for k in keys} for c in s["columns"]
         ],
         "primary_key": s["primary_key"] or None,
         "unique_keys": s["unique_keys"] or None,
@@ -167,9 +166,7 @@ def _schema(s: Json, at: str) -> Json:
             s.get("normalize_columns"),
             f"{at}.normalize_columns",
         ),
-        "mismatch": _omitted_as_none(
-            SchemaMismatchConfig, s.get("mismatch"), f"{at}.mismatch"
-        ),
+        "mismatch": _omitted_as_none(SchemaMismatchConfig, s.get("mismatch"), f"{at}.mismatch"),
         "schema_evolution": _omitted_as_none(
             SchemaEvolutionConfig, s.get("schema_evolution"), f"{at}.schema_evolution"
         ),
@@ -179,22 +176,20 @@ def _schema(s: Json, at: str) -> Json:
 
 def _entity_metadata(m: Json) -> Json | None:
     """`tags` holds `data_product`, `domain` and `owner`; `description` and `tag_list` ride beside it."""
-    fields: Json = cast(Json, m.get("tags") or {}) | {"description": m.get("description"), "tags": m.get("tag_list")}  # fmt: skip
+    fields: Json = cast(Json, m.get("tags") or {}) | {"description": m.get("description"), "tags": m.get("tag_list")}
     if all(v is None for v in fields.values()):
         return None
     return {k: fields.get(k) for k in EntityMetadata.model_fields}
 
 
 def _state(m: Json) -> Json | None:
-    return {"path": m["state_path"], "storage": m.get("state_storage")} if m.get("state_path") else None  # fmt: skip
+    return {"path": m["state_path"], "storage": m.get("state_storage")} if m.get("state_path") else None
 
 
 def _entity(m: Json, named_local: bool) -> EntityConfig:
     src, sinks = m["source"], m["sinks"]
     name = m["name"]
-    write_mode = _pick(
-        m.get("write_mode", _ABSENT), _WRITE_MODES, "overwrite", name, "write_mode"
-    )
+    write_mode = _pick(m.get("write_mode", _ABSENT), _WRITE_MODES, "overwrite", name, "write_mode")
     rejected, archive = sinks.get("rejected"), sinks.get("archive")
     source = {
         "format": src["format"],
@@ -202,9 +197,7 @@ def _entity(m: Json, named_local: bool) -> EntityConfig:
         "storage": _storage(src["storage"], named_local),
         "options": SourceOptions()
         if src.get("options") is None
-        else _omitted_as_none(
-            SourceOptions, src["options"], f"entities[{name}].source.options"
-        ),
+        else _omitted_as_none(SourceOptions, src["options"], f"entities[{name}].source.options"),
         "cast_mode": src.get("cast_mode") or "strict",
         "source_ref": src.get("ref"),
         "resource": src.get("resource"),
@@ -217,8 +210,7 @@ def _entity(m: Json, named_local: bool) -> EntityConfig:
     sink = {
         "write_mode": write_mode,
         "accepted": _sink(sinks["accepted"], write_mode, named_local, name, "accepted"),
-        "rejected": rejected
-        and _sink(rejected, write_mode, named_local, name, "rejected"),
+        "rejected": rejected and _sink(rejected, write_mode, named_local, name, "rejected"),
         "archive": archive
         and {
             "path": archive["path"],
@@ -238,7 +230,7 @@ def _entity(m: Json, named_local: bool) -> EntityConfig:
         "incremental_mode",
     )
     # an older manifest has no policy: `skip`, as before it existed
-    on_changed = _pick(m.get("on_changed_file", _ABSENT), _ON_CHANGED_FILE, "skip", name, "on_changed_file")  # fmt: skip
+    on_changed = _pick(m.get("on_changed_file", _ABSENT), _ON_CHANGED_FILE, "skip", name, "on_changed_file")
     entity = EntityConfig.model_validate(
         {
             "id": m["name"],
@@ -271,9 +263,7 @@ def _entity(m: Json, named_local: bool) -> EntityConfig:
     return entity
 
 
-def _section(
-    model: type[_M], m: Json, name: str, shape: Callable[[Json], Json] | None = None
-) -> _M | None:
+def _section(model: type[_M], m: Json, name: str, shape: Callable[[Json], Json] | None = None) -> _M | None:
     """An embedded block, back in config shape; a malformed one is an error."""
     value = m.get(name)
     try:
@@ -281,9 +271,7 @@ def _section(
             value = value | {"definitions": [shape(d) for d in value["definitions"]]}
         return None if value is None else model.model_validate(value)
     except (ValidationError, TypeError, KeyError, AttributeError) as e:
-        raise FloeConfigError(
-            f"manifest {name} block is malformed: {e}", code="config_invalid_value"
-        ) from e
+        raise FloeConfigError(f"manifest {name} block is malformed: {e}", code="config_invalid_value") from e
 
 
 def _storage_def(d: Json) -> Json:
@@ -294,27 +282,39 @@ def _catalog_def(d: Json) -> Json:
     return {k: v for k, v in d.items() if k != "type_config"} | d["type_config"]
 
 
-def _report(base: str, formatter: str | None, storages: StoragesConfig | None) -> tuple[ReportConfig, StoragesConfig | None]:  # fmt: skip
+def _report(
+    base: str, formatter: str | None, storages: StoragesConfig | None
+) -> tuple[ReportConfig, StoragesConfig | None]:
     """An `s3://` base uses the storage on its bucket, else a synthetic one; `abfss://` and `gs://` need a matching storage."""
     if base.startswith(("abfss://", "gs://")):
         authority = split_uri(base)[0]
-        found = next((d.name for d in storages.definitions if (d.type == "adls" and f"{d.container}@{d.account}.dfs.core.windows.net" == authority) or (d.type == "gcs" and d.bucket == authority)) if storages else iter(()), None)  # fmt: skip
+        found = next(
+            (
+                d.name
+                for d in storages.definitions
+                if (d.type == "adls" and f"{d.container}@{d.account}.dfs.core.windows.net" == authority)
+                or (d.type == "gcs" and d.bucket == authority)
+            )
+            if storages
+            else iter(()),
+            None,
+        )
         if found is None:
-            raise FloeConfigError(f"manifest report_base_uri {base} matches no storage", code="config_invalid_value")  # fmt: skip
+            raise FloeConfigError(f"manifest report_base_uri {base} matches no storage", code="config_invalid_value")
         return ReportConfig(path=base, formatter=formatter, storage=found), storages
     if not base.startswith("s3://"):
-        local = storages and next((d.name for d in storages.definitions if d.type == "local"), None)  # fmt: skip
-        return ReportConfig(path=base.removeprefix("local://"), formatter=formatter, storage=local), storages  # fmt: skip
+        local = storages and next((d.name for d in storages.definitions if d.type == "local"), None)
+        return ReportConfig(path=base.removeprefix("local://"), formatter=formatter, storage=local), storages
     bucket = parse_s3_uri(base)[0]
     defs = storages.definitions if storages else []
-    found = next((d.name for d in defs if d.type == "s3" and d.bucket == bucket), None)  # fmt: skip
+    found = next((d.name for d in defs if d.type == "s3" and d.bucket == bucket), None)
     # the report storage never becomes the default: unnamed paths stay local
     if found is None:
         found = "__report_s3__"
-        none = dict.fromkeys(("region", "account", "container", "prefix", "endpoint", "path_style_access"))  # fmt: skip
+        none = dict.fromkeys(("region", "account", "container", "prefix", "endpoint", "path_style_access"))
         synthetic = StorageDefinition(name=found, type="s3", bucket=bucket, **none)
-        local = [] if storages else [StorageDefinition(name="local", type="local", bucket=None, **none)]  # fmt: skip
-        storages = StoragesConfig(default=storages and storages.default, definitions=[*defs, *local, synthetic])  # fmt: skip
+        local = [] if storages else [StorageDefinition(name="local", type="local", bucket=None, **none)]
+        storages = StoragesConfig(default=storages and storages.default, definitions=[*defs, *local, synthetic])
     return ReportConfig(path=base, formatter=formatter, storage=found), storages
 
 
@@ -331,7 +331,7 @@ def _lineage_entity(entity: EntityConfig, m: Json) -> EntityConfig:
     rejected = sink.rejected and _cloud(sink.rejected, sinks["rejected"].get("uri"))
     source: SourceConfig = _cloud(entity.source, m["source"]["uri"])
     update = {"accepted": accepted, "rejected": rejected}
-    return entity.model_copy(update={"source": source, "sink": sink.model_copy(update=update)})  # fmt: skip
+    return entity.model_copy(update={"source": source, "sink": sink.model_copy(update=update)})
 
 
 def _named_local(m: Json) -> bool:
@@ -347,9 +347,7 @@ def _read(location: str) -> bytes:
     try:
         return Path(location).read_bytes()
     except OSError as e:  # as the CLI's `_realpath`
-        raise FloeIoError(
-            f"{e.strerror} (os error {e.errno})", code="io_read_error"
-        ) from e
+        raise FloeIoError(f"{e.strerror} (os error {e.errno})", code="io_read_error") from e
 
 
 def shown(location: str) -> str:
@@ -369,7 +367,7 @@ def _replay_base(location: str, m: Json) -> Path:
         return Path(location)
     env = os.environ.get("FLOE_WORK_ROOT", "")
     image = str(m.get("runtime_env") or "").lower() == "image"
-    root = m.get("work_root") or (env if env.strip() else None) or ("/work" if image else os.getcwd())  # fmt: skip
+    root = m.get("work_root") or (env if env.strip() else None) or ("/work" if image else os.getcwd())
     return Path(root) / "manifest.json"  # the run resolves against its parent
 
 
@@ -380,7 +378,9 @@ def _check_spec(spec: str) -> None:
         supported = False
     if not supported:
         floe = f"{FLOE_VERSION[0]}.{FLOE_VERSION[1]}"
-        raise FloeConfigError(f"manifest spec_version={spec} is unsupported (newer than Floe {floe})", code="config_version")  # fmt: skip
+        raise FloeConfigError(
+            f"manifest spec_version={spec} is unsupported (newer than Floe {floe})", code="config_version"
+        )
 
 
 def load_manifest(location: str | Path) -> tuple[RootConfig, list[EntityConfig], Path]:
@@ -394,16 +394,12 @@ def load_manifest(location: str | Path) -> tuple[RootConfig, list[EntityConfig],
         _check_spec(spec)
         entities = [_entity(e, _named_local(m)) for e in m["entities"]]
         report_base = m["report_base_uri"]
-        workers = entity_workers(
-            cast(Json, m.get("execution") or {}).get("orchestration")
-        )
+        workers = entity_workers(cast(Json, m.get("execution") or {}).get("orchestration"))
         meta = m.get("metadata")  # dumped without its None fields
-        metadata = None if meta is None else ProjectMetadata.model_validate(_omitted_as_none(ProjectMetadata, meta))  # fmt: skip
+        metadata = None if meta is None else ProjectMetadata.model_validate(_omitted_as_none(ProjectMetadata, meta))
     except (ValueError, KeyError, TypeError, AttributeError) as e:
         why = f"missing field `{e.args[0]}`" if isinstance(e, KeyError) else e
-        raise FloeConfigError(
-            f"manifest parse error: {why}", code="config_invalid_value"
-        ) from e
+        raise FloeConfigError(f"manifest parse error: {why}", code="config_invalid_value") from e
     storages = _section(StoragesConfig, m, "storages", _storage_def)
     report, storages = _report(report_base, m.get("report_formatter"), storages)
     root = RootConfig(

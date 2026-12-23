@@ -27,9 +27,7 @@ from floe.glob import MatchOptions, Pattern, PatternError, glob
 
 SAMPLE_ROWS = 200
 Hash = dict[object, object]
-_COMPONENT_WISE = MatchOptions(
-    require_literal_separator=True
-)  # as the glob walker: `*` stays in one component
+_COMPONENT_WISE = MatchOptions(require_literal_separator=True)  # as the glob walker: `*` stays in one component
 
 
 def _os(e: OSError) -> str:
@@ -75,9 +73,7 @@ def _local_path(input: str) -> str:
     try:
         mode = os.stat(path).st_mode
     except OSError as e:
-        raise FloeIoError(
-            f"failed to access input at {path}: {_os(e)}", code="io_read_error"
-        ) from e
+        raise FloeIoError(f"failed to access input at {path}: {_os(e)}", code="io_read_error") from e
     if stat.S_ISDIR(mode):
         raise FloeConfigError(
             f"add-entity expects a file input for schema inference, got directory: {path}",
@@ -112,7 +108,7 @@ def _sniff_separator(path: str) -> str:
 
 def _floe_type(dtype: pl.DataType) -> str:
     # a `time` column becomes `string`
-    for kind, name in ((pl.Boolean, "boolean"), (pl.Date, "date"), (pl.Datetime, "datetime")):  # fmt: skip
+    for kind, name in ((pl.Boolean, "boolean"), (pl.Date, "date"), (pl.Datetime, "datetime")):
         if dtype == kind:
             return name
     return "number" if dtype.is_numeric() else "string"
@@ -123,24 +119,20 @@ def _json_sample(path: str) -> tuple[str, list[dict[str, object]]]:
     try:
         text = Path(path).read_bytes().decode()
     except OSError as e:
-        raise FloeIoError(
-            f"failed to read json at {path}: {_os(e)}", code="io_read_error"
-        ) from e
+        raise FloeIoError(f"failed to read json at {path}: {_os(e)}", code="io_read_error") from e
     except UnicodeDecodeError as e:
-        raise FloeIoError(f"failed to read json at {path}: stream did not contain valid UTF-8", code="io_read_error") from e  # fmt: skip
+        raise FloeIoError(
+            f"failed to read json at {path}: stream did not contain valid UTF-8", code="io_read_error"
+        ) from e
     if not (head := text.lstrip()[:1]):
-        raise FloeConfigError(
-            f"json input {path} is empty", code="config_invalid_value"
-        )
+        raise FloeConfigError(f"json input {path} is empty", code="config_invalid_value")
     if head == "[":
         try:
             rows = json.loads(text)
         except json.JSONDecodeError as e:
             raise FloeIoError(f"json parse error: {e}", code="io_read_error") from e
         if not isinstance(rows, list):
-            raise FloeConfigError(
-                "expected json array at root", code="config_invalid_value"
-            )
+            raise FloeConfigError("expected json array at root", code="config_invalid_value")
         rows = cast("list[object]", rows)[:SAMPLE_ROWS]
         if not all(isinstance(row, dict) for row in rows):
             raise FloeConfigError(
@@ -157,9 +149,7 @@ def _json_sample(path: str) -> tuple[str, list[dict[str, object]]]:
         try:
             row = json.loads(line)
         except json.JSONDecodeError as e:
-            raise FloeIoError(
-                f"json parse error at line {n}: {e}", code="io_read_error"
-            ) from e
+            raise FloeIoError(f"json parse error at line {n}: {e}", code="io_read_error") from e
         if not isinstance(row, dict):
             raise FloeConfigError(
                 f"expected top-level json object at line {n}",
@@ -175,7 +165,7 @@ def _read_json(rows: list[dict[str, object]]) -> pl.DataFrame:
 
     def read(strings: list[str]) -> pl.DataFrame:
         overrides = dict.fromkeys(strings, pl.String())
-        return pl.read_ndjson(io.StringIO(text), infer_schema_length=None, schema_overrides=overrides)  # fmt: skip
+        return pl.read_ndjson(io.StringIO(text), infer_schema_length=None, schema_overrides=overrides)
 
     try:
         return read([])
@@ -210,51 +200,47 @@ def _columns(fmt: str, path: str) -> tuple[Hash | None, list[Hash], list[str]]:
         separator = _sniff_separator(path)
         try:
             df = pl.read_csv(
-                path, separator=separator, n_rows=SAMPLE_ROWS, infer_schema_length=SAMPLE_ROWS,
-                null_values=SourceOptions.model_fields["null_values"].default, glob=False,
-            )  # fmt: skip
+                path,
+                separator=separator,
+                n_rows=SAMPLE_ROWS,
+                infer_schema_length=SAMPLE_ROWS,
+                null_values=SourceOptions.model_fields["null_values"].default,
+                glob=False,
+            )
         except (OSError, pl.exceptions.PolarsError) as e:
-            raise FloeIoError(
-                f"csv schema inference failed: {e}", code="io_read_error"
-            ) from e
-        nullable = {c.name: df.height == 0 or c.null_count() > 0 for c in df.iter_columns()}  # fmt: skip
+            raise FloeIoError(f"csv schema inference failed: {e}", code="io_read_error") from e
+        nullable = {c.name: df.height == 0 or c.null_count() > 0 for c in df.iter_columns()}
         schema, options = df.schema, cast(Hash, {"separator": separator})
     elif fmt == "xlsx":
         from floe.read.xlsx import read_xlsx
 
         df = read_xlsx(Path(path), SourceOptions())
         schema, options = df.schema, None
-        nullable = {
-            c.name: df.height == 0 or c.null_count() > 0 for c in df.iter_columns()
-        }
+        nullable = {c.name: df.height == 0 or c.null_count() > 0 for c in df.iter_columns()}
     elif fmt == "parquet":
         try:  # a file object: Polars would expand glob characters in a path
             with open(path, "rb") as f:
                 schema = pl.read_parquet_schema(f)
         except OSError as e:
-            raise FloeIoError(
-                f"failed to open parquet at {path}: {_os(e)}", code="io_read_error"
-            ) from e
+            raise FloeIoError(f"failed to open parquet at {path}: {_os(e)}", code="io_read_error") from e
         except pl.exceptions.PolarsError as e:
-            raise FloeIoError(
-                f"failed to read parquet schema at {path}: {e}", code="io_read_error"
-            ) from e
+            raise FloeIoError(f"failed to read parquet schema at {path}: {e}", code="io_read_error") from e
         nullable, options = dict.fromkeys(schema, True), None
     elif fmt == "json":  # Polars types the values
         mode, rows = _json_sample(path)
         if not rows:
-            raise FloeConfigError(
-                f"no json objects found in {path}", code="config_invalid_value"
-            )
+            raise FloeConfigError(f"no json objects found in {path}", code="config_invalid_value")
         df = _read_json(rows)
         nullable = {c.name: c.null_count() > 0 for c in df.iter_columns()}
-        schema = {n: _temporal(df[n]) if t == pl.String else t for n, t in sorted(df.schema.items())}  # fmt: skip
+        schema = {n: _temporal(df[n]) if t == pl.String else t for n, t in sorted(df.schema.items())}
         options = cast(Hash, {"json_mode": mode})
         notes.append(f"json inference sampled {len(rows)} row(s) in {mode} mode")
-        if nested := sorted({k for row in rows for k, v in row.items() if isinstance(v, (list, dict))}):  # fmt: skip
-            notes.append(f"nested JSON values inferred as string for top-level key(s): {', '.join(nested)}")  # fmt: skip
+        if nested := sorted({k for row in rows for k, v in row.items() if isinstance(v, (list, dict))}):
+            notes.append(f"nested JSON values inferred as string for top-level key(s): {', '.join(nested)}")
     else:
-        raise FloeConfigError(f"unsupported add-entity format: {fmt} (allowed: csv, json, parquet, xlsx)", code="config_invalid_value")  # fmt: skip
+        raise FloeConfigError(
+            f"unsupported add-entity format: {fmt} (allowed: csv, json, parquet, xlsx)", code="config_invalid_value"
+        )
     return (
         options,
         [
@@ -271,15 +257,17 @@ def _columns(fmt: str, path: str) -> tuple[Hash | None, list[Hash], list[str]]:
 
 
 def infer_entity(
-    input: str, fmt: str | None, name: str | None, domain: str | None,
-    source_ref: str | None, resource: str | None,
-) -> tuple[Hash, str, list[str]]:  # fmt: skip
+    input: str,
+    fmt: str | None,
+    name: str | None,
+    domain: str | None,
+    source_ref: str | None,
+    resource: str | None,
+) -> tuple[Hash, str, list[str]]:
     """The entity generated for a sample file, its format and notes."""
     name = _entity_name(input) if name is None else name
     if not name.strip():
-        raise FloeConfigError(
-            "entity name must not be empty", code="config_invalid_value"
-        )
+        raise FloeConfigError("entity name must not be empty", code="config_invalid_value")
     path = _local_path(input)
     if fmt is None:
         # `.csv` alone has no extension
@@ -292,9 +280,7 @@ def infer_entity(
             )
     options, columns, notes = _columns(fmt, path)
     if not columns:
-        raise FloeConfigError(
-            f"no columns inferred from {path}", code="config_invalid_value"
-        )
+        raise FloeConfigError(f"no columns inferred from {path}", code="config_invalid_value")
     if source_ref is not None:
         source: Hash = {"ref": source_ref, "resource": resource}
     else:
@@ -329,23 +315,46 @@ class Added(NamedTuple):
 
 
 _WORDS = {"true", "false", "True", "False", "TRUE", "FALSE", "null", "Null", "NULL", "~", "y", "Y", "n", "N"} | {
-    "yes", "Yes", "YES", "no", "No", "NO", "on", "On", "ON", "off", "Off", "OFF"
-}  # fmt: skip
+    "yes",
+    "Yes",
+    "YES",
+    "no",
+    "No",
+    "NO",
+    "on",
+    "On",
+    "ON",
+    "off",
+    "Off",
+    "OFF",
+}
 _SPECIAL = re.compile("[:{}\\[\\],#`\"'\\\\\x00-\x06\t\n\r\x0e-\x1a\x1c-\x1f]")
 _ESCAPES = {i: f"\\u{i:04x}" for i in (*range(0x20), 0x7F)} | {
-    0x22: '\\"', 0x5C: "\\\\", 0x08: "\\b", 0x09: "\\t", 0x0A: "\\n", 0x0C: "\\f", 0x0D: "\\r"
-}  # fmt: skip
+    0x22: '\\"',
+    0x5C: "\\\\",
+    0x08: "\\b",
+    0x09: "\\t",
+    0x0A: "\\n",
+    0x0C: "\\f",
+    0x0D: "\\r",
+}
 
 
 def _scalar(value: object) -> str:
     """A YAML scalar as text, quoted only when a plain one would read back differently."""
     if isinstance(value, str):
         quote = (
-            not value or value[0] == " " or value[-1] == " " or value[0] in "&*?|-<>=!%@"
-            or bool(_SPECIAL.search(value)) or value in _WORDS or value.startswith((".", "0x"))
-            or bool(_FLOAT.fullmatch(value)) or value.lstrip("+-").lower() in ("inf", "infinity", "nan")
+            not value
+            or value[0] == " "
+            or value[-1] == " "
+            or value[0] in "&*?|-<>=!%@"
+            or bool(_SPECIAL.search(value))
+            or value in _WORDS
+            or value.startswith((".", "0x"))
+            or bool(_FLOAT.fullmatch(value))
+            or value.lstrip("+-").lower() in ("inf", "infinity", "nan")
             or not isinstance(_plain(value), str)  # the parser would read it back as a non-string
-        )  # fmt: skip
+        )
         return f'"{value.translate(_ESCAPES)}"' if quote else value
     if isinstance(value, bool):
         return str(value).lower()
@@ -369,7 +378,7 @@ def _node(value: object, level: int) -> str:
         if not pairs:
             return "{}"
         sep = "\n" + "  " * (level + 1)
-        return sep.join(_scalar(k) + ":" + _val(False, v, level + 1) for k, v in pairs.items())  # fmt: skip
+        return sep.join(_scalar(k) + ":" + _val(False, v, level + 1) for k, v in pairs.items())
     return _scalar(value)
 
 
@@ -384,9 +393,7 @@ def _render(doc: object) -> str:
     return _node(doc, -1) + "\n"
 
 
-def _included_domain(
-    config: str, root: object, domain: str
-) -> tuple[str, object] | None:
+def _included_domain(config: str, root: object, domain: str) -> tuple[str, object] | None:
     """The directory and `defaults` of the included domain file named `domain`."""
     include = cast(Hash, root).get("include") if isinstance(root, dict) else None
     patterns = cast(Hash, include).get("domains") if isinstance(include, dict) else None
@@ -400,16 +407,18 @@ def _included_domain(
         try:
             matches = glob(os.path.join(base, pattern))
         except PatternError as e:
-            raise FloeConfigError(f"invalid include.domains pattern {pattern!r} in {config}: {e}", code="config_invalid_value") from e  # fmt: skip
+            raise FloeConfigError(
+                f"invalid include.domains pattern {pattern!r} in {config}: {e}", code="config_invalid_value"
+            ) from e
         except FloeError as e:
-            raise FloeConfigError(f"failed to match include.domains pattern {pattern!r} in {config}: {e}", code="config_invalid_value") from e  # fmt: skip
+            raise FloeConfigError(
+                f"failed to match include.domains pattern {pattern!r} in {config}: {e}", code="config_invalid_value"
+            ) from e
         for file in matches:
             try:
                 docs: list[object] = load_yaml(Path(file))
             except FloeIoError as e:
-                raise FloeIoError(
-                    f"failed to read domain file: {e}", code="io_read_error"
-                ) from e
+                raise FloeIoError(f"failed to read domain file: {e}", code="io_read_error") from e
             except FloeError as e:
                 raise FloeConfigError(
                     f"failed to parse domain file {file}: {e}",
@@ -419,7 +428,10 @@ def _included_domain(
             if isinstance(doc, dict) and cast(Hash, doc).get("name") == domain:
                 # ponytail: a sibling would not load; writing into the glob's folder is the upgrade
                 if "entities" in doc:
-                    raise FloeConfigError(f"domain file {file} sets entities; add-entity writes only sibling entity files, so create this one by hand", code="config_not_supported")  # fmt: skip
+                    raise FloeConfigError(
+                        f"domain file {file} sets entities; add-entity writes only sibling entity files, so create this one by hand",
+                        code="config_not_supported",
+                    )
                 return os.path.dirname(file), cast(Hash, doc).get("defaults", {})
     return None
 
@@ -470,37 +482,36 @@ def _validate_text(text: str, target: str) -> None:
 
 def _write_new(path: str, text: str) -> None:
     """Stage a temp file and hard-link it in, so the entity file appears whole and is never clobbered."""
-    tmp = os.path.join(
-        os.path.dirname(path), f".floe-add-entity-{secrets.token_hex(6)}.yml"
-    )
+    tmp = os.path.join(os.path.dirname(path), f".floe-add-entity-{secrets.token_hex(6)}.yml")
     try:
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666)
     except OSError as e:
-        raise FloeIoError(
-            f"failed to stage entity file: {_os(e)}", code="io_write_error"
-        ) from e
+        raise FloeIoError(f"failed to stage entity file: {_os(e)}", code="io_write_error") from e
     try:  # a partial `.yml` left behind would be loaded as an entity
         try:
             with os.fdopen(fd, "wb") as f:
                 f.write(text.encode())
         except OSError as e:
-            raise FloeIoError(
-                f"failed to stage entity file: {_os(e)}", code="io_write_error"
-            ) from e
+            raise FloeIoError(f"failed to stage entity file: {_os(e)}", code="io_write_error") from e
         try:
             os.link(tmp, path)
         except OSError as e:
-            raise FloeIoError(
-                f"failed to write entity file: {_os(e)}", code="io_write_error"
-            ) from e
+            raise FloeIoError(f"failed to write entity file: {_os(e)}", code="io_write_error") from e
     finally:
         os.unlink(tmp)
 
 
 def add_entity(
-    config: str, input: str, fmt: str | None, name: str | None, domain: str | None,
-    source_ref: str | None, resource: str | None, output: str | None, dry_run: bool,
-) -> Added:  # fmt: skip
+    config: str,
+    input: str,
+    fmt: str | None,
+    name: str | None,
+    domain: str | None,
+    source_ref: str | None,
+    resource: str | None,
+    output: str | None,
+    dry_run: bool,
+) -> Added:
     if (source_ref is None) != (resource is None):
         raise FloeConfigError(
             "--source and --resource must be provided together",
@@ -512,18 +523,21 @@ def add_entity(
 
     exists = os.path.exists(config)
     try:  # a new config targets this Floe major.minor
-        docs: list[object] = load_yaml(Path(config)) if exists else [{"version": ".".join(__version__.split(".")[:2]), "entities": []}]  # fmt: skip
+        docs: list[object] = (
+            load_yaml(Path(config)) if exists else [{"version": ".".join(__version__.split(".")[:2]), "entities": []}]
+        )
     except FloeIoError as e:
-        raise FloeIoError(
-            f"failed to read config at {config}: {e}", code="io_read_error"
-        ) from e
+        raise FloeIoError(f"failed to read config at {config}: {e}", code="io_read_error") from e
     included = None
     if output is None and domain is not None and exists:
         included = _included_domain(config, docs[0] if docs else None, domain)
     if included is not None:
         directory, defaults = included
         if "/" in name or "\\" in name:
-            raise FloeConfigError(f"entity name cannot contain a path separator for an included domain at {directory}", code="config_invalid_value")  # fmt: skip
+            raise FloeConfigError(
+                f"entity name cannot contain a path separator for an included domain at {directory}",
+                code="config_invalid_value",
+            )
         output = os.path.join(directory, f"{name}.yml")
         if os.path.exists(output):
             raise FloeIoError(
@@ -531,7 +545,10 @@ def add_entity(
                 code="io_write_error",
             )
         if _matches_domain_include(config, docs[0], output):
-            raise FloeConfigError(f"entity file {output} would also match an include.domains pattern and load as a domain; use --output or a different name", code="config_conflict")  # fmt: skip
+            raise FloeConfigError(
+                f"entity file {output} would also match an include.domains pattern and load as a domain; use --output or a different name",
+                code="config_conflict",
+            )
         if isinstance(defaults, dict):
             # drop from the entity every field the defaults set (nested maps key by key), so the defaults supply them
             _strip_defaults(entity, cast(Hash, defaults))
@@ -542,20 +559,18 @@ def add_entity(
             [reloaded] = parse_yaml(rendered)
             _validate(Path(config), {**cast(Hash, reloaded), "domain": domain})
         except FloeError as e:
-            raise FloeConfigError(f"generated entity file {output} failed validation: {e}", code="config_invalid_value") from e  # fmt: skip
+            raise FloeConfigError(
+                f"generated entity file {output} failed validation: {e}", code="config_invalid_value"
+            ) from e
         if not dry_run:
             _write_new(output, rendered)
         return Added(name, fmt, columns, output, rendered if dry_run else None, notes)
 
     if len(docs) > 1:
-        raise FloeConfigError(
-            "YAML contains multiple documents; expected one", code="config_invalid_yaml"
-        )
+        raise FloeConfigError("YAML contains multiple documents; expected one", code="config_invalid_yaml")
     root = docs[0] if docs else None
     if not isinstance(root, dict):
-        raise FloeConfigError(
-            "config root must be a YAML mapping", code="config_invalid_value"
-        )
+        raise FloeConfigError("config root must be a YAML mapping", code="config_invalid_value")
     root = cast(Hash, root)
     version = root.get("version")
     try:  # 0.3+ entity identity is (domain, name); older configs compare names only
@@ -563,9 +578,7 @@ def add_entity(
     except FloeConfigError:
         qualified = False
     if not isinstance(entities := root.setdefault("entities", []), list):
-        raise FloeConfigError(
-            "root.entities must be a YAML sequence", code="config_invalid_value"
-        )
+        raise FloeConfigError("root.entities must be a YAML sequence", code="config_invalid_value")
     entities = cast("list[object]", entities)
 
     def field(e: object, key: str) -> object:
@@ -574,9 +587,7 @@ def add_entity(
 
     for e in entities:
         if field(e, "name") == name and (not qualified or field(e, "domain") == domain):
-            raise FloeConfigError(
-                f"entity already exists: {name}", code="config_duplicate"
-            )
+            raise FloeConfigError(f"entity already exists: {name}", code="config_duplicate")
     entities.append(entity)
     rendered = _render(root)
     output = config if output is None else output
@@ -587,7 +598,5 @@ def add_entity(
         try:
             Path(output).write_bytes(rendered.encode())
         except OSError as e:
-            raise FloeIoError(
-                f"failed to write config at {output}: {_os(e)}", code="io_write_error"
-            ) from e
+            raise FloeIoError(f"failed to write config at {output}: {_os(e)}", code="io_write_error") from e
     return Added(name, fmt, columns, output, rendered if dry_run else None, notes)

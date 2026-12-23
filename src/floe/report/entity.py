@@ -18,10 +18,30 @@ from floe.storage.inputs import ResolvedInputs
 from floe.write.outputs import AcceptedWrite
 
 MAX_RESOLVED_INPUTS = 50
-_RULES = ("not_null", "cast_error", "out_of_range", "not_allowed", "pattern_mismatch", "length", "unique", "min_rows_per_file", "schema_error")  # fmt: skip
+_RULES = (
+    "not_null",
+    "cast_error",
+    "out_of_range",
+    "not_allowed",
+    "pattern_mismatch",
+    "length",
+    "unique",
+    "min_rows_per_file",
+    "schema_error",
+)
 # the echoed options and metadata come out key-sorted.
-_OPTION_KEYS = ("header", "separator", "encoding", "null_values", "recursive", "glob",
-                "json_mode", "row_tag", "namespace", "value_tag")  # fmt: skip
+_OPTION_KEYS = (
+    "header",
+    "separator",
+    "encoding",
+    "null_values",
+    "recursive",
+    "glob",
+    "json_mode",
+    "row_tag",
+    "namespace",
+    "value_tag",
+)
 _META_KEYS = ("data_product", "domain", "owner", "description", "tags")
 _UNIQUE_EFFECT = {
     "warn": ("warn", "warning"),
@@ -35,9 +55,7 @@ def serialize(report: dict[str, Any]) -> str:
     return json.dumps(report, indent=2, ensure_ascii=False)
 
 
-def summarize_rules(
-    checks: Sequence[RowCheck], entity: EntityConfig
-) -> list[dict[str, Any]]:
+def summarize_rules(checks: Sequence[RowCheck], entity: EntityConfig) -> list[dict[str, Any]]:
     """Per rule (fixed order) and resolved severity (abort, reject, warn), per column (sorted) violation counts."""
     columns = entity.schema_.columns
     strategy = resolve_strategy(entity.schema_)
@@ -48,11 +66,11 @@ def summarize_rules(
     predicates = [p.name for p in entity.schema_.checks or []]
     known = {*_RULES, *predicates}
     rules: list[dict[str, Any]] = []
-    for rule, level in product((*_RULES[:-1], *predicates, "schema_error"), ("abort", "reject", "warn")):  # fmt: skip
+    for rule, level in product((*_RULES[:-1], *predicates, "schema_error"), ("abort", "reject", "warn")):
         counts: dict[str, int] = {}
         labels: dict[str, str] = {}  # runtime column -> output name
         for c in checks:
-            if c.severity == level and (c.rule == rule or (rule == "schema_error" and c.rule not in known)):  # fmt: skip
+            if c.severity == level and (c.rule == rule or (rule == "schema_error" and c.rule not in known)):
                 counts[c.column] = counts.get(c.column, 0) + int(c.mask.sum())
                 labels[c.column] = output_column(c, outputs)
         cols: list[dict[str, Any]] = []
@@ -65,9 +83,7 @@ def summarize_rules(
                     col["source"] = sources[name]
                 cols.append(col)
         if total := sum(counts.values()):
-            rules.append(
-                {"rule": rule, "severity": level, "violations": total, "columns": cols}
-            )  # fmt: skip
+            rules.append({"rule": rule, "severity": level, "violations": total, "columns": cols})
     return rules
 
 
@@ -95,7 +111,7 @@ def file_report(
         accepted, rejected = 0, row_count
     elif any(r["severity"] == "abort" for r in rules):
         status, accepted, rejected = "aborted", 0, row_count
-    elif any(r["rule"] == "min_rows_per_file" and r["severity"] == "reject" for r in rules):  # fmt: skip
+    elif any(r["rule"] == "min_rows_per_file" and r["severity"] == "reject" for r in rules):
         status, accepted, rejected = "rejected", 0, row_count
     else:  # merge-key duplicates forced out under warn leave the file a success
         status, accepted = (
@@ -120,13 +136,11 @@ def file_report(
             "warnings": warnings + mismatch.warnings,
             "rules": rules,
         },
-    }  # fmt: skip
+    }
 
 
 def _unique_report(severity: str, r: UniqueResult) -> dict[str, Any]:
-    action, effect = (
-        _UNIQUE_EFFECT[severity] if r.duplicates_count else ("none", "none")
-    )
+    action, effect = _UNIQUE_EFFECT[severity] if r.duplicates_count else ("none", "none")
     out: dict[str, Any] = {"columns": r.columns, "duplicates_count": r.duplicates_count}
     if batch := r.duplicates_count - r.target_duplicates_count:
         out["batch_duplicates_count"] = batch
@@ -138,25 +152,18 @@ def _unique_report(severity: str, r: UniqueResult) -> dict[str, Any]:
         "status_effect": effect,
     }
     if r.samples:
-        out["samples"] = [
-            {"values": dict(sorted(s.values.items())), "count": s.count}
-            for s in r.samples
-        ]
-    return out  # fmt: skip
+        out["samples"] = [{"values": dict(sorted(s.values.items())), "count": s.count} for s in r.samples]
+    return out
 
 
 def _rate_report(limit: float | None, totals: dict[str, int]) -> dict[str, Any]:
     if limit is None:
         return {}
-    rate = (
-        totals["rejected_total"] / totals["rows_total"] if totals["rows_total"] else 0.0
-    )
-    return {"max_rejection_rate": limit, "rejection_rate": rate, "max_rejection_rate_exceeded": rate > limit}  # fmt: skip
+    rate = totals["rejected_total"] / totals["rows_total"] if totals["rows_total"] else 0.0
+    return {"max_rejection_rate": limit, "rejection_rate": rate, "max_rejection_rate_exceeded": rate > limit}
 
 
-def _min_rows_report(
-    limit: int | None, files: list[dict[str, Any]], rows: int
-) -> dict[str, Any]:
+def _min_rows_report(limit: int | None, files: list[dict[str, Any]], rows: int) -> dict[str, Any]:
     if limit is None:
         return {}
     evaluated = any(f["status"] != "skipped" for f in files)
@@ -200,23 +207,14 @@ def build_report(
     }
     entity_echo: dict[str, Any] = {"name": entity.id}
     if entity.metadata:
-        entity_echo["metadata"] = {
-            k: v
-            for k in sorted(_META_KEYS)
-            if (v := getattr(entity.metadata, k)) is not None
-        }
-    sink_echo: dict[str, Any] = {
-        "accepted": {"format": sink.accepted.format, "path": accepted_uri}
-    }
+        entity_echo["metadata"] = {k: v for k in sorted(_META_KEYS) if (v := getattr(entity.metadata, k)) is not None}
+    sink_echo: dict[str, Any] = {"accepted": {"format": sink.accepted.format, "path": accepted_uri}}
     if sink.rejected:
         sink_echo["rejected"] = {
             "format": sink.rejected.format,
             "path": rejected_uri or sink.rejected.path,
         }
-    archive: dict[str, Any] = {
-        "enabled": (entity.incremental_mode in ("none", "archive"))
-        and sink.archive is not None
-    }
+    archive: dict[str, Any] = {"enabled": (entity.incremental_mode in ("none", "archive")) and sink.archive is not None}
     if sink.archive:
         archive["path"] = sink.archive.path
     sink_echo["archive"] = archive
@@ -227,9 +225,7 @@ def build_report(
         "source": {
             "format": src.format,
             "path": source_uri,
-            "options": {
-                k: v for k in sorted(_OPTION_KEYS) if (v := getattr(src.options, k)) is not None
-            },
+            "options": {k: v for k in sorted(_OPTION_KEYS) if (v := getattr(src.options, k)) is not None},
             "cast_mode": src.cast_mode,
             "read_plan": "raw_and_typed",
             "resolved_inputs": {
@@ -265,9 +261,7 @@ def build_report(
             **({"added_columns": list(added_columns)} if added_columns else {}),
             "incompatible_changes_detected": False,
         },
-    }  # fmt: skip
+    }
     if unique:
-        report["unique_constraints"] = [
-            _unique_report(rule_level(entity, "unique"), r) for r in unique
-        ]
+        report["unique_constraints"] = [_unique_report(rule_level(entity, "unique"), r) for r in unique]
     return report | {"results": totals, "files": files}

@@ -32,14 +32,10 @@ def _read(path: str) -> str | None:
     try:
         if not os.path.exists(path):
             return None
-        with open(
-            path, "rb"
-        ) as f:  # byte-exact (CRLF kept), as publish's preflight reads it
+        with open(path, "rb") as f:  # byte-exact (CRLF kept), as publish's preflight reads it
             return f.read().decode("utf-8")
     except (OSError, UnicodeDecodeError) as e:
-        raise FloeConfigError(
-            f"cannot read {path}: {e}", code="config_invalid_value"
-        ) from e
+        raise FloeConfigError(f"cannot read {path}: {e}", code="config_invalid_value") from e
 
 
 def _owned(text: str) -> dict[str, Any]:
@@ -54,10 +50,7 @@ def _skip(directory: str, names: list[str]) -> list[str]:
     return [
         n
         for n in names
-        if n in _HEAVY
-        or not (
-            os.path.isdir(os.path.join(directory, n)) or n.endswith((".yml", ".yaml"))
-        )
+        if n in _HEAVY or not (os.path.isdir(os.path.join(directory, n)) or n.endswith((".yml", ".yaml")))
     ]
 
 
@@ -67,23 +60,16 @@ def _unstageable(tmp: str) -> str | None:
     for here, dirs, files in os.walk(tmp):
         for n in dirs + files:
             path = os.path.join(here, n)
-            if (
-                os.path.islink(path)
-                and os.path.commonpath([base, os.path.realpath(path)]) != base
-            ):
+            if os.path.islink(path) and os.path.commonpath([base, os.path.realpath(path)]) != base:
                 return os.path.relpath(path, tmp)
         if "_domain.yml" in files:
             doc = parse_yaml(Path(here, "_domain.yml").read_text(encoding="utf-8"))[0]
-            if isinstance(doc, dict) and os.path.isabs(
-                str(cast("dict[str, Any]", doc).get("entities") or "")
-            ):
+            if isinstance(doc, dict) and os.path.isabs(str(cast("dict[str, Any]", doc).get("entities") or "")):
                 return os.path.relpath(os.path.join(here, "_domain.yml"), tmp)
     return None
 
 
-def _validate(
-    config: str, output_dir: str, plan: list[PlannedFile], domain: str
-) -> None:
+def _validate(config: str, output_dir: str, plan: list[PlannedFile], domain: str) -> None:
     """Validate the project as it would be after the import, in a temporary copy of its YAML."""
     real = os.path.realpath(config)
     root = os.path.dirname(real)
@@ -97,22 +83,16 @@ def _validate(
     include = cast("dict[str, Any]", doc.get("include") or {})
     patterns = cast("list[Any]", include.get("domains") or [])
     if any(isinstance(x, str) and os.path.isabs(x) for x in patterns):
-        raise FloeConfigError(
-            "-c needs relative include.domains patterns", code="config_invalid_value"
-        )
+        raise FloeConfigError("-c needs relative include.domains patterns", code="config_invalid_value")
     with tempfile.TemporaryDirectory() as tmp:
         # ponytail: copies YAML only, so it checks config, not data files; upgrade to a full copy if that ever matters
         shutil.copytree(root, tmp, dirs_exist_ok=True, symlinks=True, ignore=_skip)
         refuse = "-c cannot validate this layout: "
-        if bad := _unstageable(
-            tmp
-        ):  # before any write: a copied absolute link would write through
+        if bad := _unstageable(tmp):  # before any write: a copied absolute link would write through
             raise FloeConfigError(refuse + bad, code="config_invalid_value")
         for p in plan:
             if p.new_text is not None and p.status in ("created", "updated"):
-                dest = os.path.join(
-                    tmp, os.path.relpath(os.path.join(out, p.path), root)
-                )
+                dest = os.path.join(tmp, os.path.relpath(os.path.join(out, p.path), root))
                 if os.path.islink(dest):
                     raise FloeConfigError(refuse + p.path, code="config_invalid_value")
                 os.makedirs(os.path.dirname(dest), exist_ok=True)
@@ -124,9 +104,7 @@ def _validate(
             validate_config(project)
         except FloeConfigError as e:
             if not _SCAFFOLD.search(str(e)):
-                raise FloeConfigError(
-                    f"the project would not validate after the import: {e}", code=e.code
-                ) from e
+                raise FloeConfigError(f"the project would not validate after the import: {e}", code=e.code) from e
             print("Project not yet valid: complete _domain.yml, then run floe validate")
             return
     for entity in project.entities:
@@ -182,9 +160,7 @@ def run_import(
     if os.path.isdir(output_dir):
         for file in sorted(os.listdir(output_dir)):
             stem = file[:-4]
-            text = (
-                _read(os.path.join(output_dir, file)) if file.endswith(".yml") else None
-            )
+            text = _read(os.path.join(output_dir, file)) if file.endswith(".yml") else None
             if text and stem not in entities and text.startswith(_MARK):
                 changes[stem] = classify(_owned(text), None)  # never deleted
     for line in wb.warnings:

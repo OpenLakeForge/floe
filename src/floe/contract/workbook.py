@@ -18,12 +18,8 @@ if TYPE_CHECKING:
 
 SEVERITIES = ("warn", "reject", "abort")
 GUIDE_LABELS = ("domain", "template_version", "default_severity")
-_SAFE_NAME = re.compile(
-    r"[A-Za-z0-9][A-Za-z0-9_-]*"
-)  # no leading `_`: `_domain.yml` is the domain file
-_DATE_CELL = re.compile(
-    r"(\d{4}-\d{2}-\d{2}) 00:00:00"
-)  # how calamine renders a date cell as text
+_SAFE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")  # no leading `_`: `_domain.yml` is the domain file
+_DATE_CELL = re.compile(r"(\d{4}-\d{2}-\d{2}) 00:00:00")  # how calamine renders a date cell as text
 
 
 class Cell(NamedTuple):
@@ -87,9 +83,7 @@ def _flag(cell: Cell, errors: list[str]) -> bool:
 def _severity(cell: Cell, errors: list[str]) -> str | None:
     value = (cell.value or "").strip() or None
     if value is not None and value not in SEVERITIES:
-        errors.append(
-            f"{cell.ref}: severity must be one of {'|'.join(SEVERITIES)}, got {value}"
-        )
+        errors.append(f"{cell.ref}: severity must be one of {'|'.join(SEVERITIES)}, got {value}")
     return value
 
 
@@ -110,18 +104,14 @@ def _allowed(cell: Cell, errors: list[str]) -> tuple[str, ...] | None:
         return None
     items = tuple(i.strip() for i in cell.value.split("|"))
     if "" in items:
-        errors.append(
-            f"{cell.ref}: allowed_values has an empty item (separate values with |)"
-        )
+        errors.append(f"{cell.ref}: allowed_values has an empty item (separate values with |)")
     return items
 
 
 def _table(row: dict[str, Cell], errors: list[str]) -> TableRow:
     name = _required(row["target_table"], errors)
     if name and not _SAFE_NAME.fullmatch(name):
-        errors.append(
-            f"{row['target_table'].ref}: target_table {name} cannot be a file name ({name}.yml)"
-        )
+        errors.append(f"{row['target_table'].ref}: target_table {name} cannot be a file name ({name}.yml)")
     return TableRow(
         {k: c.ref for k, c in row.items()},
         name,
@@ -179,9 +169,7 @@ def _cross_check(
     first_column: dict[tuple[str, str], ColumnRow] = {}
     for c in columns:
         if c.target_table and c.target_table not in first_table:
-            errors.append(
-                f"{c.refs['target_table']}: unknown target_table {c.target_table} (not in Tables)"
-            )
+            errors.append(f"{c.refs['target_table']}: unknown target_table {c.target_table} (not in Tables)")
         key = (c.target_table, c.target_column)
         if c.target_column and key in first_column:
             errors.append(
@@ -191,21 +179,15 @@ def _cross_check(
         first_column.setdefault(key, c)
     for c in columns:
         if (c.fk_target_table is None) != (c.fk_target_column is None):
-            blank = (
-                "fk_target_column" if c.fk_target_column is None else "fk_target_table"
-            )
-            errors.append(
-                f"{c.refs[blank]}: {blank} is blank but the other fk_target_* cell is set"
-            )
+            blank = "fk_target_column" if c.fk_target_column is None else "fk_target_table"
+            errors.append(f"{c.refs[blank]}: {blank} is blank but the other fk_target_* cell is set")
         elif c.fk_target_table is not None and c.fk_target_column is not None:
             if c.fk_target_table not in first_table:
                 warnings.append(
                     f"{c.refs['fk_target_table']}: foreign key points outside the workbook ({c.fk_target_table})"
                 )
             elif (c.fk_target_table, c.fk_target_column) not in first_column:
-                errors.append(
-                    f"{c.refs['fk_target_column']}: {c.fk_target_table} has no column {c.fk_target_column}"
-                )
+                errors.append(f"{c.refs['fk_target_column']}: {c.fk_target_table} has no column {c.fk_target_column}")
 
 
 def invalid(errors: list[str]) -> FloeConfigError:
@@ -277,9 +259,7 @@ def _data_rows(
     """Rows below the header row; the group row and anything above the header row is skipped."""
     head = next((i for i, r in enumerate(rows) if "target_table" in r), None)
     if head is None:
-        errors.append(
-            f"{sheet}: no header row (expected a row containing target_table)"
-        )
+        errors.append(f"{sheet}: no header row (expected a row containing target_table)")
         return []
     seen: dict[str, int] = {}
     for col, name in enumerate(rows[head]):
@@ -311,9 +291,7 @@ def _data_rows(
 def _guide(rows: list[list[str | None]], errors: list[str]) -> Domain:
     found: dict[str, Cell] = {}
     # labels live in one column (the first label's); a value like a domain named `default_severity` is not a label
-    label_col = next(
-        (c for row in rows for c, t in enumerate(row) if t in GUIDE_LABELS), 0
-    )
+    label_col = next((c for row in rows for c, t in enumerate(row) if t in GUIDE_LABELS), 0)
     for n, row in enumerate(rows):
         text = row[label_col] if label_col < len(row) else None
         if text in GUIDE_LABELS and text not in found:
@@ -325,12 +303,8 @@ def _guide(rows: list[list[str | None]], errors: list[str]) -> Domain:
     blank = Cell(None, "Guide")
     return Domain(
         _required(found.get("domain", blank), errors) if "domain" in found else "",
-        _required(found["template_version"], errors)
-        if "template_version" in found
-        else "",
-        _severity(found["default_severity"], errors)
-        if "default_severity" in found
-        else None,
+        _required(found["template_version"], errors) if "template_version" in found else "",
+        _severity(found["default_severity"], errors) if "default_severity" in found else None,
     )
 
 
@@ -350,20 +324,11 @@ def parse_workbook(path: Path) -> Workbook:
         ) from err
     absent = [s for s in ("Guide", "Tables", "Columns") if s not in book.sheet_names]
     if absent:
-        raise invalid(
-            [
-                f"{s}: sheet not found (available: {', '.join(book.sheet_names)})"
-                for s in absent
-            ]
-        )
+        raise invalid([f"{s}: sheet not found (available: {', '.join(book.sheet_names)})" for s in absent])
     errors: list[str] = []
     domain = _guide(_sheet_rows(book, "Guide"), errors)
-    table_cells = _data_rows(
-        "Tables", _sheet_rows(book, "Tables"), TABLES_HEADERS, errors
-    )
-    column_cells = _data_rows(
-        "Columns", _sheet_rows(book, "Columns"), COLUMNS_HEADERS, errors
-    )
+    table_cells = _data_rows("Tables", _sheet_rows(book, "Tables"), TABLES_HEADERS, errors)
+    column_cells = _data_rows("Columns", _sheet_rows(book, "Columns"), COLUMNS_HEADERS, errors)
     tables, columns, warnings = build_rows(table_cells, column_cells, errors)
     if errors:
         raise invalid(errors)

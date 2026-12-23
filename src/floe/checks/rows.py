@@ -13,9 +13,7 @@ NOT_NULL_MESSAGE = "required value missing"
 ROW_INDEX = "__floe_row_index"
 ERRORS = "__floe_errors"
 
-Formatter = Literal[
-    "json", "csv", "text"
-]  # `report.formatter`, validated with the config
+Formatter = Literal["json", "csv", "text"]  # `report.formatter`, validated with the config
 
 # (prefix, separator, suffix) around the joined entries. csv and text are JSON strings: the
 # whole value is escaped and quoted, so the csv separator `\n` is written as the two characters.
@@ -40,25 +38,18 @@ class RowCheck:
     message: str
     mask: pl.Series
     severity: PolicySeverity
-    key: tuple[
-        str, ...
-    ] = ()  # a composite unique key's columns; `column` is then `[a,b]`
+    key: tuple[str, ...] = ()  # a composite unique key's columns; `column` is then `[a,b]`
 
 
 def not_null_check(df: pl.DataFrame, column: str, severity: PolicySeverity) -> RowCheck:
     """A required column. `df` holds the typed values, so a failed cast also violates it."""
-    return RowCheck(
-        "not_null", column, NOT_NULL_MESSAGE, df[column].is_null(), severity
-    )
+    return RowCheck("not_null", column, NOT_NULL_MESSAGE, df[column].is_null(), severity)
 
 
 def error_entry(rule: str, column: str, message: str, source: str | None = None) -> str:
     """One row error as JSON, with its source column when given."""
     src = "" if source is None else f'"source":"{json_escape(source)}",'
-    return (
-        f'{{"rule":"{json_escape(rule)}","column":"{json_escape(column)}",{src}'
-        f'"message":"{json_escape(message)}"}}'
-    )
+    return f'{{"rule":"{json_escape(rule)}","column":"{json_escape(column)}",{src}"message":"{json_escape(message)}"}}'
 
 
 def output_column(check: RowCheck, names: Mapping[str, str] | None) -> str:
@@ -92,9 +83,7 @@ def _entry(
         return error_entry(rule, column, message, source)
     if formatter == "csv":
         fields = [rule, column, message]
-        if (
-            sources
-        ):  # with a source map every line has the source field, empty if unmapped
+        if sources:  # with a source map every line has the source field, empty if unmapped
             fields.insert(2, source or "")
         return ",".join(_csv_escape(f) for f in fields)
     src = "" if source is None else f" source={source}"
@@ -116,15 +105,10 @@ def error_column(
         return pl.Series(ERRORS, [None] * height, dtype=pl.String)
     head, sep, tail = _WRAP[formatter]
     escape = str if formatter == "json" else json_escape
-    entries = [
-        pl.when(c.mask).then(pl.lit(escape(_entry(formatter, c, sources, names))))
-        for c in checks
-    ]
+    entries = [pl.when(c.mask).then(pl.lit(escape(_entry(formatter, c, sources, names)))) for c in checks]
     joined = pl.concat_str(entries, separator=escape(sep), ignore_nulls=True)
     failed = pl.any_horizontal([c.mask for c in checks])
-    return pl.select(
-        pl.when(failed).then(pl.lit(head) + joined + pl.lit(tail)).alias(ERRORS)
-    )[ERRORS]
+    return pl.select(pl.when(failed).then(pl.lit(head) + joined + pl.lit(tail)).alias(ERRORS))[ERRORS]
 
 
 def reject_mask(checks: Sequence[RowCheck], height: int) -> pl.Series:
@@ -157,8 +141,6 @@ def split_rows(
         return df, src.clear().with_columns(none), pl.DataFrame(none)
     errors = error_column(df.height, checks, formatter, sources, names)
     rejects = reject_mask(checks, df.height)
-    indexed = src.with_columns(
-        pl.int_range(pl.len(), dtype=pl.UInt64).alias(ROW_INDEX), errors
-    )
+    indexed = src.with_columns(pl.int_range(pl.len(), dtype=pl.UInt64).alias(ROW_INDEX), errors)
     warned = indexed.filter(~rejects & errors.is_not_null()).select(ROW_INDEX, ERRORS)
     return df.filter(~rejects), indexed.filter(rejects), warned

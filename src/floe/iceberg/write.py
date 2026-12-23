@@ -64,9 +64,7 @@ class IcebergWriteResult:
     total_bytes_written: int
     avg_file_size_mb: float | None
     small_files_count: int
-    already_committed: bool = (
-        False  # a conflict showed another run committed this batch
-    )
+    already_committed: bool = False  # a conflict showed another run committed this batch
 
 
 class _LiveOverwrite(_OverwriteFiles):
@@ -74,7 +72,7 @@ class _LiveOverwrite(_OverwriteFiles):
     overwrite, so the scan and the commit read more manifests each time; Java drops them, so do we."""
 
     def _existing_manifests(self) -> list[ManifestFile]:
-        return [m for m in super()._existing_manifests() if m.has_added_files() or m.has_existing_files()]  # fmt: skip
+        return [m for m in super()._existing_manifests() if m.has_added_files() or m.has_existing_files()]
 
 
 def _chunks(reader: pa.RecordBatchReader, chunk_rows: int) -> Iterator[pa.Table]:
@@ -94,27 +92,28 @@ def _chunks(reader: pa.RecordBatchReader, chunk_rows: int) -> Iterator[pa.Table]
         yield pa.Table.from_batches(pending, reader.schema)
 
 
-def _data_files(metadata: TableMetadata, chunk: pa.Table, io: FileIO, write_uuid: uuid.UUID, counter: "itertools.count[int]") -> list[DataFile]:  # fmt: skip
+def _data_files(
+    metadata: TableMetadata, chunk: pa.Table, io: FileIO, write_uuid: uuid.UUID, counter: "itertools.count[int]"
+) -> list[DataFile]:
     """Write one chunk, retrying while a freshly created bucket still answers NoSuchBucket (seen on Scaleway)."""
     waited, attempt = 0, 0
     while True:
         try:
-            return list(
-                _dataframe_to_data_files(metadata, chunk, io, write_uuid, counter)
-            )
+            return list(_dataframe_to_data_files(metadata, chunk, io, write_uuid, counter))
         except OSError as e:
             wait = min(2**attempt, _MISSING_BUCKET_MAX_WAIT_S)
-            if not any(m in str(e) for m in ("NO_SUCH_BUCKET", "NoSuchBucket")) or waited + wait > MISSING_BUCKET_WAIT_CAP_S:  # fmt: skip
+            if (
+                not any(m in str(e) for m in ("NO_SUCH_BUCKET", "NoSuchBucket"))
+                or waited + wait > MISSING_BUCKET_WAIT_CAP_S
+            ):
                 raise
             # files of a failed attempt are never committed: orphans that `floe maintain` removes
-            print(f"warn: iceberg data write: bucket not found yet, retrying in {wait}s: {e}", file=sys.stderr)  # fmt: skip
+            print(f"warn: iceberg data write: bucket not found yet, retrying in {wait}s: {e}", file=sys.stderr)
             time.sleep(wait)
             waited, attempt = waited + wait, attempt + 1
 
 
-def parquet_properties(
-    compression: str | None, row_group_size: int | None
-) -> dict[str, str]:
+def parquet_properties(compression: str | None, row_group_size: int | None) -> dict[str, str]:
     """The sink's `compression` and `row_group_size` as PyIceberg's write properties; unset keeps the table's."""
     props = {TableProperties.PARQUET_COMPRESSION: compression} if compression else {}
     if row_group_size:
@@ -150,7 +149,7 @@ def write_table(
     """
     with run_error("iceberg data write failed"):
         _check_pyarrow_schema_compatible(table.schema(), reader.schema)
-        metadata = table.metadata.model_copy(update={"properties": {**table.properties, **(parquet or {})}})  # fmt: skip
+        metadata = table.metadata.model_copy(update={"properties": {**table.properties, **(parquet or {})}})
         counter = itertools.count()
         write_uuid = uuid.uuid4()
         data_files: list[DataFile] = [
@@ -158,9 +157,7 @@ def write_table(
             for chunk in _chunks(reader, chunk_rows)
             for data_file in _data_files(metadata, chunk, table.io, write_uuid, counter)
         ]
-    digest = (
-        input_hash() if callable(input_hash) else input_hash
-    )  # known once the stream has been read
+    digest = input_hash() if callable(input_hash) else input_hash  # known once the stream has been read
     if base is None:
         base = table.metadata.current_snapshot_id
     for attempt in range(COMMIT_ATTEMPTS):
@@ -170,7 +167,7 @@ def write_table(
                 table.refresh()
         if mode == "append" and table.metadata.current_snapshot_id not in (base, None):
             if find_committed(table, digest, after=base):
-                return replace(write_result(table, [], small_file_threshold_bytes), already_committed=True)  # fmt: skip
+                return replace(write_result(table, [], small_file_threshold_bytes), already_committed=True)
             _revalidate_unique(table, base, data_files, unique_keys)
         replaced: list[DataFile] = []
         if mode == "overwrite":
@@ -181,23 +178,21 @@ def write_table(
         try:
             with run_error("rest iceberg commit failed"):
                 # PyIceberg retries a 409 itself (refresh, rebuild) and would skip the guard; in memory only, never sent
-                table.metadata = table.metadata.model_copy(update={"properties": {**table.properties, TableProperties.COMMIT_NUM_RETRIES: "0"}})  # fmt: skip
+                table.metadata = table.metadata.model_copy(
+                    update={"properties": {**table.properties, TableProperties.COMMIT_NUM_RETRIES: "0"}}
+                )
                 tx = table.transaction()
                 props = {RUN_ID: run_id, INPUT_HASH: digest}
                 with (
                     _LiveOverwrite(
-                        operation=Operation.OVERWRITE
-                        if table.current_snapshot()
-                        else Operation.APPEND,
+                        operation=Operation.OVERWRITE if table.current_snapshot() else Operation.APPEND,
                         transaction=tx,
                         io=table.io,
                         branch="main",
                         snapshot_properties=props,
                     )
                     if mode == "overwrite"
-                    else tx.update_snapshot(
-                        snapshot_properties=props
-                    ).fast_append() as snap
+                    else tx.update_snapshot(snapshot_properties=props).fast_append() as snap
                 ):
                     for old in replaced:
                         snap.delete_data_file(old)
@@ -210,7 +205,9 @@ def write_table(
             continue
         break
     else:
-        raise FloeRunError(f"rest iceberg commit failed: conflicted {COMMIT_ATTEMPTS} times in a row", code="run_commit_failed")  # fmt: skip
+        raise FloeRunError(
+            f"rest iceberg commit failed: conflicted {COMMIT_ATTEMPTS} times in a row", code="run_commit_failed"
+        )
     return write_result(table, data_files, small_file_threshold_bytes)
 
 
@@ -224,17 +221,14 @@ def added_data_files(table: Table, since: int | None) -> list[DataFile]:
             for manifest in snapshot.manifests(table.io)
             if manifest.added_snapshot_id == snapshot.snapshot_id
             for entry in manifest.fetch_manifest_entry(table.io)
-            if entry.status == ManifestEntryStatus.ADDED
-            and entry.data_file.content == DataFileContent.DATA
+            if entry.status == ManifestEntryStatus.ADDED and entry.data_file.content == DataFileContent.DATA
         ]
         parent = snapshot.parent_snapshot_id
         snapshot = None if parent is None else table.snapshot_by_id(parent)
     return files
 
 
-def _keys(
-    table: Table, file: DataFile, key: Sequence[str]
-) -> Iterator[tuple[object, ...]]:
+def _keys(table: Table, file: DataFile, key: Sequence[str]) -> Iterator[tuple[object, ...]]:
     """The non-NULL key tuples of a data file; a file without a key column (evolved later) holds none."""
     with table.io.new_input(file.file_path).open() as f:
         schema = pq.read_schema(f)
@@ -244,9 +238,7 @@ def _keys(
         rows = pq.read_table(f, columns=list(key))
     columns = [
         # the tracker's float key: bit patterns, so NaN matches NaN and -0.0 differs from 0.0
-        col.combine_chunks().cast(pa.float64()).view(pa.uint64())
-        if pa.types.is_floating(col.type)
-        else col
+        col.combine_chunks().cast(pa.float64()).view(pa.uint64()) if pa.types.is_floating(col.type) else col
         for col in (rows[c] for c in key)
     ]
     yield from (k for k in zip(*(c.to_pylist() for c in columns)) if None not in k)
@@ -271,14 +263,15 @@ def _revalidate_unique(
                 key
                 for key in unique_keys
                 if (held := {k for file in rival for k in _keys(table, file, key)})
-                and any(
-                    k in held for file in data_files for k in _keys(table, file, key)
-                )
+                and any(k in held for file in data_files for k in _keys(table, file, key))
             ),
             None,
         )
     if clash:
-        raise FloeRunError(f"unique key ({', '.join(clash)}) already committed by a concurrent run; nothing was committed, rerun to revalidate", code="run_merge_key")  # fmt: skip
+        raise FloeRunError(
+            f"unique key ({', '.join(clash)}) already committed by a concurrent run; nothing was committed, rerun to revalidate",
+            code="run_merge_key",
+        )
 
 
 def write_result(
@@ -293,9 +286,7 @@ def write_result(
         files_written=len(data_files),
         snapshot_id=None if snapshot is None else snapshot.snapshot_id,
         metadata_version=_metadata_version(table.metadata_location),
-        file_paths=[PurePosixPath(f.file_path).name for f in data_files][
-            :_REPORTED_FILE_PATHS
-        ],
+        file_paths=[PurePosixPath(f.file_path).name for f in data_files][:_REPORTED_FILE_PATHS],
         total_bytes_written=sum(sizes),
         avg_file_size_mb=sum(sizes) / len(sizes) / _BYTES_PER_MIB if sizes else None,
         small_files_count=sum(s < small_file_threshold_bytes for s in sizes),
@@ -317,14 +308,9 @@ def find_committed(
     stop = None if since is None else since.timestamp() * 1000
     oldest = None
     for snapshot in ancestors_of(table.current_snapshot(), table.metadata):
-        if snapshot.snapshot_id == after or (
-            stop is not None and snapshot.timestamp_ms < stop
-        ):
+        if snapshot.snapshot_id == after or (stop is not None and snapshot.timestamp_ms < stop):
             return False
-        if (
-            snapshot.summary is not None
-            and snapshot.summary.get(INPUT_HASH) == input_hash
-        ):
+        if snapshot.summary is not None and snapshot.summary.get(INPUT_HASH) == input_hash:
             return True
         oldest = snapshot
     expired = oldest is not None and oldest.parent_snapshot_id is not None

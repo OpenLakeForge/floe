@@ -83,9 +83,7 @@ def _is(value: Any, kind: type) -> bool:
 
 
 def _compact(value: Any) -> str:
-    return json.dumps(
-        value, separators=(",", ":"), ensure_ascii=False, sort_keys=True
-    )  # serde_json sorts keys
+    return json.dumps(value, separators=(",", ":"), ensure_ascii=False, sort_keys=True)  # serde_json sorts keys
 
 
 class _Number(float):
@@ -152,11 +150,7 @@ def _int(text: str) -> float:
 
 def json_loads(text: str) -> Any:
     """`json.loads` with serde's rules: no NaN/Infinity, big numbers kept, unpaired surrogates rejected."""
-    return _no_surrogates(
-        json.loads(
-            text, parse_constant=_reject_constant, parse_float=_float, parse_int=_int
-        )
-    )
+    return _no_surrogates(json.loads(text, parse_constant=_reject_constant, parse_float=_float, parse_int=_int))
 
 
 def _no_surrogates(value: Any) -> Any:
@@ -166,9 +160,7 @@ def _no_surrogates(value: Any) -> Any:
     return value
 
 
-_DECODER = json.JSONDecoder(
-    parse_constant=_reject_constant, parse_float=_float, parse_int=_int
-)
+_DECODER = json.JSONDecoder(parse_constant=_reject_constant, parse_float=_float, parse_int=_int)
 
 
 def _array_items(handle: TextIO, block: int) -> Iterator[Any]:
@@ -194,9 +186,7 @@ def _array_items(handle: TextIO, block: int) -> Iterator[Any]:
         newline = buf.rfind("\n", 0, at)
         column = at - newline if newline >= 0 else skipped + at - line_start + 1
         line = lines + buf.count("\n", 0, at) + 1
-        raise ValueError(
-            f"{message}: line {line} column {column} (char {skipped + at})"
-        )
+        raise ValueError(f"{message}: line {line} column {column} (char {skipped + at})")
 
     def next_char() -> str:
         nonlocal pos
@@ -273,9 +263,7 @@ def json_records(path: Path, mode: str) -> Iterator[tuple[str, Any]]:
         bad: int | None = None
         with path.open(encoding="utf-8") as handle:
             try:
-                for index, value in enumerate(
-                    _array_items(handle, JSON_ARRAY_BLOCK_CHARS)
-                ):
+                for index, value in enumerate(_array_items(handle, JSON_ARRAY_BLOCK_CHARS)):
                     try:
                         _no_surrogates(value)
                     except ValueError as err:
@@ -287,13 +275,9 @@ def json_records(path: Path, mode: str) -> Iterator[tuple[str, Any]]:
                 if unpaired is not None:
                     raise unpaired
             except ValueError as err:  # includes UnicodeDecodeError
-                raise FloeIoError(
-                    f"json parse error: {err}", code="io_read_error"
-                ) from err
+                raise FloeIoError(f"json parse error: {err}", code="io_read_error") from err
     except OSError as err:
-        raise FloeIoError(
-            f"failed to read json at {path}: {err}", code="io_read_error"
-        ) from err
+        raise FloeIoError(f"failed to read json at {path}: {err}", code="io_read_error") from err
     if bad is not None:
         raise FloeIoError(f"expected json object at index {bad}", code="io_read_error")
 
@@ -340,20 +324,13 @@ def read_json(
 
     def frame(rows: list[list[str | None]]) -> pl.DataFrame:
         cols = zip(*rows, strict=True) if rows else [() for _ in names]
-        return pl.DataFrame(
-            {n: pl.Series(n, list(c), dtype=pl.String) for n, c in zip(names, cols)}
-        )
+        return pl.DataFrame({n: pl.Series(n, list(c), dtype=pl.String) for n, c in zip(names, cols)})
 
     exact = [decimal_type(c.column_type) is not None for c in columns]
     rows: list[list[str | None]] = []
     done = 0
     for where, value in json_records(path, mode) if records is None else records:
-        rows.append(
-            [
-                _cell(value, p, n, cast_mode, where, e)
-                for p, n, e in zip(plans, names, exact)
-            ]
-        )
+        rows.append([_cell(value, p, n, cast_mode, where, e) for p, n, e in zip(plans, names, exact)])
         if len(rows) == chunk_rows:
             yield JsonChunk(done, frame(rows))
             done += len(rows)

@@ -22,13 +22,28 @@ def _canonical(uri: str) -> str:
     return uri.rstrip("/")
 
 
-def exclusive_keys(e: EntityConfig, config_dir: Path, storages: StoragesConfig | None, catalogs: CatalogsConfig | None) -> frozenset[str]:  # fmt: skip
+def exclusive_keys(
+    e: EntityConfig, config_dir: Path, storages: StoragesConfig | None, catalogs: CatalogsConfig | None
+) -> frozenset[str]:
     """What `e` writes that no other running entity may touch: its accepted path, Iceberg tables (accepted and rejected), state file, and the merge slot."""
     sink = e.sink
     try:
-        keys = {_canonical(resolve_path(storages, config_dir, sink.accepted.storage, sink.accepted.path, f"entity.name={e.name} sink.accepted.storage")[0])}  # fmt: skip
+        keys = {
+            _canonical(
+                resolve_path(
+                    storages,
+                    config_dir,
+                    sink.accepted.storage,
+                    sink.accepted.path,
+                    f"entity.name={e.name} sink.accepted.storage",
+                )[0]
+            )
+        }
         # the quarantine table too: two entities racing its create fail
-        kinds: tuple[tuple[Literal["accepted", "rejected"], SinkTarget | None], ...] = (("accepted", sink.accepted), ("rejected", sink.rejected))  # fmt: skip
+        kinds: tuple[tuple[Literal["accepted", "rejected"], SinkTarget | None], ...] = (
+            ("accepted", sink.accepted),
+            ("rejected", sink.rejected),
+        )
         for kind, target in kinds:
             if target and target.format == "iceberg":
                 require(
@@ -49,7 +64,12 @@ def exclusive_keys(e: EntityConfig, config_dir: Path, storages: StoragesConfig |
     return frozenset(keys)
 
 
-def run_parallel(entities: Sequence[EntityConfig], keys: Sequence[frozenset[str]], workers: int, task: Callable[[EntityConfig], dict[str, Any]]) -> list[dict[str, Any]]:  # fmt: skip
+def run_parallel(
+    entities: Sequence[EntityConfig],
+    keys: Sequence[frozenset[str]],
+    workers: int,
+    task: Callable[[EntityConfig], dict[str, Any]],
+) -> list[dict[str, Any]]:
     """Run `task` over `entities` on `workers` threads, never two with a key in common; the reports in `entities` order.
 
     After a failure no entity starts, the running ones finish (and release their claims), and the first error in `entities` order is raised.

@@ -56,9 +56,7 @@ def transform_name(field: PartitionField) -> str:
 _PYICEBERG_ERRORS = tuple(
     c
     for c in vars(pyiceberg.exceptions).values()
-    if isinstance(c, type)
-    and issubclass(c, Exception)
-    and c.__module__ == pyiceberg.exceptions.__name__
+    if isinstance(c, type) and issubclass(c, Exception) and c.__module__ == pyiceberg.exceptions.__name__
 )
 try:
     from botocore.exceptions import BotoCoreError, ClientError
@@ -75,17 +73,20 @@ except ImportError:  # no merge extra: nothing here raises it
 # ValueError: PyIceberg and Arrow reject bad data and schemas with it. A TypeError, KeyError or
 # AttributeError is a bug in Floe and propagates.
 _RUN_ERRORS: tuple[type[Exception], ...] = (
-    OSError, ValueError, pl.exceptions.PolarsError, *_merge_errors, *_s3_errors, *_PYICEBERG_ERRORS,
-)  # fmt: skip
+    OSError,
+    ValueError,
+    pl.exceptions.PolarsError,
+    *_merge_errors,
+    *_s3_errors,
+    *_PYICEBERG_ERRORS,
+)
 
 
 @contextmanager
 def run_error(context: str) -> Generator[None]:
     try:
         yield
-    except (
-        FloeError
-    ):  # already worded for the user, e.g. raised by the stream a write reads
+    except FloeError:  # already worded for the user, e.g. raised by the stream a write reads
         raise
     except _RUN_ERRORS as e:
         raise FloeRunError(f"{context}: {e}", code="run_catalog_error") from e
@@ -117,9 +118,7 @@ def _expand_env_part(part: str, catalog: str) -> str:
 def _credential_props(catalog: str, credential: str) -> dict[str, str]:
     """`token:<v>` is a bearer token; `client_credentials:<id>:<secret>` and a plain value are OAuth2."""
     if "${" in credential:
-        credential = ":".join(
-            _expand_env_part(p, catalog) for p in credential.split(":")
-        )
+        credential = ":".join(_expand_env_part(p, catalog) for p in credential.split(":"))
     if credential.startswith("token:"):
         return {"token": credential.removeprefix("token:")}
     return {"credential": credential.removeprefix("client_credentials:")}
@@ -135,9 +134,7 @@ def clear_catalogs() -> None:
         _CATALOGS.clear()
 
 
-def open_catalog(
-    definition: CatalogDefinition, storage: StorageDefinition | None = None
-) -> Catalog:
+def open_catalog(definition: CatalogDefinition, storage: StorageDefinition | None = None) -> Catalog:
     """One catalog per definition and storage until `clear_catalogs`, so the REST init (config, OAuth token) happens once.
 
     Safe to call from several threads (one init per key). PyIceberg 0.12 refetches an expired OAuth token
@@ -168,7 +165,8 @@ def _adls_props(storage: StorageDefinition) -> dict[str, str]:
     principal = {prop: os.environ.get(env) for prop, env in _ADLS_PRINCIPAL.items()}
     if all(principal.values()):  # PyIceberg raises on a partial trio
         props |= {k: v for k, v in principal.items() if v}
-    if storage.endpoint is not None and (connection := _azure_connection_string(storage)):  # fmt: skip  # a path-style service such as Azurite
+    # a path-style service such as Azurite
+    if storage.endpoint is not None and (connection := _azure_connection_string(storage)):
         props["adls.connection-string"] = connection
     return props
 
@@ -178,9 +176,9 @@ def _azure_connection_string(storage: StorageDefinition) -> str | None:
     key, sas = os.environ.get(_ADLS_KEY), os.environ.get(_ADLS_SAS)
     if not (key or sas):
         return None
-    endpoint = (storage.endpoint or f"https://{storage.account}.blob.core.windows.net").rstrip("/")  # fmt: skip
+    endpoint = (storage.endpoint or f"https://{storage.account}.blob.core.windows.net").rstrip("/")
     parts = [f"AccountName={storage.account}", f"BlobEndpoint={endpoint}"]
-    parts.append(f"AccountKey={key}" if key else f"SharedAccessSignature={(sas or '').lstrip('?')}")  # fmt: skip
+    parts.append(f"AccountKey={key}" if key else f"SharedAccessSignature={(sas or '').lstrip('?')}")
     return ";".join(parts)
 
 
@@ -191,9 +189,7 @@ def _mask_secrets(text: str) -> str:
     return text
 
 
-def _open_catalog(
-    definition: CatalogDefinition, storage: StorageDefinition | None
-) -> Catalog:
+def _open_catalog(definition: CatalogDefinition, storage: StorageDefinition | None) -> Catalog:
     """Credentials for S3 and Glue come from the environment; the catalog never vends them."""
     props = {
         "type": "rest",
@@ -205,9 +201,7 @@ def _open_catalog(
     if definition.warehouse is not None:
         props["warehouse"] = definition.warehouse
     if definition.credential is not None:
-        props.update(
-            _credential_props(definition.name, definition.credential.get_secret_value())
-        )
+        props.update(_credential_props(definition.name, definition.credential.get_secret_value()))
     if definition.oauth2_server_uri is not None:
         props["oauth2-server-uri"] = definition.oauth2_server_uri
     if definition.scope is not None:
@@ -231,9 +225,7 @@ def _open_catalog(
         if storage.region is not None:
             props["s3.region"] = storage.region
         if storage.path_style_access is not None:
-            props["s3.force-virtual-addressing"] = str(
-                not storage.path_style_access
-            ).lower()
+            props["s3.force-virtual-addressing"] = str(not storage.path_style_access).lower()
     with run_error(f"{definition.type} catalog init failed"):
         return load_catalog(definition.name, **props)
 
@@ -246,23 +238,17 @@ def _sql_options(options: dict[str, str]) -> str:
     return ", ".join(f"{k} {_sql_literal(v)}" for k, v in options.items())
 
 
-def _duckdb_setup(
-    definition: CatalogDefinition, storage: StorageDefinition | None
-) -> list[str]:
+def _duckdb_setup(definition: CatalogDefinition, storage: StorageDefinition | None) -> list[str]:
     """Secrets, then the ATTACH; S3 credentials come from the AWS chain, as for PyIceberg."""
     statements: list[str] = []
     auth: dict[str, str] = {}
     if definition.credential is not None:
-        props = _credential_props(
-            definition.name, definition.credential.get_secret_value()
-        )
+        props = _credential_props(definition.name, definition.credential.get_secret_value())
         if "token" in props:
             auth["TOKEN"] = props["token"]
         else:
             client_id, colon, secret = props["credential"].partition(":")
-            if (
-                not colon
-            ):  # PyIceberg sends it as a secret alone; DuckDB requires a client id
+            if not colon:  # PyIceberg sends it as a secret alone; DuckDB requires a client id
                 raise FloeConfigError(
                     f"rest iceberg catalog {definition.name} credential needs client_id:client_secret "
                     "for merges (DuckDB has no secret-only OAuth2)",
@@ -271,8 +257,7 @@ def _duckdb_setup(
             auth |= {
                 "CLIENT_ID": client_id,
                 "CLIENT_SECRET": secret,
-                "OAUTH2_SERVER_URI": definition.oauth2_server_uri
-                or f"{definition.uri.rstrip('/')}/v1/oauth/tokens",
+                "OAUTH2_SERVER_URI": definition.oauth2_server_uri or f"{definition.uri.rstrip('/')}/v1/oauth/tokens",
             }
             if definition.scope is not None:
                 auth["OAUTH2_SCOPE"] = definition.scope
@@ -284,7 +269,11 @@ def _duckdb_setup(
         )
     if storage is not None and storage.type == "adls":
         connection = _azure_connection_string(storage)
-        azure = {"CONNECTION_STRING": connection} if connection else {"PROVIDER": "credential_chain", "ACCOUNT_NAME": storage.account or ""}  # fmt: skip
+        azure = (
+            {"CONNECTION_STRING": connection}
+            if connection
+            else {"PROVIDER": "credential_chain", "ACCOUNT_NAME": storage.account or ""}
+        )
         statements.append(f"CREATE SECRET (TYPE azure, {_sql_options(azure)})")
     if storage is not None and storage.type == "s3":
         s3 = {"PROVIDER": "credential_chain"}
@@ -298,20 +287,18 @@ def _duckdb_setup(
             s3["URL_STYLE"] = "path"
         statements.append(f"CREATE SECRET (TYPE s3, {_sql_options(s3)})")
     # no access delegation, as in `open_catalog`
-    attach = {"TYPE": "iceberg", "ENDPOINT": definition.uri, "ACCESS_DELEGATION_MODE": "none"}  # fmt: skip
+    attach = {"TYPE": "iceberg", "ENDPOINT": definition.uri, "ACCESS_DELEGATION_MODE": "none"}
     if auth:
-        statements.append(f"CREATE SECRET floe_auth (TYPE iceberg, {_sql_options(auth)})")  # fmt: skip
+        statements.append(f"CREATE SECRET floe_auth (TYPE iceberg, {_sql_options(auth)})")
         attach["SECRET"] = "floe_auth"
     else:
         attach["AUTHORIZATION_TYPE"] = "none"
     warehouse = _sql_literal(definition.warehouse or "")
-    statements.append(f"ATTACH {warehouse} AS {DUCKDB_CATALOG} ({_sql_options(attach)})")  # fmt: skip
+    statements.append(f"ATTACH {warehouse} AS {DUCKDB_CATALOG} ({_sql_options(attach)})")
     return statements
 
 
-def open_duckdb(
-    definition: CatalogDefinition, storage: StorageDefinition | None = None
-) -> "duckdb.DuckDBPyConnection":
+def open_duckdb(definition: CatalogDefinition, storage: StorageDefinition | None = None) -> "duckdb.DuckDBPyConnection":
     """DuckDB with the catalog attached as `DUCKDB_CATALOG`."""
     try:
         import duckdb
@@ -319,24 +306,33 @@ def open_duckdb(
         raise missing("merge", "iceberg merges and compaction") from None
     # validation rejects Glue merges; compaction lands here too
     if definition.type != "rest":
-        raise FloeConfigError(f"iceberg catalog {definition.name}: merges and compaction require a rest catalog (got {definition.type})", code="config_not_supported")  # fmt: skip
+        raise FloeConfigError(
+            f"iceberg catalog {definition.name}: merges and compaction require a rest catalog (got {definition.type})",
+            code="config_not_supported",
+        )
     statements = _duckdb_setup(definition, storage)
     with run_error("duckdb catalog attach failed"):
         spill = tempfile.mkdtemp(prefix="floe-duckdb-")
-        con = duckdb.connect(config={"memory_limit": DUCKDB_MEMORY_LIMIT, "temp_directory": spill, "max_temp_directory_size": DUCKDB_MAX_TEMP_DIRECTORY_SIZE})  # fmt: skip
+        con = duckdb.connect(
+            config={
+                "memory_limit": DUCKDB_MEMORY_LIMIT,
+                "temp_directory": spill,
+                "max_temp_directory_size": DUCKDB_MAX_TEMP_DIRECTORY_SIZE,
+            }
+        )
         # the spill directory lives as long as the connection (also on `with` exit and at interpreter exit)
         weakref.finalize(con, shutil.rmtree, spill, True)
         for statement in statements:
             try:
                 con.execute(statement)
             except _RUN_ERRORS as e:  # DuckDB may echo the statement, secrets included
-                raise FloeRunError(f"duckdb catalog attach failed: {_mask_secrets(str(e))}", code="run_catalog_error") from None  # fmt: skip
+                raise FloeRunError(
+                    f"duckdb catalog attach failed: {_mask_secrets(str(e))}", code="run_catalog_error"
+                ) from None
     return con
 
 
-def build_partition_spec(
-    schema: Schema, fields: PartitionFields, entity: str
-) -> PartitionSpec:
+def build_partition_spec(schema: Schema, fields: PartitionFields, entity: str) -> PartitionSpec:
     spec_fields: list[PartitionField] = []
     for index, (column, transform) in enumerate(fields):
         column = column.strip()
@@ -359,9 +355,7 @@ def build_partition_spec(
                 source_id=source.field_id,
                 field_id=_PARTITION_FIELD_ID_START + index,
                 transform=parse_transform(transform),
-                name=column
-                if transform == "identity"
-                else f"{column}_{'bucket' if bucket else transform}",
+                name=column if transform == "identity" else f"{column}_{'bucket' if bucket else transform}",
             )
         )
     return PartitionSpec(*spec_fields)
@@ -393,9 +387,7 @@ def check_schema_matches(existing: Schema, expected: Schema, entity: str) -> Non
             )
 
 
-def additive_columns(
-    existing: Schema, expected: Schema, entity: str
-) -> list[NestedField]:
+def additive_columns(existing: Schema, expected: Schema, entity: str) -> list[NestedField]:
     """`add_columns`: only new columns are allowed; existing ones must keep their type and not become nullable."""
     incoming = {f.name: f for f in expected.fields}
     incompatible: list[str] = []
@@ -405,13 +397,9 @@ def additive_columns(
             incompatible.append(f"missing existing column {old.name}")
             continue
         if new.field_type != old.field_type:
-            incompatible.append(
-                f"column {old.name} type changed from {old.field_type} to {new.field_type}"
-            )
+            incompatible.append(f"column {old.name} type changed from {old.field_type} to {new.field_type}")
         if old.required and not new.required:
-            incompatible.append(
-                f"column {old.name} nullability changed from non-nullable to nullable"
-            )
+            incompatible.append(f"column {old.name} nullability changed from non-nullable to nullable")
     if incompatible:
         raise FloeRunError(
             f"entity.name={entity} iceberg schema evolution failed: add_columns supports additive changes only; "
@@ -425,18 +413,14 @@ def additive_columns(
 def _describe_spec(spec: PartitionSpec) -> str:
     if not spec.fields:
         return "unpartitioned"
-    return ",".join(
-        f"{f.source_id}:{f.name}:{transform_name(f).capitalize()}" for f in spec.fields
-    )
+    return ",".join(f"{f.source_id}:{f.name}:{transform_name(f).capitalize()}" for f in spec.fields)
 
 
 def _key(spec: PartitionSpec) -> list[tuple[int, str, str]]:
     return [(f.source_id, f.name, transform_name(f)) for f in spec.fields]
 
 
-def check_partition_spec_matches(
-    existing: PartitionSpec, expected: PartitionSpec | None, entity: str
-) -> None:
+def check_partition_spec_matches(existing: PartitionSpec, expected: PartitionSpec | None, entity: str) -> None:
     if expected is None:
         return
     if _key(existing) != _key(expected):
@@ -469,7 +453,8 @@ def ensure_table(
         except (
             NoSuchTableError,
             NoSuchNamespaceError,
-        ):  # fmt: skip -- a missing namespace raises either, per catalog
+        ):
+            # a missing namespace raises either, per catalog
             table = None
     if table is None:
         ident = (namespace,)
@@ -477,17 +462,17 @@ def ensure_table(
             namespace_exists = catalog.namespace_exists(ident)
         if not namespace_exists:
             if not create_namespace:
-                raise FloeRunError(f"entity.name={entity} iceberg namespace {namespace} does not exist and create_database_if_missing is false", code="run_invalid_setup")  # fmt: skip
+                raise FloeRunError(
+                    f"entity.name={entity} iceberg namespace {namespace} does not exist and create_database_if_missing is false",
+                    code="run_invalid_setup",
+                )
+            # another entity or process created it first
             with (
                 run_error("rest catalog namespace create failed"),
                 suppress(NamespaceAlreadyExistsError),
-            ):  # another entity or process created it first
+            ):
                 catalog.create_namespace(ident)
-        spec = (
-            None
-            if partition_fields is None
-            else build_partition_spec(schema, partition_fields, entity)
-        )
+        spec = None if partition_fields is None else build_partition_spec(schema, partition_fields, entity)
         with run_error("rest catalog create_table failed"):
             created = catalog.create_table(  # pyright: ignore[reportUnknownMemberType] -- PyIceberg's `schema` is `Schema | Unknown`
                 identifier,
@@ -506,9 +491,7 @@ def ensure_table(
         check_schema = schema
     check_partition_spec_matches(
         table.spec(),
-        None
-        if partition_fields is None
-        else build_partition_spec(check_schema, partition_fields, entity),
+        None if partition_fields is None else build_partition_spec(check_schema, partition_fields, entity),
         entity,
     )
     if added:

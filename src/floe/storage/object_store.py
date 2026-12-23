@@ -37,8 +37,10 @@ def _fail(what: str, e: Exception) -> FloeStorageError:
 
 def _check(key: str, *, prefix: bool = False) -> str:
     """obstore strips a leading `/` and rejects `a//b`: refuse both, so a key never names another object."""
-    if key.startswith("/") or "//" in key or (not prefix and (not key or key.endswith("/"))):  # fmt: skip
-        raise FloeStorageError(f"invalid object key {key!r}: a key has no leading or empty path segment", code="storage_error")  # fmt: skip
+    if key.startswith("/") or "//" in key or (not prefix and (not key or key.endswith("/"))):
+        raise FloeStorageError(
+            f"invalid object key {key!r}: a key has no leading or empty path segment", code="storage_error"
+        )
     return key
 
 
@@ -55,7 +57,7 @@ class ObjectStoreClient:
 
     def _key(self, uri: str) -> str:
         if not uri.startswith(f"{self._root}/"):
-            raise FloeStorageError(f"{uri} is not under {self._root}", code="storage_error")  # fmt: skip
+            raise FloeStorageError(f"{uri} is not under {self._root}", code="storage_error")
         return _check(uri.removeprefix(f"{self._root}/"))
 
     def resolve_uri(self, path: str) -> str:
@@ -67,7 +69,7 @@ class ObjectStoreClient:
         # obstore lists whole directories only: list the parent, then filter on the raw prefix
         directory = prefix.rpartition("/")[0]
         try:
-            metas = [m for chunk in obs.list(self._store, directory or None) for m in chunk]  # fmt: skip
+            metas = [m for chunk in obs.list(self._store, directory or None) for m in chunk]
         except (oe.BaseError, OSError, ValueError) as e:
             raise _fail(f"list objects under {self._root}/{prefix}", e) from e
         return [
@@ -126,11 +128,9 @@ class ObjectStoreClient:
         except (oe.BaseError, OSError, ValueError) as e:
             raise _fail(f"get object {uri}", e) from e
 
-    def write_conditional(
-        self, uri: str, expected_version: str | None, body: bytes
-    ) -> str | None:
+    def write_conditional(self, uri: str, expected_version: str | None, body: bytes) -> str | None:
         """The new version, or None when the object is not at `expected_version` (None: not there yet)."""
-        mode: PutMode = "create" if expected_version is None else cast("UpdateVersion", {self._token: expected_version})  # fmt: skip
+        mode: PutMode = "create" if expected_version is None else cast("UpdateVersion", {self._token: expected_version})
         try:
             put = obs.put(self._store, self._key(uri), body, mode=mode)
             return (put["e_tag"] if self._token == "e_tag" else put["version"]) or ""
@@ -140,31 +140,29 @@ class ObjectStoreClient:
             raise _fail(f"put object {uri}", e) from e
 
 
-def azure_store(definition: StorageDefinition, *, env_endpoint: bool = False) -> ObjectStoreClient:  # fmt: skip
+def azure_store(definition: StorageDefinition, *, env_endpoint: bool = False) -> ObjectStoreClient:
     """Credentials come from the environment (`AZURE_STORAGE_*`, `AZURE_CLIENT_*`). `env_endpoint`: no endpoint of its own, so `AZURE_STORAGE_ENDPOINT` and `AZURE_ALLOW_HTTP` apply."""
     try:
         from obstore.store import AzureStore
     except ImportError as e:
         raise missing("adls", "an adls storage") from e
     if not (definition.account and definition.container):
-        raise FloeConfigError(f"storage {definition.name} requires account and container for type adls", code="config_missing_key")  # fmt: skip
+        raise FloeConfigError(
+            f"storage {definition.name} requires account and container for type adls", code="config_missing_key"
+        )
     account, container = definition.account, definition.container
-    endpoint = definition.endpoint or (None if env_endpoint else f"https://{account}.blob.core.windows.net")  # fmt: skip
+    endpoint = definition.endpoint or (None if env_endpoint else f"https://{account}.blob.core.windows.net")
     endpoint = endpoint.rstrip("/") if endpoint else None
     try:
         store = AzureStore(
             container,
             account_name=account,
-            config={"endpoint": endpoint}
-            if endpoint
-            else None,  # none: obstore reads AZURE_STORAGE_ENDPOINT
-            client_options={"allow_http": True}
-            if endpoint and endpoint.startswith("http://")
-            else None,
+            config={"endpoint": endpoint} if endpoint else None,  # none: obstore reads AZURE_STORAGE_ENDPOINT
+            client_options={"allow_http": True} if endpoint and endpoint.startswith("http://") else None,
         )
     except (oe.BaseError, ValueError) as e:
         raise _fail(f"azure store for {account}/{container}", e) from e
-    return ObjectStoreClient(store, f"abfss://{container}@{account}.dfs.core.windows.net", endpoint, "e_tag")  # fmt: skip
+    return ObjectStoreClient(store, f"abfss://{container}@{account}.dfs.core.windows.net", endpoint, "e_tag")
 
 
 def gcs_store(definition: StorageDefinition) -> ObjectStoreClient:
@@ -174,15 +172,13 @@ def gcs_store(definition: StorageDefinition) -> ObjectStoreClient:
     except ImportError as e:
         raise missing("gcs", "a gcs storage") from e
     if not definition.bucket:
-        raise FloeConfigError(f"storage {definition.name} requires bucket for type gcs", code="config_missing_key")  # fmt: skip
+        raise FloeConfigError(f"storage {definition.name} requires bucket for type gcs", code="config_missing_key")
     endpoint = definition.endpoint.rstrip("/") if definition.endpoint else None
     try:
         store = GCSStore(
             definition.bucket,
             config={"base_url": endpoint} if endpoint else None,
-            client_options={"allow_http": True}
-            if endpoint and endpoint.startswith("http://")
-            else None,
+            client_options={"allow_http": True} if endpoint and endpoint.startswith("http://") else None,
         )
     except (oe.BaseError, ValueError) as e:
         raise _fail(f"gcs store for {definition.bucket}", e) from e

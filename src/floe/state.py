@@ -93,17 +93,13 @@ def parse_state(entity: str, body: bytes) -> EntityState:
             doc["entity"],
             doc.get("updated_at"),
             {k: FileState(**v) for k, v in doc.get("files", {}).items()},
-            {k: Claim(**v) for k, v in doc.get("claims", {}).items()}
-            if schema != SCHEMA_V1
-            else {},
+            {k: Claim(**v) for k, v in doc.get("claims", {}).items()} if schema != SCHEMA_V1 else {},
             doc.get("watermark"),
             doc.get("pruned_before"),
             doc.get("binding"),
         )
     except (ValueError, KeyError, TypeError, AttributeError) as e:
-        raise FloeConfigError(
-            f"entity.name={entity} invalid state file: {e}", code="config_invalid_value"
-        ) from e
+        raise FloeConfigError(f"entity.name={entity} invalid state file: {e}", code="config_invalid_value") from e
     if schema not in (SCHEMA_V1, SCHEMA_V2):
         raise FloeConfigError(
             f"entity.name={entity} state schema mismatch: expected {SCHEMA_V1} or {SCHEMA_V2}, got {schema}",
@@ -199,7 +195,7 @@ def claim_inputs(
     """
     if not inputs:
         # only a window can have listed none; without one, a missing single file can't be told from a directory
-        if binding and ((s := _load(client, uri, entity).state).watermark or s.pruned_before):  # fmt: skip
+        if binding and ((s := _load(client, uri, entity).state).watermark or s.pruned_before):
             bind(entity, s, binding)
         return ClaimOutcome([], None, [], [], {})
     for attempt in range(CAS_RETRIES):
@@ -220,13 +216,18 @@ def claim_inputs(
         for f in inputs:
             day = dated(f.source_uri) if dated and state.pruned_before else None
             # a claimed one is a retry: the window is held back to it
-            if day and day.isoformat() < (state.pruned_before or "") and f.source_uri not in expired and f.source_uri not in state.claims:  # fmt: skip
+            if (
+                day
+                and day.isoformat() < (state.pruned_before or "")
+                and f.source_uri not in expired
+                and f.source_uri not in state.claims
+            ):
                 continue
             rec = state.files.get(f.source_uri)
             # a dead run's claim with other metadata than the record: it may have committed what `promote` never recorded
             was = expired.get(f.source_uri)
-            changed = reprocess and rec is not None and (rec.size, rec.mtime) != (f.source_size, f.source_mtime)  # fmt: skip
-            died = reprocess and rec is not None and was is not None and (rec.size, rec.mtime) != (was.size, was.mtime)  # fmt: skip
+            changed = reprocess and rec is not None and (rec.size, rec.mtime) != (f.source_size, f.source_mtime)
+            died = reprocess and rec is not None and was is not None and (rec.size, rec.mtime) != (was.size, was.mtime)
             if rec is not None and not (changed or died):
                 processed.append((f, rec))
             elif blocked or f.source_uri in state.claims:
@@ -234,9 +235,7 @@ def claim_inputs(
             else:
                 # a dead run's batch can't have committed before its first claim: keep that bound
                 since = was.acquired_at if was else acquired_at
-                state.claims[f.source_uri] = Claim(
-                    run_id, since, expires_at, f.source_size, f.source_mtime
-                )
+                state.claims[f.source_uri] = Claim(run_id, since, expires_at, f.source_size, f.source_mtime)
                 pending.append(f)
         if not pending:
             if not active:
@@ -245,9 +244,7 @@ def claim_inputs(
         state.updated_at = acquired_at
         version = _persist(client, uri, loaded)
         if version is not None:
-            return ClaimOutcome(
-                pending, Loaded(state, version), active, processed, expired
-            )
+            return ClaimOutcome(pending, Loaded(state, version), active, processed, expired)
     raise FloeRunError(
         f"entity.name={entity} incremental state update conflicted after {CAS_RETRIES} retries",
         code="run_state_conflict",
@@ -266,14 +263,16 @@ def claim_all(
             _backoff(attempt - 1)
         loaded = _load(client, uri, entity)
         acquired_at, expires_at = _now(), _now(CLAIM_TTL_SECONDS)
-        claims = {
-            f.source_uri: Claim(run_id, acquired_at, expires_at, f.source_size, f.source_mtime)
-            for f in inputs
-        }  # fmt: skip
+        claims = {f.source_uri: Claim(run_id, acquired_at, expires_at, f.source_size, f.source_mtime) for f in inputs}
         # no watermark until the refresh promotes; `pruned_before` stays, so after a failed one the next run
         # lists from it, never the pruned days
         # the binding changes only when the refresh promotes, so a failed one leaves the state bound as it was
-        fresh = Loaded(EntityState(entity, acquired_at, loaded.state.files, claims, None, loaded.state.pruned_before, loaded.state.binding), loaded.version)  # fmt: skip
+        fresh = Loaded(
+            EntityState(
+                entity, acquired_at, loaded.state.files, claims, None, loaded.state.pruned_before, loaded.state.binding
+            ),
+            loaded.version,
+        )
         version = _persist(client, uri, fresh)
         if version is not None:
             replaced = {u: c for u, c in loaded.state.claims.items() if u in claims}
@@ -295,11 +294,7 @@ def _mutate(
     for attempt in range(CAS_RETRIES):
         if attempt:
             _backoff(attempt - 1)
-        loaded = (
-            Loaded(copy.deepcopy(claimed.state), claimed.version)
-            if attempt == 0
-            else _load(client, uri, entity)
-        )
+        loaded = Loaded(copy.deepcopy(claimed.state), claimed.version) if attempt == 0 else _load(client, uri, entity)
         mutate(loaded.state, ours)
         if _persist(client, uri, loaded) is not None:  # an emptied state is written too
             return
@@ -327,21 +322,19 @@ def promote(
 
     def apply(state: EntityState, ours: set[str]) -> None:
         processed_at = _now()
-        if ours and not any(c.run_id == run_id for u, c in state.claims.items() if u in ours):  # fmt: skip
+        if ours and not any(c.run_id == run_id for u, c in state.claims.items() if u in ours):
             return
         if full_refresh:
             if state.binding is not None and state.binding != binding:
                 # other runs' claims are the old binding's: their files went to its sink, not this one
-                state.claims = {u: c for u, c in state.claims.items() if c.run_id == run_id}  # fmt: skip
+                state.claims = {u: c for u, c in state.claims.items() if c.run_id == run_id}
                 # the old source's cutoff; `advance` sets this one's
-                if binding is None or state.binding.get("source") != binding.get("source"):  # fmt: skip
+                if binding is None or state.binding.get("source") != binding.get("source"):
                     state.pruned_before = None
             state.files.clear()
             state.binding = binding
         mine = ours if only is None else ours & only
-        promoted = [
-            u for u, c in state.claims.items() if c.run_id == run_id and u in mine
-        ]
+        promoted = [u for u, c in state.claims.items() if c.run_id == run_id and u in mine]
         for u in promoted:
             c = state.claims.pop(u)
             state.files[u] = FileState(processed_at, c.size, c.mtime)
@@ -352,14 +345,21 @@ def promote(
     _mutate(client, uri, claimed, apply)
 
 
-def release(client: StorageClient, uri: str, run_id: str, claimed: Loaded, restore: dict[str, Claim] | None = None, expire: bool = False) -> None:  # fmt: skip
+def release(
+    client: StorageClient,
+    uri: str,
+    run_id: str,
+    claimed: Loaded,
+    restore: dict[str, Claim] | None = None,
+    expire: bool = False,
+) -> None:
     """`restore`: the dead runs' expired claims this run took over, put back as they were.
 
     `expire`: this run's other claims stay, expired, so they hold the listing window open until a run claims the files again.
     """
 
     def apply(state: EntityState, ours: set[str]) -> None:
-        mine = {u: c for u, c in state.claims.items() if c.run_id == run_id and u in ours}  # fmt: skip
+        mine = {u: c for u, c in state.claims.items() if c.run_id == run_id and u in ours}
         state.claims = {u: c for u, c in state.claims.items() if u not in mine}
         for u, c in (restore or {}).items():
             if u in mine:  # not one it promoted: pruning may have dropped it
@@ -372,7 +372,7 @@ def release(client: StorageClient, uri: str, run_id: str, claimed: Loaded, resto
     _mutate(client, uri, claimed, apply)
 
 
-def renew(client: StorageClient, uri: str, run_id: str, claimed: Loaded, held: Collection[str] = ()) -> list[str]:  # fmt: skip
+def renew(client: StorageClient, uri: str, run_id: str, claimed: Loaded, held: Collection[str] = ()) -> list[str]:
     """The URIs of `held` this run no longer claims: another run took them over."""
     lost: list[str] = []
 
@@ -383,7 +383,7 @@ def renew(client: StorageClient, uri: str, run_id: str, claimed: Loaded, held: C
                 c.expires_at = expires_at
         state.updated_at = _now()
         # from the attempt that wrote
-        lost[:] = [u for u in held if (c := state.claims.get(u)) is None or c.run_id != run_id]  # fmt: skip
+        lost[:] = [u for u in held if (c := state.claims.get(u)) is None or c.run_id != run_id]
 
     _mutate(client, uri, claimed, apply)
     return lost
@@ -431,7 +431,7 @@ def forget(
                     code="config_invalid_value",
                 )
             if u not in state.files:
-                retried = " (it has an expired claim: the next run retries it anyway)" if u in state.claims else ""  # fmt: skip
+                retried = " (it has an expired claim: the next run retries it anyway)" if u in state.claims else ""
                 raise FloeConfigError(
                     f"entity.name={entity} cannot forget {u}: not in the incremental state{retried}; use the exact URI `floe state inspect` prints",
                     code="config_invalid_value",
@@ -441,9 +441,7 @@ def forget(
                     f"entity.name={entity} cannot forget {u}: its partition date is before the listing window, so the next run would not list it; use --full-refresh",
                     code="config_invalid_value",
                 )
-        removed = {
-            u: state.files.pop(u) for u in dict.fromkeys(files)
-        }  # a repeated --file names it once
+        removed = {u: state.files.pop(u) for u in dict.fromkeys(files)}  # a repeated --file names it once
         state.updated_at = _now()
         if _persist(client, uri, loaded) is not None:
             return removed

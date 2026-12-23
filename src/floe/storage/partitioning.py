@@ -10,9 +10,9 @@ from floe.state import EntityState
 from floe.storage.inputs import InputFile, ResolvedInputs
 
 _TOKEN = re.compile(r"\{(yyyy|MM|dd|HH|batch)\}")  # validated: no other token
-_GROUP = {"yyyy": r"\d{4}", "MM": r"\d{2}", "dd": r"\d{2}", "HH": r"\d{2}", "batch": r"[^/]+"}  # fmt: skip
+_GROUP = {"yyyy": r"\d{4}", "MM": r"\d{2}", "dd": r"\d{2}", "HH": r"\d{2}", "batch": r"[^/]+"}
 _FRACTION = re.compile(r"(?:\.(\d+))?Z$")
-_ARCHIVED = re.compile(r"__run-(?!.*__run-).*__src-[0-9a-f]{16}(?=(?:\.[^.]*)?$)")  # the archive suffix  # fmt: skip
+_ARCHIVED = re.compile(r"__run-(?!.*__run-).*__src-[0-9a-f]{16}(?=(?:\.[^.]*)?$)")  # the archive suffix
 
 
 class Partition(NamedTuple):
@@ -26,39 +26,50 @@ def source_root(uri: str) -> str:
     return (uri if cut is None else uri[: uri.rfind("/", 0, cut)]).rstrip("/")
 
 
-def partition_of(p: SourcePartitioning, entity: str, root: str, uri: str) -> Partition:  # fmt: skip
+def partition_of(p: SourcePartitioning, entity: str, root: str, uri: str) -> Partition:
     """Match the input's directory, relative to `root`, against the whole pattern."""
     parts = _TOKEN.split(p.pattern.strip("/"))
-    regex = "".join(re.escape(s) if i % 2 == 0 else f"(?P<{s}>{_GROUP[s]})" for i, s in enumerate(parts))  # fmt: skip
-    folder = uri.removeprefix(f"{root}/").rpartition("/")[0] if uri.startswith(f"{root}/") else None  # fmt: skip
+    regex = "".join(re.escape(s) if i % 2 == 0 else f"(?P<{s}>{_GROUP[s]})" for i, s in enumerate(parts))
+    folder = uri.removeprefix(f"{root}/").rpartition("/")[0] if uri.startswith(f"{root}/") else None
     match = None if folder is None else re.fullmatch(regex, folder)
     if match is None:
-        raise FloeRunError(f"entity.name={entity} input {uri} does not match source.partitioning.pattern={p.pattern}", code="run_invalid_input")  # fmt: skip
+        raise FloeRunError(
+            f"entity.name={entity} input {uri} does not match source.partitioning.pattern={p.pattern}",
+            code="run_invalid_input",
+        )
     hour = match.groupdict().get("HH")
     try:
-        when = datetime(int(match["yyyy"]), int(match["MM"]), int(match["dd"]), int(hour or 0))  # fmt: skip
-    except (
-        ValueError
-    ) as err:  # the date as written: Python's own wording varies by version
-        written = f"{match['yyyy']}-{match['MM']}-{match['dd']}" + (f"T{hour}" if hour is not None else "")  # fmt: skip
-        raise FloeRunError(f"entity.name={entity} input {uri} has an invalid source.partitioning date: {written}", code="run_invalid_input") from err  # fmt: skip
-    return Partition(when if hour is not None else when.date(), match.groupdict().get("batch"))  # fmt: skip
+        when = datetime(int(match["yyyy"]), int(match["MM"]), int(match["dd"]), int(hour or 0))
+    except ValueError as err:  # the date as written: Python's own wording varies by version
+        written = f"{match['yyyy']}-{match['MM']}-{match['dd']}" + (f"T{hour}" if hour is not None else "")
+        raise FloeRunError(
+            f"entity.name={entity} input {uri} has an invalid source.partitioning date: {written}",
+            code="run_invalid_input",
+        ) from err
+    return Partition(when if hour is not None else when.date(), match.groupdict().get("batch"))
 
 
 def _mtime(file: InputFile) -> str:
     """RFC 3339 with nine fraction digits, so the strings sort in time order."""
-    return _FRACTION.sub(lambda m: f".{(m[1] or '').ljust(9, '0')}Z", file.source_mtime or "")  # fmt: skip
+    return _FRACTION.sub(lambda m: f".{(m[1] or '').ljust(9, '0')}Z", file.source_mtime or "")
 
 
-def in_load_order(p: SourcePartitioning, entity: str, root: str, inputs: ResolvedInputs, archived: bool = False, start: date | None = None) -> ResolvedInputs:  # fmt: skip
+def in_load_order(
+    p: SourcePartitioning,
+    entity: str,
+    root: str,
+    inputs: ResolvedInputs,
+    archived: bool = False,
+    start: date | None = None,
+) -> ResolvedInputs:
     """By date, then batch (earliest modification time, then name), then file name; hash batches don't sort by name.
 
     `archived` inputs sort by their original name, so a full refresh replays the files in their first order.
     A file dated before `start` is dropped, whatever the listing returned.
     """
-    of = {f.source_uri: partition_of(p, entity, root, f.source_uri) for f in inputs.files}  # fmt: skip
+    of = {f.source_uri: partition_of(p, entity, root, f.source_uri) for f in inputs.files}
     if start is not None:
-        inputs = ResolvedInputs([f for f in inputs.files if _day(of[f.source_uri].when) >= start], [], inputs.mode)  # fmt: skip
+        inputs = ResolvedInputs([f for f in inputs.files if _day(of[f.source_uri].when) >= start], [], inputs.mode)
     first: dict[Partition, str] = {}
     for f in inputs.files:
         first[of[f.source_uri]] = min(first.get(of[f.source_uri], "~"), _mtime(f))
@@ -76,7 +87,7 @@ def _day(when: date | datetime) -> date:
     return when.date() if isinstance(when, datetime) else when
 
 
-def partition_date(p: SourcePartitioning, entity: str, root: str, uri: str) -> date | None:  # fmt: skip
+def partition_date(p: SourcePartitioning, entity: str, root: str, uri: str) -> date | None:
     """The partition date of a state entry; None for one outside the pattern (another source path)."""
     try:
         return _day(partition_of(p, entity, root, uri).when)
@@ -84,7 +95,7 @@ def partition_date(p: SourcePartitioning, entity: str, root: str, uri: str) -> d
         return None
 
 
-def window(p: SourcePartitioning, entity: str, root: str, state: EntityState | None) -> date | None:  # fmt: skip
+def window(p: SourcePartitioning, entity: str, root: str, state: EntityState | None) -> date | None:
     """The first date a file-mode run lists, the watermark minus `lookback_days`.
 
     An outstanding claim holds it back to the claim's date, so a crashed run's files stay listed until it is retried.
@@ -93,8 +104,10 @@ def window(p: SourcePartitioning, entity: str, root: str, state: EntityState | N
         return None
     # never before `pruned_before`, whatever `lookback_days` became
     floor = date.fromisoformat(state.pruned_before or date.min.isoformat())
-    start = max(floor, date.fromisoformat(state.watermark) - timedelta(days=p.lookback_days)) if state.watermark else floor  # fmt: skip
-    return min([start, *(d for u in state.claims if (d := partition_date(p, entity, root, u)))])  # fmt: skip
+    start = (
+        max(floor, date.fromisoformat(state.watermark) - timedelta(days=p.lookback_days)) if state.watermark else floor
+    )
+    return min([start, *(d for u in state.claims if (d := partition_date(p, entity, root, u)))])
 
 
 def listing_start(p: SourcePartitioning, start: date) -> str | None:
@@ -103,12 +116,12 @@ def listing_start(p: SourcePartitioning, start: date) -> str | None:
     The day before, not `start`: SeaweedFS treats `StartAfter` as a directory marker and skips that whole directory.
     """
     head, start = p.pattern.strip("/").partition("{dd}")[0], start - timedelta(days=1)
-    if "{batch}" in head or "{HH}" in head or not 0 <= head.find("{yyyy}") < head.find("{MM}"):  # fmt: skip
+    if "{batch}" in head or "{HH}" in head or not 0 <= head.find("{yyyy}") < head.find("{MM}"):
         return None
-    return head.replace("{yyyy}", f"{start.year:04d}").replace("{MM}", f"{start.month:02d}") + f"{start.day:02d}"  # fmt: skip
+    return head.replace("{yyyy}", f"{start.year:04d}").replace("{MM}", f"{start.month:02d}") + f"{start.day:02d}"
 
 
-def advance(p: SourcePartitioning, entity: str, root: str, state: EntityState, promoted: list[str]) -> None:  # fmt: skip
+def advance(p: SourcePartitioning, entity: str, root: str, state: EntityState, promoted: list[str]) -> None:
     """On promote: the watermark moves to the latest date promoted, never back.
 
     Without one (a first run, or after a failed full refresh), every file in the state counts.
@@ -122,5 +135,9 @@ def advance(p: SourcePartitioning, entity: str, root: str, state: EntityState, p
         return
     start = date.fromisoformat(state.watermark) - timedelta(days=p.lookback_days)
     held = [d for u in state.claims if (d := partition_date(p, entity, root, u))]
-    state.pruned_before = max(state.pruned_before or "", min([start, *held]).isoformat())  # fmt: skip
-    state.files = {u: f for u, f in state.files.items() if (d := partition_date(p, entity, root, u)) is None or d.isoformat() >= state.pruned_before}  # fmt: skip
+    state.pruned_before = max(state.pruned_before or "", min([start, *held]).isoformat())
+    state.files = {
+        u: f
+        for u, f in state.files.items()
+        if (d := partition_date(p, entity, root, u)) is None or d.isoformat() >= state.pruned_before
+    }

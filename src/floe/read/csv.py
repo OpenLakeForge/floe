@@ -72,12 +72,8 @@ def _scan_args(options: SourceOptions) -> _Args:
     raw = "utf8" if options.encoding is None else options.encoding
     encoding = _ENCODINGS.get(raw.lower().replace("-", "").replace("_", ""))
     if encoding is None:
-        raise FloeConfigError(
-            f"unsupported encoding: {raw}", code="config_invalid_value"
-        )
-    return _Args(
-        separator, encoding, options.null_values or None, options.header is not False
-    )
+        raise FloeConfigError(f"unsupported encoding: {raw}", code="config_invalid_value")
+    return _Args(separator, encoding, options.null_values or None, options.header is not False)
 
 
 def _columns(path: Path, args: _Args, declared: Sequence[str]) -> list[str]:
@@ -89,9 +85,7 @@ def _columns(path: Path, args: _Args, declared: Sequence[str]) -> list[str]:
     except (pl.exceptions.PolarsError, OSError) as err:
         # The message keeps the error kind: `no data: empty CSV`
         kind = "no data: " if isinstance(err, pl.exceptions.NoDataError) else ""
-        raise FloeIoError(
-            f"csv header read failed: {kind}{err}", code="io_read_error"
-        ) from err
+        raise FloeIoError(f"csv header read failed: {kind}{err}", code="io_read_error") from err
     names = list(declared[:width])
     return names + [f"extra_column_{i + 1}" for i in range(len(declared), width)]
 
@@ -132,16 +126,12 @@ def read_csv(
         # that have such rows; a Polars option to flag them would replace it.
         counts = _field_counts(path, args, done + int(args.has_header))
         try:
-            for df in args.scan(path, schema, ragged_from=done).collect_batches(
-                chunk_size=chunk_rows
-            ):
+            for df in args.scan(path, schema, ragged_from=done).collect_batches(chunk_size=chunk_rows):
                 mask = [n > len(names) for n in islice(counts, df.height)]
                 yield CsvChunk(done, df, pl.Series(mask, dtype=pl.Boolean))
                 done += df.height
         except pl.exceptions.PolarsError as ragged_err:
-            raise FloeIoError(
-                f"csv read failed: {ragged_err}", code="io_read_error"
-            ) from ragged_err
+            raise FloeIoError(f"csv read failed: {ragged_err}", code="io_read_error") from ragged_err
     except pl.exceptions.PolarsError as err:
         raise FloeIoError(f"csv read failed: {err}", code="io_read_error") from err
     if done == 0:

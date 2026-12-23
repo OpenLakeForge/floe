@@ -16,16 +16,16 @@ from floe.storage.types import StorageClient
 _INDEX = ".floe/source_mtime"
 
 
-def archive_relative(
-    entity_name: str, subdir: str, input_file: InputFile, run_id: str
-) -> str:
+def archive_relative(entity_name: str, subdir: str, input_file: InputFile, run_id: str) -> str:
     """`<entity>/[<subdir>/]<stem>__run-…__src-….<ext>`; `subdir`: the partition sub-path kept after the entity folder."""
     return archive_relative_path_for_run(
         f"{entity_name}/{subdir}" if subdir else entity_name, input_file.source_name, run_id, input_file.source_uri
-    )  # fmt: skip
+    )
 
 
-def write_source_mtime_index(client: StorageClient, base: str, entity_name: str, run_id: str, mtimes: dict[str, str]) -> None:  # fmt: skip
+def write_source_mtime_index(
+    client: StorageClient, base: str, entity_name: str, run_id: str, mtimes: dict[str, str]
+) -> None:
     """Before a run's archive copies, one `<base>/<entity>/.floe/source_mtime/<run_id>.json` maps each file's archived
     path under `<entity>/` to its source mtime (the copy keeps only its own, to the second on S3), for the partition order.
 
@@ -34,15 +34,11 @@ def write_source_mtime_index(client: StorageClient, base: str, entity_name: str,
     local copy's nanosecond mtime already follows the load order. A failed copy leaves an extra entry, harmless; a retry with the same run id adds to the entries."""
     if mtimes and not isinstance(client, LocalClient):
         uri = f"{base}/{entity_name}/{_INDEX}/{run_component(run_id)}.json"
-        stored = client.read(
-            uri
-        )  # a retry with the same run id (Dagster) adds to the first attempt's entries
+        stored = client.read(uri)  # a retry with the same run id (Dagster) adds to the first attempt's entries
         try:
             kept: dict[str, str] = json.loads(stored.body) if stored else {}
         except ValueError as e:
-            raise FloeStorageError(
-                f"unreadable source mtime index {uri}: {e}", code="storage_error"
-            ) from e
+            raise FloeStorageError(f"unreadable source mtime index {uri}: {e}", code="storage_error") from e
         client.write(uri, json.dumps(kept | mtimes).encode())
 
 

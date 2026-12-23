@@ -36,7 +36,7 @@ def compile_schema(
     """Entity keys the business owns: name, domain, metadata, source.resource, schema."""
     rows = [c for c in columns if c.target_table == table.target_table]
     if not rows:
-        errors.append(f"{table.refs['target_table']}: {table.target_table} has no Columns rows")  # fmt: skip
+        errors.append(f"{table.refs['target_table']}: {table.target_table} has no Columns rows")
     primary_key = [c.target_column for c in rows if c.primary_key]
     keys: dict[tuple[str, str], list[ColumnRow]] = {}  # first appearance wins the order
     for c in rows:
@@ -62,9 +62,7 @@ def compile_schema(
     schema_columns: list[dict[str, Any]] = []
     for c in rows:
         if (problem := _type_error(c)) is not None:
-            errors.append(
-                f"{c.refs['target_type']}: target_type {c.target_type} {problem}"
-            )
+            errors.append(f"{c.refs['target_type']}: target_type {c.target_type} {problem}")
         entry: dict[str, Any] = {"name": c.target_column, "type": c.target_type}
         if (source := _text(c.source_column)) is not None and source != c.target_column:
             entry["source"] = source

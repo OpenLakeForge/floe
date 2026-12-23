@@ -41,18 +41,14 @@ def declared_names(entity: EntityConfig) -> list[str]:
         for c in schema.columns
         if not any(t in (c.source or c.name) for t in _NESTED[entity.source.format])
     ]
-    names = [normalize_name(s.strip().rpartition(":")[2] if xml else s, strategy) for s in selectors]  # fmt: skip
+    names = [normalize_name(s.strip().rpartition(":")[2] if xml else s, strategy) for s in selectors]
     if len(set(names)) != len(names):
         dup = next(n for n in names if names.count(n) > 1)
-        raise FloeConfigError(
-            f"duplicate top-level column selector: {dup}", code="config_duplicate"
-        )
+        raise FloeConfigError(f"duplicate top-level column selector: {dup}", code="config_duplicate")
     return names
 
 
-def plan_mismatch(
-    entity: EntityConfig, declared: list[str], input_names: list[str]
-) -> MismatchOutcome:
+def plan_mismatch(entity: EntityConfig, declared: list[str], input_names: list[str]) -> MismatchOutcome:
     strategy = resolve_strategy(entity.schema_)
     inputs = [normalize_name(n, strategy) for n in input_names]
     missing = sorted(set(declared) - set(inputs))
@@ -63,15 +59,12 @@ def plan_mismatch(
     severity = rule_level(entity, "schema_mismatch")
 
     def requested() -> bool:
-        return (on_missing == "reject_file" and bool(missing)) or (
-            on_extra == "reject_file" and bool(extra)
-        )
+        return (on_missing == "reject_file" and bool(missing)) or (on_extra == "reject_file" and bool(extra))
 
     warning = None
     if requested() and severity == "warn":
         warning = (
-            f"entity.name={entity.name} schema mismatch requested reject_file "
-            "but policy.severity=warn; continuing"
+            f"entity.name={entity.name} schema mismatch requested reject_file but policy.severity=warn; continuing"
         )
         on_missing, on_extra = "fill_nulls", "ignore"
     rejected = requested() and severity == "reject"
@@ -79,12 +72,16 @@ def plan_mismatch(
     fill = not (rejected or aborted) and on_missing == "fill_nulls" and bool(missing)
     ignore = not (rejected or aborted) and on_extra == "ignore" and bool(extra)
     action = (
-        "rejected_file" if rejected
-        else "aborted" if aborted
-        else "filled_nulls" if fill
-        else "ignored_extras" if ignore
+        "rejected_file"
+        if rejected
+        else "aborted"
+        if aborted
+        else "filled_nulls"
+        if fill
+        else "ignored_extras"
+        if ignore
         else "none"
-    )  # fmt: skip
+    )
     report: dict[str, Any] = {
         "declared_columns_count": len(declared),
         "input_columns_count": len(inputs),
@@ -95,20 +92,22 @@ def plan_mismatch(
     if rejected or aborted:
         report["error"] = {
             "rule": "schema_mismatch",
-            "message": f"entity.name={entity.name} schema mismatch: "
-            f"missing={len(missing)} extra={len(extra)}",
+            "message": f"entity.name={entity.name} schema mismatch: missing={len(missing)} extra={len(extra)}",
         }
     if warning:
         report["warning"] = warning
     return MismatchOutcome(
-        report, rejected, aborted, int(bool(warning)), int(rejected or aborted),
-        missing, extra,
-    )  # fmt: skip
+        report,
+        rejected,
+        aborted,
+        int(bool(warning)),
+        int(rejected or aborted),
+        missing,
+        extra,
+    )
 
 
-def json_probe(
-    path: Path, mode: str, limit: int
-) -> tuple[list[str] | None, list[tuple[str, Any]] | None]:
+def json_probe(path: Path, mode: str, limit: int) -> tuple[list[str] | None, list[tuple[str, Any]] | None]:
     """`json_input_columns` plus the file's parsed records when it has at most `limit` (else `None`).
 
     A file that fits one chunk is then parsed once: the caller reads the records it got here.

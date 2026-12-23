@@ -66,19 +66,15 @@ def select_entities(root: RootConfig, selectors: Sequence[str]) -> list[EntityCo
         else:
             missing.append(sel)
     if missing:
-        raise FloeConfigError(
-            f"entities not found: {', '.join(missing)}", code="config_unknown_reference"
-        )
+        raise FloeConfigError(f"entities not found: {', '.join(missing)}", code="config_unknown_reference")
     return [e for i, e in enumerate(root.entities) if i in picked]
 
 
 def domain_entities(root: RootConfig, domains: Sequence[str]) -> list[str]:
     """Ids of the entities of these domains, as `select_entities` selectors."""
-    missing = [d for d in dict.fromkeys(domains) if all(e.domain != d for e in root.entities)]  # fmt: skip
+    missing = [d for d in dict.fromkeys(domains) if all(e.domain != d for e in root.entities)]
     if missing:
-        raise FloeConfigError(
-            f"domains not found: {', '.join(missing)}", code="config_unknown_reference"
-        )
+        raise FloeConfigError(f"domains not found: {', '.join(missing)}", code="config_unknown_reference")
     return [e.id for e in root.entities if e.domain in domains]
 
 
@@ -90,10 +86,13 @@ def _refresh(entity: EntityConfig) -> EntityConfig:
     """Full refresh: an append sink overwrites; `merge_scd1` overwrites in `run_entity`, which keeps its merge checks."""
     mode = entity.sink.write_mode
     if mode == "merge_scd2":
-        raise FloeConfigError(f"entity '{entity.name}': --full-refresh is not supported with write_mode '{mode}': its version history cannot be rebuilt from the inputs", code="config_conflict")  # fmt: skip
+        raise FloeConfigError(
+            f"entity '{entity.name}': --full-refresh is not supported with write_mode '{mode}': its version history cannot be rebuilt from the inputs",
+            code="config_conflict",
+        )
     if mode != "append":
         return entity
-    return entity.model_copy(update={"sink": entity.sink.model_copy(update={"write_mode": "overwrite"})})  # fmt: skip
+    return entity.model_copy(update={"sink": entity.sink.model_copy(update={"write_mode": "overwrite"})})
 
 
 def _error_code(err: BaseException | None) -> dict[str, str]:
@@ -110,13 +109,21 @@ def _finished(
     report_uri: str | None = None,
 ) -> None:
     """`entity_finished`; a failed entity (no report) counts zeros and carries the error's `error_code` when known, and has no `report_uri`."""
-    keys = ("files", "files_skipped", "rows", "accepted", "rejected", "warnings", "errors")  # fmt: skip
+    keys = ("files", "files_skipped", "rows", "accepted", "rejected", "warnings", "errors")
     results: dict[str, int] = report["results"] if report else {}
-    totals = {k: results.get(k if k == "files_skipped" else f"{k}_total", 0) for k in keys}  # fmt: skip
+    totals = {k: results.get(k if k == "files_skipped" else f"{k}_total", 0) for k in keys}
     status = "failed"
     if report:
         status = entity_outcome(report)[0]
-    emit("entity_finished", name=name, status=status, **totals, timings_ms=report["timings_ms"] if report else None, **_error_code(err), **({"report_uri": report_uri} if report_uri else {}))  # fmt: skip
+    emit(
+        "entity_finished",
+        name=name,
+        status=status,
+        **totals,
+        timings_ms=report["timings_ms"] if report else None,
+        **_error_code(err),
+        **({"report_uri": report_uri} if report_uri else {}),
+    )
 
 
 def run(
@@ -148,7 +155,9 @@ def run(
     config_dir = normalize_local_path(path.resolve().parent)
     # a remote manifest is reported as typed
     config = config_uri or str(normalize_local_path(path))
-    report_uri, report_storage = resolve_path(root.storages, config_dir, root.report.storage, root.report.path, "report.storage")  # fmt: skip
+    report_uri, report_storage = resolve_path(
+        root.storages, config_dir, root.report.storage, root.report.path, "report.storage"
+    )
     report_path = report_uri.removeprefix("local://")
     run_id = run_id or started.replace(":", "-")
     domain = run_domain(selected)
@@ -158,39 +167,49 @@ def run(
 
     def inputs(e: EntityConfig) -> ResolvedInputs:
         listing = time.monotonic()
-        found = list_source(
-            e, config_dir, root.storages, *resolve_source(e, config_dir, root.storages), full_refresh
-        )  # fmt: skip
+        found = list_source(e, config_dir, root.storages, *resolve_source(e, config_dir, root.storages), full_refresh)
         listing_ms[e.id] = int((time.monotonic() - listing) * 1000)
         return found
 
     if dry_run:  # no events, no reports; the inputs are only listed
         scanned = {e.id: [f.source_uri for f in inputs(e).files] for e in selected}
         summary = build_summary(
-            root.version, [], run_id=run_id, started_at=started, finished_at=_rfc3339(),
-            duration_ms=0, config_path=config, report_path=report_path,
-            metadata=root.metadata, domain=domain, local=root.local,
-        )  # fmt: skip
+            root.version,
+            [],
+            run_id=run_id,
+            started_at=started,
+            finished_at=_rfc3339(),
+            duration_ms=0,
+            config_path=config,
+            report_path=report_path,
+            metadata=root.metadata,
+            domain=domain,
+            local=root.local,
+        )
         summary["report"]["report_file"] = "disabled (dry-run)"
         return RunOutcome(run_id, summary, scanned, report_path, run_path, [])
     emit = Emitter(observer, run_id)
-    formatter = cast(
-        Formatter, root.report.formatter or "json"
-    )  # validated with the config
+    formatter = cast(Formatter, root.report.formatter or "json")  # validated with the config
 
     # entity id -> state for `run.failure.json`; "unknown" until its outcome is proven
     states = dict.fromkeys((e.id for e in selected), "not_started")
-    sinks = {
-        e.id: {"rejected": "not_started", "accepted": "not_started"} for e in selected
-    }
+    sinks = {e.id: {"rejected": "not_started", "accepted": "not_started"} for e in selected}
 
     def one(entity: EntityConfig) -> EntityRun:
         emit("entity_started", name=entity.id)
         try:
             return run_entity(
-                entity, config_dir, root.version, formatter, root.storages, emit, full_refresh,
-                root.catalogs, listed.get(entity.id), sinks[entity.id],
-            )  # fmt: skip
+                entity,
+                config_dir,
+                root.version,
+                formatter,
+                root.storages,
+                emit,
+                full_refresh,
+                root.catalogs,
+                listed.get(entity.id),
+                sinks[entity.id],
+            )
         except FloeError as err:
             states[entity.id] = "failed"
             _finished(emit, entity.id, None, err)
@@ -201,9 +220,7 @@ def run(
     def finish(e: EntityConfig) -> dict[str, Any]:
         states[e.id] = "unknown"
         report = one(e).report
-        if (
-            e.id in listing_ms
-        ):  # listed ahead of the entity; else `run_entity` timed its own listing
+        if e.id in listing_ms:  # listed ahead of the entity; else `run_entity` timed its own listing
             report["timings_ms"]["list_ms"] = listing_ms[e.id]
         write_entity_report(run_path, id_path(e), report, client)
         states[e.id] = "completed"
@@ -215,7 +232,9 @@ def run(
     try:
         # every entity's inputs are resolved before the first entity_started; run_entity reuses them
         # a full refresh may rebuild from the archive alone, so run_entity decides
-        to_list = [e for e in selected if not (full_refresh and e.sink.archive and e.incremental_mode in ("none", "archive"))]  # fmt: skip
+        to_list = [
+            e for e in selected if not (full_refresh and e.sink.archive and e.incremental_mode in ("none", "archive"))
+        ]
         # `map` yields in config order, so the first failure in config order is raised
         if workers > 1 and len(to_list) > 1:
             with ThreadPoolExecutor(workers, thread_name_prefix="floe-list") as pool:
@@ -225,18 +244,24 @@ def run(
         listed = {e.id: f for e, f in zip(to_list, found, strict=True)}
 
         if workers > 1 and len(selected) > 1:
-            keys = [exclusive_keys(e, config_dir, root.storages, root.catalogs) for e in selected]  # fmt: skip
+            keys = [exclusive_keys(e, config_dir, root.storages, root.catalogs) for e in selected]
             done = run_parallel(selected, keys, workers, finish)
         else:
             done = [finish(e) for e in selected]
         reports = [(id_path(e), r) for e, r in zip(selected, done, strict=True)]
         summary = build_summary(
-            root.version, reports,
-            run_id=run_id, started_at=started, finished_at=_rfc3339(),
+            root.version,
+            reports,
+            run_id=run_id,
+            started_at=started,
+            finished_at=_rfc3339(),
             duration_ms=int((time.monotonic() - timer) * 1000),
-            config_path=config, report_path=report_path,
-            metadata=root.metadata, domain=domain, local=root.local,
-        )  # fmt: skip
+            config_path=config,
+            report_path=report_path,
+            metadata=root.metadata,
+            domain=domain,
+            local=root.local,
+        )
         writing = time.monotonic()
         write_reports(summary, [], client)
         report_write_ms = int((time.monotonic() - writing) * 1000)
@@ -245,21 +270,44 @@ def run(
         # best effort: the original error wins, so a failing write is dropped
         with suppress(Exception):
             failure = build_failure(
-                root.version, err, [(e, states[e.id]) for e in selected], run_id=run_id,
-                started_at=started, failed_at=_rfc3339(),
+                root.version,
+                err,
+                [(e, states[e.id]) for e in selected],
+                run_id=run_id,
+                started_at=started,
+                failed_at=_rfc3339(),
                 duration_ms=int((time.monotonic() - timer) * 1000),
-                report_path=report_path, domain=domain, sinks=sinks,
-            )  # fmt: skip
+                report_path=report_path,
+                domain=domain,
+                sinks=sinks,
+            )
             uri = f"{run_path}/run.failure.json"
             client.write(uri, serialize(failure).encode())
-            emit("log", log_level="info", code="run_failure_report", message=f"run failure report: {uri}", entity=None, input=None, **_error_code(err))  # fmt: skip
+            emit(
+                "log",
+                log_level="info",
+                code="run_failure_report",
+                message=f"run failure report: {uri}",
+                entity=None,
+                input=None,
+                **_error_code(err),
+            )
         raise
     r, t = summary["run"], summary["results"]
-    emit("run_finished", status=r["status"], exit_code=r["exit_code"], files=t["files_total"],
-         files_skipped=t["files_skipped"], rows=t["rows_total"], accepted=t["accepted_total"], rejected=t["rejected_total"],
-         warnings=t["warnings_total"], errors=t["errors_total"],
-         summary_uri=summary["report"]["report_file"], report_base=report_path, report_write_ms=report_write_ms,
-         entity_report_uris={e["name"]: e["report_file"] for e in summary["entities"]})  # fmt: skip
-    return RunOutcome(
-        run_id, summary, None, report_path, run_path, [r for _, r in reports]
+    emit(
+        "run_finished",
+        status=r["status"],
+        exit_code=r["exit_code"],
+        files=t["files_total"],
+        files_skipped=t["files_skipped"],
+        rows=t["rows_total"],
+        accepted=t["accepted_total"],
+        rejected=t["rejected_total"],
+        warnings=t["warnings_total"],
+        errors=t["errors_total"],
+        summary_uri=summary["report"]["report_file"],
+        report_base=report_path,
+        report_write_ms=report_write_ms,
+        entity_report_uris={e["name"]: e["report_file"] for e in summary["entities"]},
     )
+    return RunOutcome(run_id, summary, None, report_path, run_path, [r for _, r in reports])

@@ -46,9 +46,7 @@ def _entity_files(domain: Hash, domain_file: Path) -> list[Path]:
     return sorted(p for p in files if p.resolve() != domain_file.resolve())
 
 
-def assemble_includes(
-    doc: object, config_dir: Path, config_files: list[Path]
-) -> IncludeOrigins:
+def assemble_includes(doc: object, config_dir: Path, config_files: list[Path]) -> IncludeOrigins:
     """Splice included sources, domains and entities into `doc` so parsing sees one document."""
     if not isinstance(doc, dict) or "include" not in doc:
         return IncludeOrigins()
@@ -60,9 +58,7 @@ def assemble_includes(
     except FloeConfigError:
         supported = False
     if not supported:
-        raise FloeConfigError(
-            'root.include requires root.version >= "0.3"', code="config_version"
-        )
+        raise FloeConfigError('root.include requires root.version >= "0.3"', code="config_version")
     include = yaml_hash(include, "include")
     validate_known_keys(include, "include", ("domains", "sources"))
     sources_path = None
@@ -72,9 +68,7 @@ def assemble_includes(
                 "root.sources and include.sources are mutually exclusive",
                 code="config_conflict",
             )
-        sources_path = resolve_local_path(
-            config_dir, yaml_string(include["sources"], "include.sources")
-        )
+        sources_path = resolve_local_path(config_dir, yaml_string(include["sources"], "include.sources"))
         with at_file(sources_path):
             sources_root = yaml_hash(load_single_doc(sources_path), "sources")
             validate_known_keys(sources_root, "root", ("sources",))
@@ -85,9 +79,7 @@ def assemble_includes(
     elif sources_path is not None:
         patterns = []
     else:
-        raise FloeConfigError(
-            "missing required field include.domains", code="config_missing_key"
-        )
+        raise FloeConfigError("missing required field include.domains", code="config_missing_key")
     domains: list[tuple[object, Path]] = []
     entities: list[tuple[object, Path]] = []
     for raw in patterns:
@@ -112,9 +104,7 @@ def assemble_includes(
                 with at_file(entity_file):
                     loaded = load_single_doc(entity_file)
                     if not isinstance(loaded, dict):
-                        raise FloeConfigError(
-                            "expected map at entity", code="config_invalid_value"
-                        )
+                        raise FloeConfigError("expected map at entity", code="config_invalid_value")
                     entity = cast(Hash, loaded)
                     declared = opt_string(entity, "domain", "entity")
                 if declared is None:
@@ -134,9 +124,7 @@ def assemble_includes(
     ):
         array = root.setdefault(key, [])
         if not isinstance(array, list):
-            raise FloeConfigError(
-                f"expected array at {key}", code="config_invalid_value"
-            )
+            raise FloeConfigError(f"expected array at {key}", code="config_invalid_value")
         item_origins += [None] * len(cast("list[object]", array))
         for item, file in items:
             cast("list[object]", array).append(item)

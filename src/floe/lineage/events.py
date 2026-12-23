@@ -12,7 +12,7 @@ from floe.config.types import EntityConfig
 
 DEFAULT_PRODUCER = f"https://github.com/OpenLakeForge/floe/releases/tag/v{__version__}"
 RUN_EVENT_SCHEMA = "https://openlineage.io/spec/1-0-5/OpenLineage.json#/$defs/RunEvent"
-DQ_SCHEMA = "https://openlineage.io/spec/facets/1-0-2/DataQualityMetricsOutputDatasetFacet.json"  # fmt: skip
+DQ_SCHEMA = "https://openlineage.io/spec/facets/1-0-2/DataQualityMetricsOutputDatasetFacet.json"
 CLOUD_PREFIXES = ("s3://", "gs://", "gcs://", "az://", "abfss://", "abfs://")
 
 Datasets = list[dict[str, Any]]
@@ -27,9 +27,7 @@ def split_storage_uri(uri: str) -> tuple[str, str]:
     return "file", uri
 
 
-API_KEY_REF = (
-    r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}"  # the one `${NAME}` form the run resolves
-)
+API_KEY_REF = r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}"  # the one `${NAME}` form the run resolves
 
 
 def resolve_api_key(configured: str | None, ambient: str | None) -> str | None:
@@ -58,9 +56,7 @@ def _dataset(namespace: str, name: str) -> dict[str, Any]:
 class EventBuilder:
     """Job identity and per-entity datasets, fixed when the run starts."""
 
-    def __init__(
-        self, config: LineageConfig, entities: Sequence[EntityConfig], config_path: str
-    ) -> None:
+    def __init__(self, config: LineageConfig, entities: Sequence[EntityConfig], config_path: str) -> None:
         self.namespace = config.namespace
         self.producer = config.producer or DEFAULT_PRODUCER
         self.run_job_name = config.job_name or Path(config_path).stem or "floe-run"
@@ -134,10 +130,7 @@ class EventBuilder:
         if columns:
             facets["columnLineage"] = self._facet(
                 "https://openlineage.io/spec/facets/1-1-1/ColumnLineageDatasetFacet.json",
-                fields={
-                    c.name: {"inputFields": [source | {"field": c.source or c.name}]}
-                    for c in columns
-                },
+                fields={c.name: {"inputFields": [source | {"field": c.source or c.name}]} for c in columns},
             )
         outputs = [accepted | {"facets": facets}]
         for r in rejected:

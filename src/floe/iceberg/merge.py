@@ -54,9 +54,7 @@ class MergeResult:
     unchanged_count: int | None = None
 
 
-def scd1_sql(
-    target: str, columns: Sequence[str], key: Sequence[str], ignore: Collection[str]
-) -> tuple[str, str]:
+def scd1_sql(target: str, columns: Sequence[str], key: Sequence[str], ignore: Collection[str]) -> tuple[str, str]:
     """(count, merge) statements: the source is `read_parquet($1)`, aliased `s`; the target is `t`.
 
     The count returns (inserted, updated) as the merge will apply them. `MERGE ... RETURNING`
@@ -114,8 +112,7 @@ def scd2_sql(
     keys = [f"__floe_key_{i}" for i in range(len(key))]
     values = ", ".join(f"s.{_q(c)}" for c in columns)
     copy = (
-        f"COPY (SELECT {values} FROM read_parquet($1) s JOIN {target} t ON {on} "
-        f"WHERE {changed}) TO $2 (FORMAT parquet)"
+        f"COPY (SELECT {values} FROM read_parquet($1) s JOIN {target} t ON {on} WHERE {changed}) TO $2 (FORMAT parquet)"
     )
     source = (
         f"SELECT {', '.join(f's.{_q(k)} AS {m}' for k, m in zip(key, keys))}, {values} "
@@ -133,13 +130,9 @@ def scd2_sql(
     return count, copy, merge
 
 
-def stage_batch(
-    directory: Path, reader: pa.RecordBatchReader, spec: PartitionSpec, schema: Schema
-) -> list[str]:
+def stage_batch(directory: Path, reader: pa.RecordBatchReader, spec: PartitionSpec, schema: Schema) -> list[str]:
     """The batch as one Parquet file, or one per bucket when `spec` has a bucket field."""
-    bucket = next(
-        (f for f in spec.fields if isinstance(f.transform, BucketTransform)), None
-    )
+    bucket = next((f for f in spec.fields if isinstance(f.transform, BucketTransform)), None)
     writers: dict[object, pq.ParquetWriter] = {}
 
     def write(value: object, batch: pa.RecordBatch) -> None:
@@ -155,9 +148,7 @@ def stage_batch(
                 continue
             column = schema.find_column_name(bucket.source_id)
             source_type = schema.find_type(bucket.source_id)
-            buckets = bucket.transform.pyarrow_transform(source_type)(
-                batch.column(column)
-            )
+            buckets = bucket.transform.pyarrow_transform(source_type)(batch.column(column))
             for value in buckets.unique().to_pylist():
                 mask = (
                     buckets.is_null() if value is None else pc.equal(buckets, value)  # pyright: ignore[reportAttributeAccessIssue] -- pyarrow.compute builds its functions at import
@@ -189,9 +180,7 @@ def run_merge(
         assert counts is not None  # an aggregate always returns one row
         # nothing to insert, update or close: no MERGE, so no snapshot
         if counts[0] or counts[1]:
-            params = [
-                [f] if changed is None else [f, f"{f}.changed.parquet"] for f in files
-            ]
+            params = [[f] if changed is None else [f, f"{f}.changed.parquet"] for f in files]
             if changed is not None:
                 for p in params:
                     con.execute(changed, p)
@@ -206,7 +195,7 @@ def run_merge(
 
 def _is_conflict(e: FloeRunError) -> bool:
     """The catalog's 409 on commit: DuckDB raises it from `commit()` and does not retry it."""
-    return isinstance(e.__cause__, duckdb.TransactionException) and "Conflict_409" in str(e)  # fmt: skip
+    return isinstance(e.__cause__, duckdb.TransactionException) and "Conflict_409" in str(e)
 
 
 def _merge(
@@ -239,7 +228,9 @@ def _merge(
                 continue
             break
         else:
-            raise FloeRunError(f"duckdb merge failed: conflicted {MERGE_ATTEMPTS} times in a row", code="run_commit_failed")  # fmt: skip
+            raise FloeRunError(
+                f"duckdb merge failed: conflicted {MERGE_ATTEMPTS} times in a row", code="run_commit_failed"
+            )
     with run_error("rest catalog load_table failed"):
         table.refresh()
         added = added_data_files(table, None if before is None else before.snapshot_id)
@@ -258,9 +249,7 @@ def merge_scd1(
     ignore_columns: Collection[str] = (),
 ) -> MergeResult:
     """`con` comes from `open_duckdb` on the table's catalog; the table already has the batch's columns."""
-    count, merge = scd1_sql(
-        _target(table), reader.schema.names, merge_key, ignore_columns
-    )
+    count, merge = scd1_sql(_target(table), reader.schema.names, merge_key, ignore_columns)
     write, counts = _merge(con, table, reader, lambda: (count, merge, None))
     return MergeResult(write, counts[0], counts[1])
 
@@ -280,16 +269,12 @@ def merge_scd2(
     """
     columns = reader.schema.names
     if compare_columns is None:
-        compare_columns = [
-            c for c in columns if c not in merge_key and c not in ignore_columns
-        ]
+        compare_columns = [c for c in columns if c not in merge_key and c not in ignore_columns]
 
     def statements() -> tuple[str, str, str | None]:
         # both versions are stamped with the UTC time of the merge, as a naive timestamp
         now = dt.datetime.now(dt.UTC).replace(tzinfo=None)
-        count, changed, merge = scd2_sql(
-            _target(table), columns, merge_key, compare_columns, system_columns, now
-        )
+        count, changed, merge = scd2_sql(_target(table), columns, merge_key, compare_columns, system_columns, now)
         return count, merge, changed
 
     write, (inserted, closed, unchanged) = _merge(con, table, reader, statements)

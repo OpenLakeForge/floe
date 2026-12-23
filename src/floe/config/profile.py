@@ -103,9 +103,7 @@ def _u64(hash: Hash, key: str, ctx: str) -> int | None:
         return None
     value = hash[key]
     if not isinstance(value, int) or isinstance(value, bool) or value < 0:
-        raise FloeConfigError(
-            f"{ctx}.{key} must be a non-negative integer", code="config_invalid_value"
-        )
+        raise FloeConfigError(f"{ctx}.{key} must be a non-negative integer", code="config_invalid_value")
     return value
 
 
@@ -126,30 +124,22 @@ def _secrets(hash: Hash, key: str, ctx: str) -> list[dict[str, str | None]] | No
     return secrets
 
 
-def _resources(
-    hash: Hash, key: str, ctx: str, per_domain: bool = False
-) -> dict[str, object] | None:
+def _resources(hash: Hash, key: str, ctx: str, per_domain: bool = False) -> dict[str, object] | None:
     if key not in hash:
         return None
     where = f"{ctx}.{key}"
     resources = yaml_hash(hash[key], where)
-    validate_known_keys(
-        resources, where, ("cpu", "memory_mb", "cpu_limit", "memory_limit_mb")
-    )
+    validate_known_keys(resources, where, ("cpu", "memory_mb", "cpu_limit", "memory_limit_mb"))
     cpu = _string(resources, "cpu", where)
     read: dict[str, object] = {
         "cpu": cpu,
         "memory_mb": _u64(resources, "memory_mb", where),
     }
     if per_domain and read["memory_mb"] == 0:  # the manifest schema requires >= 1
-        raise FloeConfigError(
-            f"{where}.memory_mb: must be >= 1", code="config_invalid_value"
-        )
+        raise FloeConfigError(f"{where}.memory_mb: must be >= 1", code="config_invalid_value")
     memory_limit = _u64(resources, "memory_limit_mb", where)
     if memory_limit == 0:  # the schemas require >= 1
-        raise FloeConfigError(
-            f"{where}.memory_limit_mb: must be >= 1", code="config_invalid_value"
-        )
+        raise FloeConfigError(f"{where}.memory_limit_mb: must be >= 1", code="config_invalid_value")
     limits = {  # the limits are Python-only: carried only when set, so manifests without limits stay identical
         "cpu_limit": _string(resources, "cpu_limit", where),
         "memory_limit_mb": memory_limit,
@@ -164,10 +154,7 @@ def _keyed_resources(hash: Hash, key: str, ctx: str) -> dict[str, object] | None
     where = f"{ctx}.{key}"
     by_name = yaml_hash(hash[key], where)
     validate_known_keys(by_name, where, by_name.keys())  # every key must be a string
-    return {
-        str(name): _resources(by_name, str(name), where, per_domain=True)
-        for name in by_name
-    }
+    return {str(name): _resources(by_name, str(name), where, per_domain=True) for name in by_name}
 
 
 def _job_scope(hash: Hash, key: str, ctx: str) -> str | None:
@@ -237,9 +224,7 @@ def _json(value: object, where: str) -> object:
     if isinstance(value, list):
         return [_json(v, f"{where}[]") for v in cast(list[object], value)]
     if isinstance(value, float) and not math.isfinite(value):
-        raise FloeConfigError(
-            f"{where} must be a finite number", code="config_invalid_value"
-        )
+        raise FloeConfigError(f"{where} must be a finite number", code="config_invalid_value")
     return value
 
 
@@ -252,9 +237,7 @@ def _runner(value: object) -> dict[str, object]:
     for name, reader in _RUNNER_FIELDS:
         read[name] = reader(hash, name, ctx)
     if hash.get("type") == "kubernetes_job":
-        read |= {
-            str(k): _json(v, f"{ctx}.{k}") for k, v in hash.items() if k in _POD_OPTIONS
-        }
+        read |= {str(k): _json(v, f"{ctx}.{k}") for k, v in hash.items() if k in _POD_OPTIONS}
     return read
 
 
@@ -264,9 +247,7 @@ def _orchestration(value: object) -> dict[str, object]:
     validate_known_keys(hash, ctx, ("max_concurrent_entities", "strategy"))
     max_concurrent = _u64(hash, "max_concurrent_entities", ctx)
     if max_concurrent == 0:
-        raise FloeConfigError(
-            f"{ctx}.max_concurrent_entities: must be >= 1", code="config_invalid_value"
-        )
+        raise FloeConfigError(f"{ctx}.max_concurrent_entities: must be >= 1", code="config_invalid_value")
     strategy = _string(hash, "strategy", ctx)
     if strategy not in (None, "sequential", "parallel"):
         raise FloeConfigError(
@@ -293,9 +274,7 @@ def _validation(value: object) -> None:
     ctx = "profile.validation"
     hash = yaml_hash(value, ctx)
     if "strict" in hash:
-        raise FloeConfigError(
-            f"{ctx}.strict {NOT_SUPPORTED}", code="config_not_supported"
-        )
+        raise FloeConfigError(f"{ctx}.strict {NOT_SUPPORTED}", code="config_not_supported")
     validate_known_keys(hash, ctx, ())
 
 
@@ -315,7 +294,7 @@ def _state(value: object) -> ProfileState:
     storage = _string(hash, "storage", ctx, True)
     assert storage is not None  # `required` raised otherwise
     if not storage.strip():
-        raise FloeConfigError(f"{ctx}.storage must not be empty", code="config_invalid_value")  # fmt: skip
+        raise FloeConfigError(f"{ctx}.storage must not be empty", code="config_invalid_value")
     return ProfileState(storage, _string(hash, "prefix", ctx))
 
 
@@ -347,9 +326,7 @@ def _parse_doc(doc: object) -> ProfileConfig:
         execution = yaml_hash(root["execution"], ctx)
         validate_known_keys(execution, ctx, ("runner", "runners", "orchestration"))
         if "runner" not in execution:
-            raise FloeConfigError(
-                f"{ctx}.runner is required", code="config_missing_key"
-            )
+            raise FloeConfigError(f"{ctx}.runner is required", code="config_missing_key")
         runner = _runner(execution["runner"])
         if "runners" in execution:
             named = yaml_hash(execution["runners"], f"{ctx}.runners")
@@ -363,16 +340,8 @@ def _parse_doc(doc: object) -> ProfileConfig:
                 runners[runner_name] = _runner(merge_yaml(execution["runner"], value))
         if "orchestration" in execution:
             orchestration = _orchestration(execution["orchestration"])
-    variables = (
-        string_map(root["variables"], "profile.variables")
-        if "variables" in root
-        else {}
-    )
-    catalogs = (
-        parse_catalogs(root["catalogs"], "profile.catalogs")
-        if "catalogs" in root
-        else None
-    )
+    variables = string_map(root["variables"], "profile.variables") if "variables" in root else {}
+    catalogs = parse_catalogs(root["catalogs"], "profile.catalogs") if "catalogs" in root else None
     storages = parse_storages(root["storages"]) if "storages" in root else None
     lineage = parse_lineage(root["lineage"]) if "lineage" in root else None
     if "validation" in root:
@@ -410,15 +379,11 @@ def _malformed(value: str) -> str | None:
 def _check_catalogs(catalogs: CatalogsConfig) -> None:
     ctx = "profile.catalogs"
     if not catalogs.definitions:
-        raise FloeConfigError(
-            f"{ctx}.definitions must not be empty", code="config_invalid_value"
-        )
+        raise FloeConfigError(f"{ctx}.definitions must not be empty", code="config_invalid_value")
     seen: set[str] = set()
     for d in catalogs.definitions:
         if not d.name.strip():
-            raise FloeConfigError(
-                f"{ctx}.definitions.name must not be empty", code="config_invalid_value"
-            )
+            raise FloeConfigError(f"{ctx}.definitions.name must not be empty", code="config_invalid_value")
         if d.name in seen:
             raise FloeConfigError(
                 f"{ctx}.definitions name={d.name} is duplicated",
@@ -435,15 +400,11 @@ def _check_catalogs(catalogs: CatalogsConfig) -> None:
 def _check_storages(storages: StoragesConfig) -> None:
     ctx = "profile.storages"
     if not storages.definitions:
-        raise FloeConfigError(
-            f"{ctx}.definitions must not be empty", code="config_invalid_value"
-        )
+        raise FloeConfigError(f"{ctx}.definitions must not be empty", code="config_invalid_value")
     seen: set[str] = set()
     for d in storages.definitions:
         if not d.name.strip():
-            raise FloeConfigError(
-                f"{ctx}.definitions.name must not be empty", code="config_invalid_value"
-            )
+            raise FloeConfigError(f"{ctx}.definitions.name must not be empty", code="config_invalid_value")
         if d.name in seen:
             raise FloeConfigError(
                 f"{ctx}.definitions name={d.name} is duplicated",
@@ -452,13 +413,15 @@ def _check_storages(storages: StoragesConfig) -> None:
         seen.add(d.name)
         if d.type not in ("local", "s3", "adls", "gcs"):
             raise FloeConfigError(
-                f"{ctx}.definitions name={d.name} type={d.type} is unsupported "
-                "(allowed: local, s3, adls, gcs)",
+                f"{ctx}.definitions name={d.name} type={d.type} is unsupported (allowed: local, s3, adls, gcs)",
                 code="config_invalid_value",
             )
         if d.type == "local" and d.prefix is not None:
-            raise FloeConfigError(f"{ctx}.definitions name={d.name} prefix is not supported on local storage; put it in the path", code="config_invalid_value")  # fmt: skip
-        fields = {"s3": ("bucket", "region"), "adls": ("account", "container"), "gcs": ("bucket",)}.get(d.type, ())  # fmt: skip
+            raise FloeConfigError(
+                f"{ctx}.definitions name={d.name} prefix is not supported on local storage; put it in the path",
+                code="config_invalid_value",
+            )
+        fields = {"s3": ("bucket", "region"), "adls": ("account", "container"), "gcs": ("bucket",)}.get(d.type, ())
         for field in fields:
             if getattr(d, field) is None:
                 raise FloeConfigError(
@@ -466,9 +429,7 @@ def _check_storages(storages: StoragesConfig) -> None:
                     code="config_missing_key",
                 )
     if storages.default is None:
-        raise FloeConfigError(
-            f"{ctx}.default is required when storages is set", code="config_missing_key"
-        )
+        raise FloeConfigError(f"{ctx}.default is required when storages is set", code="config_missing_key")
     if storages.default not in seen:
         raise FloeConfigError(
             f"{ctx}.default={storages.default} does not match any definition",
@@ -479,9 +440,7 @@ def _check_storages(storages: StoragesConfig) -> None:
 def validate_profile(profile: ProfileConfig) -> None:
     ctx = "profile.execution.runner"
     if not profile.name.strip():
-        raise FloeConfigError(
-            "profile.metadata.name must not be empty", code="config_invalid_value"
-        )
+        raise FloeConfigError("profile.metadata.name must not be empty", code="config_invalid_value")
     if profile.runner:
         kind = profile.runner["type"]
         if kind not in RUNNERS:
@@ -495,9 +454,7 @@ def validate_profile(profile: ProfileConfig) -> None:
             if sub and isinstance(value, dict):
                 value = cast(dict[str, object], value).get(sub)
             if not isinstance(value, str) or not value.strip():
-                raise FloeConfigError(
-                    f"{ctx}.{field} is required for {kind}", code="config_missing_key"
-                )
+                raise FloeConfigError(f"{ctx}.{field} is required for {kind}", code="config_missing_key")
     for name, runner in (profile.runners or {}).items():
         validate_profile(ProfileConfig(name, runner, {}, None, None, None))
     for key, value in profile.variables.items():
@@ -523,11 +480,7 @@ def entity_workers(orchestration: Mapping[str, object] | None) -> int:
 
 
 def validate_runners(config: RootConfig, profile: ProfileConfig | None) -> None:
-    default = (
-        "default"
-        if profile and profile.runner.get("type") not in (None, "local")
-        else "local"
-    )
+    default = "default" if profile and profile.runner.get("type") not in (None, "local") else "local"
     declared = {default, *((profile.runners or {}) if profile else {})}
     for entity in config.entities:
         if entity.runner is not None and entity.runner not in declared:
@@ -557,13 +510,15 @@ def _report_under(report: ReportConfig, fixed: ProfileReport) -> ReportConfig:
 
 def state_ident(entity: EntityConfig) -> str:
     """`<domain>/<name>`, or just the name, which an entity's default state file lives under."""
-    return f"{entity.domain}/{entity.name}" if entity.domain and entity.id != entity.name else entity.name  # fmt: skip
+    return f"{entity.domain}/{entity.name}" if entity.domain and entity.id != entity.name else entity.name
 
 
 def _state_under(entity: EntityConfig, fixed: ProfileState) -> EntityConfig:
     custom = entity.state.path if entity.state else None
     if custom is not None and not custom.strip():
-        raise FloeConfigError(f"entity.name={entity.name} entity.state.path must not be empty", code="config_invalid_value")  # fmt: skip
+        raise FloeConfigError(
+            f"entity.name={entity.name} entity.state.path must not be empty", code="config_invalid_value"
+        )
     # Windows path rules split on `/` and `\` and see drives, so they also cover POSIX paths
     path = PureWindowsPath(custom or "")
     if custom and ("://" in custom or path.anchor or ".." in path.parts):
@@ -574,7 +529,7 @@ def _state_under(entity: EntityConfig, fixed: ProfileState) -> EntityConfig:
     # `.floe/` keeps the file out of a source listing when the prefix lands under the source
     tail = custom or f".floe/state/{state_ident(entity)}/state.json"
     joined = "/".join(p for p in ((fixed.prefix or "").rstrip("/"), tail) if p)
-    return entity.model_copy(update={"state": EntityStateConfig(path=joined, storage=fixed.storage)})  # fmt: skip
+    return entity.model_copy(update={"state": EntityStateConfig(path=joined, storage=fixed.storage)})
 
 
 def apply_profile(config: RootConfig, profile: ProfileConfig) -> RootConfig:
@@ -622,17 +577,13 @@ def _docs(location: str | Path) -> list[object]:
     try:
         return parse_yaml(read_object(location, "profile").decode())
     except UnicodeDecodeError as e:
-        raise FloeIoError(
-            "stream did not contain valid UTF-8", code="io_read_error"
-        ) from e
+        raise FloeIoError("stream did not contain valid UTF-8", code="io_read_error") from e
 
 
 def _project_floe() -> Path | None:
     """The nearest ancestor of the cwd (itself included) holding a `.floe/` directory."""
     cwd = Path.cwd()
-    return next(
-        (d / ".floe" for d in (cwd, *cwd.parents) if (d / ".floe").is_dir()), None
-    )
+    return next((d / ".floe" for d in (cwd, *cwd.parents) if (d / ".floe").is_dir()), None)
 
 
 def _profile_dirs() -> list[Path]:
@@ -650,13 +601,19 @@ def active_profile() -> tuple[str, str] | None:
     if (env := os.environ.get("FLOE_PROFILE")) is not None:
         return (env, "FLOE_PROFILE") if env else None
     project = _project_floe()
-    name = (project / "active").read_text().strip() if project and (project / "active").is_file() else ""  # fmt: skip
+    name = (project / "active").read_text().strip() if project and (project / "active").is_file() else ""
     return (name, ".floe/active") if name else None
 
 
 def list_profiles() -> list[tuple[str, Path]]:
     """Every `(name, file)` in the project then the user directory."""
-    return [(f.stem, f) for d in _profile_dirs() if d.is_dir() for f in sorted([*d.glob("*.yml"), *d.glob("*.yaml")]) if f.is_file()]  # fmt: skip
+    return [
+        (f.stem, f)
+        for d in _profile_dirs()
+        if d.is_dir()
+        for f in sorted([*d.glob("*.yml"), *d.glob("*.yaml")])
+        if f.is_file()
+    ]
 
 
 def use_profile(name: str | None) -> None:
@@ -688,14 +645,14 @@ def resolve_profile(location: str | None) -> str | None:
 
 def named_profile(name: str) -> str:
     """The file of profile `name` in the project, then the user directory; never a cwd file."""
-    if "/" in name or "\\" in name or name.endswith((".yml", ".yaml")) or name.startswith(ENV_PREFIX):  # fmt: skip
+    if "/" in name or "\\" in name or name.endswith((".yml", ".yaml")) or name.startswith(ENV_PREFIX):
         raise FloeConfigError(
             f"{name} is not a profile name; use a name from `floe profile list`",
             code="config_invalid_value",
         )
     location = name
     dirs = _profile_dirs()
-    found = [d / f"{location}{x}" for d in dirs for x in (".yml", ".yaml") if (d / f"{location}{x}").is_file()]  # fmt: skip
+    found = [d / f"{location}{x}" for d in dirs for x in (".yml", ".yaml") if (d / f"{location}{x}").is_file()]
     if len(found) == 1:
         return str(found[0])
     if found:

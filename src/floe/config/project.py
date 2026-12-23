@@ -118,9 +118,7 @@ def at_file(path: Path | None) -> Generator[None]:
     except FloeError as e:
         if path is None:
             raise
-        raise (FloeIoError if isinstance(e, FloeIoError) else FloeConfigError)(
-            f"{path}: {e}", code=e.code
-        ) from e
+        raise (FloeIoError if isinstance(e, FloeIoError) else FloeConfigError)(f"{path}: {e}", code=e.code) from e
 
 
 _VERSION = re.compile(r"\+?0*([0-9]{1,20})\.\+?0*([0-9]{1,20})")
@@ -160,15 +158,11 @@ def parse_domain(item: object, version: str) -> DomainConfig:
     defaults = None
     if "defaults" in hash:
         if config_version(version) < V0_3:
-            raise FloeConfigError(
-                'domains.defaults requires root.version >= "0.3"', code="config_version"
-            )
+            raise FloeConfigError('domains.defaults requires root.version >= "0.3"', code="config_version")
         defaults = yaml_hash(hash["defaults"], "domains.defaults")
     incoming_dir = opt_string(hash, "incoming_dir", "domains")
     if incoming_dir is None and config_version(version) < V0_3:
-        raise FloeConfigError(
-            "missing required field domains.incoming_dir", code="config_missing_key"
-        )
+        raise FloeConfigError("missing required field domains.incoming_dir", code="config_missing_key")
     return DomainConfig(
         name=name,
         incoming_dir=incoming_dir,
@@ -184,9 +178,7 @@ def parse_sources(value: object, version: str, origin: Path | None) -> dict[str,
 
 def _parse_sources(value: object, version: str) -> dict[str, Hash]:
     if config_version(version) < V0_3:
-        raise FloeConfigError(
-            'root.sources requires root.version >= "0.3"', code="config_version"
-        )
+        raise FloeConfigError('root.sources requires root.version >= "0.3"', code="config_version")
     sources: dict[str, Hash] = {}
     for item in yaml_array(value, "sources"):
         hash = dict(yaml_hash(item, "sources"))
@@ -194,16 +186,12 @@ def _parse_sources(value: object, version: str) -> dict[str, Hash]:
         name = get_string(hash, "name", "sources")
         del hash["name"]
         if name in sources:
-            raise FloeConfigError(
-                f"duplicate source name {name}", code="config_duplicate"
-            )
+            raise FloeConfigError(f"duplicate source name {name}", code="config_duplicate")
         sources[name] = hash
     return sources
 
 
-def resolve_source_ref(
-    entity: object, sources: dict[str, Hash]
-) -> tuple[Hash, str, str] | None:
+def resolve_source_ref(entity: object, sources: dict[str, Hash]) -> tuple[Hash, str, str] | None:
     source = _field(entity, "source")
     if not isinstance(source, dict) or "ref" not in source:
         return None
@@ -255,9 +243,7 @@ def _merge_entity(
         entity = {**cast(Hash, entity), "source": own_source}
     merged: object = entity if default is None else merge_yaml(default, entity)
     merged_source = _field(merged, "source")
-    if isinstance(merged_source, dict) and isinstance(
-        cast(Hash, merged_source).get("path"), str
-    ):
+    if isinstance(merged_source, dict) and isinstance(cast(Hash, merged_source).get("path"), str):
         merged_source = cast(Hash, merged_source)
         name = resource if resource is not None else _hint(entity, "name") or ""
         # `{{resource}}` is entity-specific; the template pass leaves it alone
@@ -283,19 +269,13 @@ def parse_entities(
         try:
             parsed = parse_entity(*_merge_entity(entity, sources, defaults))
             if parsed.runner is None:
-                runner = next(
-                    (d.runner for d in domains if d.name == parsed.domain), None
-                )
+                runner = next((d.runner for d in domains if d.name == parsed.domain), None)
                 parsed = parsed.model_copy(update={"runner": runner})
             if qualified and parsed.domain is not None:
-                parsed = parsed.model_copy(
-                    update={"id": f"{parsed.domain}.{parsed.name}"}
-                )
+                parsed = parsed.model_copy(update={"id": f"{parsed.domain}.{parsed.name}"})
             result.append(parsed)
         except FloeError as error:
-            raise _entity_error(
-                index, entity, error, origins, domains, defaults, sources
-            ) from error
+            raise _entity_error(index, entity, error, origins, domains, defaults, sources) from error
     return result
 
 
@@ -322,11 +302,7 @@ def _entity_error(
     prefix = str(origin) if origin else ""
     if any(c is not None for c in contributors):
         inherits = ", ".join(str(c or origins.root) for c in contributors)
-        prefix = (
-            f"{prefix} (inherits from {inherits})"
-            if origin
-            else f"inherits from {inherits}"
-        )
+        prefix = f"{prefix} (inherits from {inherits})" if origin else f"inherits from {inherits}"
     return FloeConfigError(
         f"{prefix}: {who}: {error}" if prefix else f"{who}: {error}",
         code=error.code,
@@ -395,9 +371,7 @@ def parse_root(doc: object, origins: IncludeOrigins) -> RootConfig:
     if "env" in root:
         env_hash = yaml_hash(root["env"], "env")
         validate_known_keys(env_hash, "env", ("file", "vars"))
-        env_vars = (
-            string_map(env_hash["vars"], "env.vars") if "vars" in env_hash else {}
-        )
+        env_vars = string_map(env_hash["vars"], "env.vars") if "vars" in env_hash else {}
         env = EnvConfig(file=opt_string(env_hash, "file", "env"), vars=env_vars)
     catalogs = parse_catalogs(root["catalogs"]) if "catalogs" in root else None
     items = yaml_array(root["domains"], "domains") if "domains" in root else []
@@ -406,11 +380,7 @@ def parse_root(doc: object, origins: IncludeOrigins) -> RootConfig:
         with at_file(origins.domains[index] if index < len(origins.domains) else None):
             domains.append(parse_domain(item, version))
     defaults = {d.name: d.defaults for d in domains if d.defaults is not None}
-    sources = (
-        parse_sources(root["sources"], version, origins.sources)
-        if "sources" in root
-        else {}
-    )
+    sources = parse_sources(root["sources"], version, origins.sources) if "sources" in root else {}
     report = parse_report(root.get("report", {}))
     lineage = parse_lineage(root["lineage"]) if "lineage" in root else None
     entities = parse_entities(
@@ -443,17 +413,14 @@ def validate_domains(config: RootConfig) -> None:
         bad = not domain.name or any(c in domain.name for c in "./\\")
         if qualified and bad and domain.name not in used:
             raise FloeConfigError(
-                f"domain.name={domain.name} must be non-empty without '.', '/' or '\\' "
-                'when root.version >= "0.3"',
+                f"domain.name={domain.name} must be non-empty without '.', '/' or '\\' when root.version >= \"0.3\"",
                 code="config_invalid_value",
             )
         defaults = domain.defaults or {}
         schema = defaults.get("schema")
         forbidden = ["name"] if "name" in defaults else []
         if isinstance(schema, dict):
-            forbidden += [
-                f"schema.{k}" for k in ("columns", "primary_key") if k in schema
-            ]
+            forbidden += [f"schema.{k}" for k in ("columns", "primary_key") if k in schema]
         if forbidden:
             raise FloeConfigError(
                 f"unknown field domains.defaults.{forbidden[0]}",

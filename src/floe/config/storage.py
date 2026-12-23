@@ -74,9 +74,7 @@ def _items(value: object, context: str) -> tuple[Hash, list[object]]:
     hash = yaml_hash(value, context)
     validate_known_keys(hash, context, ("default", "definitions"))
     if "definitions" not in hash:
-        raise FloeConfigError(
-            f"missing required field {context}.definitions", code="config_missing_key"
-        )
+        raise FloeConfigError(f"missing required field {context}.definitions", code="config_missing_key")
     return hash, yaml_array(hash["definitions"], f"{context}.definitions")
 
 
@@ -143,8 +141,7 @@ def _catalog(value: object, ctx: str) -> CatalogDefinition:
             catalog=get_string(hash, "catalog", ctx),
             schema=get_string(hash, "schema", ctx),  # pyright: ignore[reportCallIssue] -- the field is `schema_`, set by its alias
             token=SecretStr(get_string(hash, "token", ctx)),
-            create_schema_if_missing=opt_bool(hash, "create_schema_if_missing", ctx)
-            is not False,
+            create_schema_if_missing=opt_bool(hash, "create_schema_if_missing", ctx) is not False,
             warehouse_storage=None,
             warehouse_prefix=None,
         )
@@ -154,8 +151,7 @@ def _catalog(value: object, ctx: str) -> CatalogDefinition:
             type="glue",
             region=get_string(hash, "region", ctx),
             database=get_string(hash, "database", ctx),
-            create_database_if_missing=opt_bool(hash, "create_database_if_missing", ctx)
-            is not False,
+            create_database_if_missing=opt_bool(hash, "create_database_if_missing", ctx) is not False,
             warehouse_storage=opt_string(hash, "warehouse_storage", ctx),
             warehouse_prefix=opt_string(hash, "warehouse_prefix", ctx),
         )
@@ -185,12 +181,8 @@ def parse_storages(value: object, context: str = "storages") -> StoragesConfig:
         try:
             definitions.append(_storage(item, f"{context}.definitions"))
         except FloeConfigError as e:
-            raise FloeConfigError(
-                f"{context}.definitions[{index}]: {e}", code=e.code
-            ) from e
-    return StoragesConfig(
-        default=opt_string(hash, "default", context), definitions=definitions
-    )
+            raise FloeConfigError(f"{context}.definitions[{index}]: {e}", code=e.code) from e
+    return StoragesConfig(default=opt_string(hash, "default", context), definitions=definitions)
 
 
 def parse_catalogs(value: object, context: str = "catalogs") -> CatalogsConfig:
@@ -200,9 +192,5 @@ def parse_catalogs(value: object, context: str = "catalogs") -> CatalogsConfig:
         try:
             definitions.append(_catalog(item, f"{context}.definitions"))
         except FloeConfigError as e:
-            raise FloeConfigError(
-                f"{context}.definitions[{index}]: {e}", code=e.code
-            ) from e
-    return CatalogsConfig(
-        default=opt_string(hash, "default", context), definitions=definitions
-    )
+            raise FloeConfigError(f"{context}.definitions[{index}]: {e}", code=e.code) from e
+    return CatalogsConfig(default=opt_string(hash, "default", context), definitions=definitions)

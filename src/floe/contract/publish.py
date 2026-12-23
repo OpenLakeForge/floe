@@ -101,9 +101,7 @@ def _write(full: str, text: str, create: bool) -> None:
     try:
         os.makedirs(head, exist_ok=True)
         # an update starts private, then takes the replaced file's mode before any content
-        fd = os.open(
-            tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666 if create else 0o600
-        )
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666 if create else 0o600)
         with os.fdopen(fd, "wb") as f:
             if not create:
                 mode = stat.S_IMODE(os.stat(full).st_mode)
@@ -138,11 +136,7 @@ def publish(root: str, plan: Sequence[PlannedFile]) -> None:
 
 def render_status(plan: Sequence[PlannedFile]) -> str:
     counts = Counter(p.status for p in plan)
-    lines = [
-        ", ".join(
-            f"{counts[s]} {s}" for s in ("created", "updated", "unchanged", "blocked")
-        )
-    ]
+    lines = [", ".join(f"{counts[s]} {s}" for s in ("created", "updated", "unchanged", "blocked"))]
     for p in sorted(plan, key=lambda p: p.path):
         lines.append(f"{p.status:<9} {p.path}" + (f": {p.reason}" if p.reason else ""))
     return "\n".join(lines)

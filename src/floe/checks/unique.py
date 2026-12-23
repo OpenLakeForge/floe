@@ -111,48 +111,43 @@ class UniqueTracker:
         """
         cs = self._constraints
         keys = [self._keys(c, df) for c in cs]
-        ok = [k.select(pl.all_horizontal(pl.all().is_not_null()))[c.ids[0]] for c, k in zip(cs, keys, strict=True)]  # fmt: skip
-        base = (
-            pl.Series([True] * df.height, dtype=pl.Boolean) if skip is None else ~skip
-        )
-        hits = [
-            self._hits(c, k, o & base) for c, k, o in zip(cs, keys, ok, strict=True)
-        ]
+        ok = [k.select(pl.all_horizontal(pl.all().is_not_null()))[c.ids[0]] for c, k in zip(cs, keys, strict=True)]
+        base = pl.Series([True] * df.height, dtype=pl.Boolean) if skip is None else ~skip
+        hits = [self._hits(c, k, o & base) for c, k, o in zip(cs, keys, ok, strict=True)]
         if self._severity == "warn" or len(cs) < 2:
-            dups = [self._dups(k, o & base, h) for k, o, h in zip(keys, ok, hits, strict=True)]  # fmt: skip
-            return [self._apply(c, k, o & base, d) for c, k, o, d in zip(cs, keys, ok, dups, strict=True)]  # fmt: skip
+            dups = [self._dups(k, o & base, h) for k, o, h in zip(keys, ok, hits, strict=True)]
+            return [self._apply(c, k, o & base, d) for c, k, o, d in zip(cs, keys, ok, dups, strict=True)]
         accepted = base & self._settle(keys, [o & base for o in ok], hits)
         # flagged where an accepted earlier row (or an earlier file) holds the key: chunking-proof
         at = pl.int_range(df.height, eager=True)
-        dups = [o & base & (h | (self._twin(k, o & accepted) < at).fill_null(False)) for k, o, h in zip(keys, ok, hits, strict=True)]  # fmt: skip
-        return [self._apply(c, k, o & accepted, d) for c, k, o, d in zip(cs, keys, ok, dups, strict=True)]  # fmt: skip
+        dups = [
+            o & base & (h | (self._twin(k, o & accepted) < at).fill_null(False))
+            for k, o, h in zip(keys, ok, hits, strict=True)
+        ]
+        return [self._apply(c, k, o & accepted, d) for c, k, o, d in zip(cs, keys, ok, dups, strict=True)]
 
     @staticmethod
-    def _settle(keys: list[pl.DataFrame], valid: list[pl.Series], hits: list[pl.Series]) -> pl.Series:  # fmt: skip
+    def _settle(keys: list[pl.DataFrame], valid: list[pl.Series], hits: list[pl.Series]) -> pl.Series:
         """Rows no reject/abort constraint flags: no earlier file and no accepted earlier row holds one of their keys.
 
         Only rows whose key repeats within the chunk depend on order; those are settled in one pass.
         """
         hit = pl.select(pl.any_horizontal(hits)).to_series()
-        repeat = [v & k.select(pl.struct(k.columns).is_duplicated().over(pl.lit(v))).to_series() for k, v in zip(keys, valid, strict=True)]  # fmt: skip
+        repeat = [
+            v & k.select(pl.struct(k.columns).is_duplicated().over(pl.lit(v))).to_series()
+            for k, v in zip(keys, valid, strict=True)
+        ]
         contested = pl.select(pl.any_horizontal(repeat)).to_series() & ~hit
         lost = [False] * len(hit)
         if contested.any():
             # ponytail: a Python pass over the contested rows, linear; vectorise if it shows in profiles
             # a float key compares by its bits column, so a NaN key matches itself
             cols = [[c for c in k.columns if c + _BITS not in k.columns] for k in keys]
-            rows = [
-                k.select(c).filter(contested).rows()
-                for k, c in zip(keys, cols, strict=True)
-            ]
+            rows = [k.select(c).filter(contested).rows() for k, c in zip(keys, cols, strict=True)]
             live = [v.filter(contested).to_list() for v in valid]
             held: list[set[tuple[object, ...]]] = [set() for _ in keys]
             for j, i in enumerate(contested.arg_true().to_list()):
-                mine = [
-                    (c, r[j])
-                    for c, (r, v) in enumerate(zip(rows, live, strict=True))
-                    if v[j]
-                ]
+                mine = [(c, r[j]) for c, (r, v) in enumerate(zip(rows, live, strict=True)) if v[j]]
                 if any(key in held[c] for c, key in mine):
                     lost[i] = True
                 else:
@@ -162,17 +157,10 @@ class UniqueTracker:
 
     def snapshot(self) -> list[tuple[pl.DataFrame, list[pl.DataFrame], int, int]]:
         """The state `restore` goes back to: a file that is rejected as unreadable leaves no keys."""
-        return [
-            (c.seen, list(c.dup_counts), c.duplicates, c.target)
-            for c in self._constraints
-        ]
+        return [(c.seen, list(c.dup_counts), c.duplicates, c.target) for c in self._constraints]
 
-    def restore(
-        self, snapshot: list[tuple[pl.DataFrame, list[pl.DataFrame], int, int]]
-    ) -> None:
-        for c, (seen, counts, dups, target) in zip(
-            self._constraints, snapshot, strict=True
-        ):
+    def restore(self, snapshot: list[tuple[pl.DataFrame, list[pl.DataFrame], int, int]]) -> None:
+        for c, (seen, counts, dups, target) in zip(self._constraints, snapshot, strict=True):
             c.seen, c.dup_counts, c.duplicates, c.target = (
                 seen,
                 list(counts),
@@ -189,15 +177,11 @@ class UniqueTracker:
                 fresh = keys.filter(valid).unique()
                 c.seen = pl.concat([c.seen, fresh]).unique() if c.seen.width else fresh
                 # Iceberg seeds chunk by chunk: keys the batch already holds stay batch keys
-                c.seeded = (
-                    pl.concat([c.seeded, fresh]).unique() if c.seeded.width else fresh
-                )
+                c.seeded = pl.concat([c.seeded, fresh]).unique() if c.seeded.width else fresh
 
     @staticmethod
     def _keys(c: _Constraint, df: pl.DataFrame) -> pl.DataFrame:
-        keys = pl.DataFrame(
-            [df[n].alias(k) for n, k in zip(c.columns, c.ids, strict=True)]
-        )
+        keys = pl.DataFrame([df[n].alias(k) for n, k in zip(c.columns, c.ids, strict=True)])
         # Float keys compare by bits: -0.0 differs from 0.0, NaN payloads differ; key on the bits too
         return keys.with_columns(
             pl.col(k).map_batches(_float_bits, return_dtype=pl.UInt64).alias(k + _BITS)
@@ -207,9 +191,7 @@ class UniqueTracker:
 
     def _hits(self, c: _Constraint, keys: pl.DataFrame, valid: pl.Series) -> pl.Series:
         """Rows whose key was recorded by an earlier file or the sink."""
-        if not (
-            valid.any() and c.seen.width
-        ):  # all-null (Null dtype) frames cannot join the seen keys
+        if not (valid.any() and c.seen.width):  # all-null (Null dtype) frames cannot join the seen keys
             return pl.Series([False] * keys.height, dtype=pl.Boolean)
         hit = keys.join(
             c.seen.with_columns(pl.lit(True).alias(_SEEN)),
@@ -225,16 +207,16 @@ class UniqueTracker:
         if not valid.any():
             return valid
         # first among the valid rows: a skipped row with the same key comes before it
-        first = keys.select(pl.struct(keys.columns).is_first_distinct().over(pl.lit(valid))).to_series()  # fmt: skip
+        first = keys.select(pl.struct(keys.columns).is_first_distinct().over(pl.lit(valid))).to_series()
         return valid & (~first | hit)
 
     @staticmethod
     def _twin(keys: pl.DataFrame, valid: pl.Series) -> pl.Series:
         """Per row, the index of the first valid row with its key."""
         at = keys.with_columns(valid.alias("__v"), pl.int_range(pl.len()).alias("__i"))
-        return at.select(pl.when(pl.col("__v")).then(pl.col("__i")).min().over(keys.columns)).to_series()  # fmt: skip
+        return at.select(pl.when(pl.col("__v")).then(pl.col("__i")).min().over(keys.columns)).to_series()
 
-    def _apply(self, c: _Constraint, keys: pl.DataFrame, valid: pl.Series, dup: pl.Series) -> RowCheck:  # fmt: skip
+    def _apply(self, c: _Constraint, keys: pl.DataFrame, valid: pl.Series, dup: pl.Series) -> RowCheck:
         """Record the keys of the valid rows that are not duplicates, and count the duplicates."""
         if valid.any():
             fresh = keys.filter(valid & ~dup)
@@ -261,9 +243,7 @@ class UniqueTracker:
         parts = pl.concat(c.dup_counts)
         counts = parts.group_by(parts.columns[:-1]).agg(pl.col(_COUNT).sum())
         by = [_COUNT, *counts.columns[:-1]]
-        top = counts.sort(by, descending=[True] + [False] * (len(by) - 1)).head(
-            SAMPLE_LIMIT
-        )
+        top = counts.sort(by, descending=[True] + [False] * (len(by) - 1)).head(SAMPLE_LIMIT)
         samples = [  # at most SAMPLE_LIMIT rows
             UniqueSample(
                 {n: _text(row[k]) for n, k in zip(c.columns, c.ids, strict=True)},
@@ -297,17 +277,17 @@ def seed_from_history(
         ids = [f"k{i}" for i in range(len(key))]
         distinct = (
             # by_name: a column named like a pattern (`*`, `^...$`) is selected literally
-            batch.select(cs.by_name(c).alias(k) for c, k in zip(key, ids, strict=True))
-            .drop_nulls()
-            .unique()
+            batch.select(cs.by_name(c).alias(k) for c, k in zip(key, ids, strict=True)).drop_nulls().unique()
         )
         if not distinct.height:  # all-NULL keys are never checked; nothing to look up
             continue
         # distinct by float bits, as the tracker keys them: `unique` on a float merges -0.0 with 0.0
-        floats = [k for c, k in zip(key, ids, strict=True) if batch.schema[c].is_float()]  # fmt: skip
-        bits = {f"b{k}": pl.col(k).map_batches(_float_bits, return_dtype=pl.UInt64, is_elementwise=True) for k in floats}  # fmt: skip
+        floats = [k for c, k in zip(key, ids, strict=True) if batch.schema[c].is_float()]
+        bits = {
+            f"b{k}": pl.col(k).map_batches(_float_bits, return_dtype=pl.UInt64, is_elementwise=True) for k in floats
+        }
         subset = [k for k in ids if k not in floats] + list(bits)
-        scan = history.select(cs.by_name(n).alias(k) for n, k in zip(names, ids, strict=True))  # fmt: skip
+        scan = history.select(cs.by_name(n).alias(k) for n, k in zip(names, ids, strict=True))
         # the history's dtypes can differ (unsigned widened, datetimes in us); a key its type
         # cannot hold casts to NULL, which never matches
         lookup = distinct.cast(scan.collect_schema(), strict=False).lazy()

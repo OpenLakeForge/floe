@@ -29,9 +29,7 @@ _Edit = tuple[int, int, str, int]  # start, end, replacement, depth of the key p
 
 
 def _block_map(node: Any) -> bool:
-    return (
-        isinstance(node, yaml.MappingNode) and not node.flow_style and bool(node.value)
-    )
+    return isinstance(node, yaml.MappingNode) and not node.flow_style and bool(node.value)
 
 
 def _end(text: str, node: Any, trim: bool = True) -> int:
@@ -96,9 +94,7 @@ def _edit(
         if (key,) in _PARENTS and not path:
             if not _block_map(v):
                 raise _Unsplicable(".".join(here))
-            if not new.get(key) and {c.value for c, _ in v.value} <= set(
-                old.get(key, {})
-            ):
+            if not new.get(key) and {c.value for c, _ in v.value} <= set(old.get(key, {})):
                 # every child goes: drop the parent line too, but not comments between them
                 edits.append(
                     (
@@ -130,9 +126,7 @@ def _splice(text: str, old: Mapping[str, Any], new: Mapping[str, Any]) -> str:
     header = f"# floe-contract: sha256:{fingerprint(new)}"
     edits[0] = (0, edits[0][1], header, 0)
     # at one offset a parent's new child must land before a new root key: apply the root first
-    for start, end, repl, _ in sorted(
-        edits, key=lambda e: (e[0], e[1], -e[3]), reverse=True
-    ):
+    for start, end, repl, _ in sorted(edits, key=lambda e: (e[0], e[1], -e[3]), reverse=True):
         text = text[:start] + repl + text[end:]
     return text
 
@@ -155,17 +149,13 @@ def _diff(old: Mapping[str, Any], new: Mapping[str, Any]) -> str:
     return "\n".join(diff)
 
 
-def reconcile(
-    path: str, existing_text: str, new_entity: Mapping[str, Any]
-) -> PlannedFile:
+def reconcile(path: str, existing_text: str, new_entity: Mapping[str, Any]) -> PlannedFile:
     def blocked(reason: str) -> PlannedFile:
         return PlannedFile(path, existing_text, None, "blocked", reason)
 
     match = _HEADER.fullmatch(existing_text.split("\n", 1)[0])
     if not match:
-        return blocked(
-            "not created by floe contract import (no `# floe-contract:` header)"
-        )
+        return blocked("not created by floe contract import (no `# floe-contract:` header)")
     try:
         doc = cast("dict[str, Any]", parse_yaml(existing_text)[0])
     except Exception as e:  # noqa: BLE001 -- any parse failure blocks the file, with its message
@@ -173,14 +163,11 @@ def reconcile(
     old, new = owned(doc), owned(new_entity)
     if fingerprint(old) != match.group(1):
         return blocked(
-            "business-owned keys were edited by hand; change the workbook or revert them:\n"
-            + _diff(old, new)
+            "business-owned keys were edited by hand; change the workbook or revert them:\n" + _diff(old, new)
         )
     for key in ("name", "domain"):
         if old.get(key) != new.get(key):
-            return blocked(
-                f"{key} is {old.get(key)!r} in the file but {new.get(key)!r} in the workbook"
-            )
+            return blocked(f"{key} is {old.get(key)!r} in the file but {new.get(key)!r} in the workbook")
     if fingerprint(old) == fingerprint(new):
         return PlannedFile(path, existing_text, existing_text, "unchanged")
     try:
