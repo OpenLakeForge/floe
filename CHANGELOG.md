@@ -4,7 +4,10 @@ All notable changes to Floe are documented in this file.
 
 ## v1.8.1 (unreleased)
 
+- An Iceberg `append` no longer duplicates rows when another run commits to the table after this run checked it and before it opens it to write (#1683). The same batch is skipped (`already_committed`), and a unique key the other run added fails the run with `run_merge_key`, as on a commit conflict.
+- A `merge_scd2` no longer leaves two current rows for a key, or closes a version that another run just wrote, when that run commits while the merge reads the table (#1682). The changed rows are now read in the merge's own transaction, so such a commit is a conflict and the merge reruns.
 - **airflow-floe:** a `kubernetes_job` task retries a status read that fails with a 429, a 5xx or a dropped connection, until the timeout (#1687). It used to delete the running Job and fail the task.
+- A JSON or XML column read from a nested `source`, such as `{name: user_id, source: user.id}`, is no longer null when the file also has an undeclared top-level field with the column's name (#1684).
 
 ## v1.8.0
 
