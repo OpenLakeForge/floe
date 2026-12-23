@@ -643,6 +643,8 @@ class RunKubernetesJobTests(unittest.TestCase):
         self.assertEqual(payload["status"], STATUS_SUCCEEDED)
         self.assertNotIn("entity", payload)  # entities=None
         self.assertIn("no run_finished event", "\n".join(logged.output))
+        counts = ("files", "rows", "accepted", "rejected", "warnings", "errors")
+        self.assertEqual({k: payload[k] for k in counts}, dict.fromkeys(counts))  # unknown, not 0
 
     def test_a_warning_line_in_the_pod_log_keeps_the_run_finished_fields(self) -> None:
         # the pod log merges stdout and stderr
