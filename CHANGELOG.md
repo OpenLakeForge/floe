@@ -2,6 +2,10 @@
 
 All notable changes to Floe are documented in this file.
 
+## v1.8.1 (unreleased)
+
+- **airflow-floe:** a `kubernetes_job` task retries a status read that fails with a 429, a 5xx or a dropped connection, until the timeout (#1687). It used to delete the running Job and fail the task.
+
 ## v1.8.0
 
 Floe 1.8 accepts configs with `version:` up to `"1.8"` and generates manifests with `spec_version: "1.8"`; use

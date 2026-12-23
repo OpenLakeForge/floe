@@ -338,6 +338,14 @@ class MapK8sJobStatusTests(unittest.TestCase):
 # ---------------------------------------------------------------------------
 
 
+class _ApiError(Exception):
+    """The kubernetes client's `ApiException` carries the HTTP status as `status`."""
+
+    def __init__(self, status: int) -> None:
+        super().__init__(f"({status})")
+        self.status = status
+
+
 class RunKubernetesJobTests(unittest.TestCase):
     def _runner(
         self, *, timeout_seconds: int = 300, poll_interval_seconds: int = 1
@@ -520,6 +528,62 @@ class RunKubernetesJobTests(unittest.TestCase):
         for call in core_api.list_namespaced_pod.call_args_list:
             self.assertEqual(call.kwargs["_request_timeout"], 1)
         self.assertEqual(core_api.read_namespaced_pod_log.call_args.kwargs["_request_timeout"], 1)
+
+    def test_a_transient_poll_error_is_retried_and_keeps_the_job(self) -> None:
+        for error in (_ApiError(503), _ApiError(429), ConnectionResetError("reset by peer")):
+            with self.subTest(error=error):
+                jobs_api = _make_mock_jobs_api(
+                    poll_responses=[
+                        _make_job_status(active=1),
+                        error,
+                        _make_job_status(succeeded=1),
+                    ]
+                )
+                with patch("time.sleep"):
+                    payload = run_kubernetes_job(
+                        ["floe", "run"],
+                        "/cfg.yml",
+                        ["orders"],
+                        runner=self._runner(),
+                        jobs_api=jobs_api,
+                        core_api=_make_mock_core_api(logs=_run_finished_line()),
+                    )
+                self.assertEqual(payload["backend_status"], STATUS_SUCCEEDED)
+                jobs_api.delete_namespaced_job.assert_not_called()
+
+    def test_a_non_transient_poll_error_propagates_and_deletes_the_job(self) -> None:
+        jobs_api = _make_mock_jobs_api(poll_responses=[])
+        jobs_api.read_namespaced_job.side_effect = _ApiError(403)
+        with patch("time.sleep"), self.assertRaises(_ApiError):
+            run_kubernetes_job(
+                ["floe", "run"],
+                "/cfg.yml",
+                ["orders"],
+                runner=self._runner(),
+                jobs_api=jobs_api,
+                core_api=_make_mock_core_api(),
+            )
+        jobs_api.read_namespaced_job.assert_called_once()
+        jobs_api.delete_namespaced_job.assert_called_once()
+
+    def test_transient_poll_errors_until_the_deadline_propagate_and_delete_the_job(self) -> None:
+        jobs_api = _make_mock_jobs_api(poll_responses=[])
+        jobs_api.read_namespaced_job.side_effect = _ApiError(503)
+        with (
+            patch("time.sleep"),
+            patch("time.monotonic", side_effect=[0.0, 1.0, 301.0]),
+            self.assertRaises(_ApiError),
+        ):
+            run_kubernetes_job(
+                ["floe", "run"],
+                "/cfg.yml",
+                ["orders"],
+                runner=self._runner(),
+                jobs_api=jobs_api,
+                core_api=_make_mock_core_api(),
+            )
+        self.assertEqual(jobs_api.read_namespaced_job.call_count, 2)
+        jobs_api.delete_namespaced_job.assert_called_once()
 
     def test_a_job_in_a_final_state_is_not_deleted(self) -> None:
         jobs_api = _make_mock_jobs_api(poll_responses=[_make_job_status(succeeded=1)])

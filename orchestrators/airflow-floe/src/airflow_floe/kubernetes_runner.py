@@ -241,7 +241,15 @@ def run_kubernetes_job(
 
     try:
         while True:
-            last_job = jobs_api.read_namespaced_job(name=job_name, namespace=namespace)
+            try:
+                last_job = jobs_api.read_namespaced_job(name=job_name, namespace=namespace)
+            except Exception as exc:
+                # one failed read says nothing about the Job: deleting it would kill a healthy run
+                if not _is_transient(exc) or time.monotonic() >= deadline:
+                    raise
+                _log.warning("retrying the status read of %s/%s: %s", namespace, job_name, exc)
+                time.sleep(poll_interval)
+                continue
             current_status = map_k8s_job_status(last_job)
 
             if current_status in (STATUS_SUCCEEDED, STATUS_FAILED, STATUS_TIMEOUT):
@@ -337,6 +345,19 @@ def _make_job_name(entities: list[str] | None) -> str:
         safe = entities[0].replace("_", "-").lower()[:20]
         return f"floe-{safe}-{suffix}"
     return f"floe-run-{suffix}"
+
+
+def _is_transient(exc: Exception) -> bool:
+    """A 429 or 5xx answer (`ApiException.status`), or a dropped connection (urllib3, under the client)."""
+    status = getattr(exc, "status", None)
+    # 0: the client wraps an SSL or request-body error, not an answer
+    if isinstance(status, int) and status:
+        return status == 429 or status >= 500
+    try:
+        from urllib3.exceptions import HTTPError
+    except ImportError:  # no kubernetes client installed, so no urllib3 error either
+        return isinstance(exc, ConnectionError)
+    return isinstance(exc, (ConnectionError, HTTPError))
 
 
 def _delete_job(jobs_api: Any, job_name: str, namespace: str) -> None:
