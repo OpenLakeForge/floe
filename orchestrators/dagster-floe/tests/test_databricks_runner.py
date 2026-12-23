@@ -39,7 +39,7 @@ class FakeDatabricksClient:
         assert self._terminal is not None
         return self._terminal
 
-    def cancel_run(self, run_id):  # type: ignore[no-untyped-def]
+    def cancel_run(self, run_id: int) -> None:
         self.cancelled.append(run_id)
 
 
