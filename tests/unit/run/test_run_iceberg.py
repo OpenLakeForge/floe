@@ -1098,7 +1098,7 @@ RACES = {
 
 @pytest.mark.parametrize(("seeded", "values"), RACES.values(), ids=RACES)
 def test_an_append_skips_a_batch_a_rival_committed_after_the_guard(
-    tmp_path: Path, raced: tuple[CasCatalog, list[Callable[[], object]]], seeded: bool, values: dict[str, str],
+    tmp_path: Path, raced: tuple[CasCatalog, list[Callable[[], object]]], seeded: bool, values: dict[str, Any],
 ) -> None:  # fmt: skip
     local, rivals = raced
     if seeded:
@@ -1117,7 +1117,7 @@ def test_an_append_skips_a_batch_a_rival_committed_after_the_guard(
 
 @pytest.mark.parametrize(("seeded", "values"), RACES.values(), ids=RACES)
 def test_an_append_fails_on_a_key_a_rival_committed_after_the_unique_check(
-    tmp_path: Path, raced: tuple[CasCatalog, list[Callable[[], object]]], seeded: bool, values: dict[str, str],
+    tmp_path: Path, raced: tuple[CasCatalog, list[Callable[[], object]]], seeded: bool, values: dict[str, Any],
 ) -> None:  # fmt: skip
     local, rivals = raced
     if seeded:
