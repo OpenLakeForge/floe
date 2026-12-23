@@ -180,7 +180,7 @@ def write_iceberg(
     table_schema = reader.schema
     if mode == "merge_scd2":  # the table also holds the system columns
         for name, kind, nullable in zip(
-            system, (pa.bool_(), pa.timestamp("us"), pa.timestamp("us")), (False, False, True)
+            system, (pa.bool_(), pa.timestamp("us"), pa.timestamp("us")), (False, False, True), strict=True
         ):
             table_schema = table_schema.append(pa.field(name, kind, nullable=nullable))
     arrow_schema = Catalog._convert_schema_if_needed(table_schema)  # pyright: ignore[reportPrivateUsage] -- PyIceberg's own pyarrow -> Iceberg conversion

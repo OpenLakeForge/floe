@@ -821,7 +821,7 @@ def test_follow_kubernetes_job_yields_events_before_the_job_completes() -> None:
         ["floe", "run"], entity="orders", runner=_runner(), jobs_api=jobs_api, core_api=core_api
     )
     events = []
-    for event in _until_return(gen, events):
+    for _ in _until_return(gen, events):
         assert jobs_api.read_namespaced_job.call_count == 1  # the Complete read has not happened yet
     result = events.pop()
     assert events == [{"event": "a"}, {"event": "b"}]

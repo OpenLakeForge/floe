@@ -115,11 +115,11 @@ def scd2_sql(
         f"COPY (SELECT {values} FROM read_parquet($1) s JOIN {target} t ON {on} WHERE {changed}) TO $2 (FORMAT parquet)"
     )
     source = (
-        f"SELECT {', '.join(f's.{_q(k)} AS {m}' for k, m in zip(key, keys))}, {values} "
+        f"SELECT {', '.join(f's.{_q(k)} AS {m}' for k, m in zip(key, keys, strict=True))}, {values} "
         f"FROM read_parquet($1) s UNION ALL "
         f"SELECT {', '.join(f'NULL AS {m}' for m in keys)}, {values} FROM read_parquet($2) s"
     )
-    merge_on = " AND ".join(f"t.{_q(k)} = s.{m}" for k, m in zip(key, keys))
+    merge_on = " AND ".join(f"t.{_q(k)} = s.{m}" for k, m in zip(key, keys, strict=True))
     ts = f"TIMESTAMP '{now.isoformat(sep=' ')}'"
     insert = ", ".join([*map(_q, columns), is_current, valid_from, valid_to])
     merge = (
