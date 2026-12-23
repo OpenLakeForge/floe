@@ -1047,3 +1047,22 @@ def test_a_malformed_manifest_option_block_fails_closed(
     assert floe(monkeypatch, "run", "--manifest", "m.json", "--run-id", "r") == 1
     assert message in capsys.readouterr().err
     assert not list(work.glob("out/**/*.*"))
+
+
+@pytest.mark.parametrize(
+    "newer", [{"source": {"options": {"new_option": 1}}}, {"write_mode": "merge_scd3"}]
+)
+def test_a_newer_manifest_is_refused_for_its_version_first(
+    newer: dict[str, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """What only the newer Floe knows is no mistake in the manifest: the fix is to upgrade."""
+    work = copy_case("severity_warn", tmp_path / "w")
+    monkeypatch.chdir(work)
+    assert floe(monkeypatch, "manifest", "generate", "-c", "config.yml", "-o", "m.json") == 0  # fmt: skip
+    doc = json.loads(Path("m.json").read_text())
+    doc["spec_version"] = "99.0"
+    doc["entities"][0] |= newer
+    Path("m.json").write_text(json.dumps(doc))
+    with pytest.raises(FloeConfigError) as err:
+        load_manifest("m.json")
+    assert err.value.code == "config_version"

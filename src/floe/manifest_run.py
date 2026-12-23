@@ -373,6 +373,16 @@ def _replay_base(location: str, m: Json) -> Path:
     return Path(root) / "manifest.json"  # the run resolves against its parent
 
 
+def _check_spec(spec: str) -> None:
+    try:
+        supported = config_version(spec) <= FLOE_VERSION
+    except FloeConfigError:
+        supported = False
+    if not supported:
+        floe = f"{FLOE_VERSION[0]}.{FLOE_VERSION[1]}"
+        raise FloeConfigError(f"manifest spec_version={spec} is unsupported (newer than Floe {floe})", code="config_version")  # fmt: skip
+
+
 def load_manifest(location: str | Path) -> tuple[RootConfig, list[EntityConfig], Path]:
     """The run's config, the entities its lineage observes, and the path its relative paths resolve against."""
     location = str(location)
@@ -380,6 +390,8 @@ def load_manifest(location: str | Path) -> tuple[RootConfig, list[EntityConfig],
     try:
         m = json.loads(data.decode())
         spec = m["spec_version"]
+        # first: what only a newer Floe knows is not a malformed block
+        _check_spec(spec)
         entities = [_entity(e, _named_local(m)) for e in m["entities"]]
         report_base = m["report_base_uri"]
         workers = entity_workers(
@@ -392,13 +404,6 @@ def load_manifest(location: str | Path) -> tuple[RootConfig, list[EntityConfig],
         raise FloeConfigError(
             f"manifest parse error: {why}", code="config_invalid_value"
         ) from e
-    try:
-        supported = config_version(spec) <= FLOE_VERSION
-    except FloeConfigError:
-        supported = False
-    if not supported:
-        floe = f"{FLOE_VERSION[0]}.{FLOE_VERSION[1]}"
-        raise FloeConfigError(f"manifest spec_version={spec} is unsupported (newer than Floe {floe})", code="config_version")  # fmt: skip
     storages = _section(StoragesConfig, m, "storages", _storage_def)
     report, storages = _report(report_base, m.get("report_formatter"), storages)
     root = RootConfig(
