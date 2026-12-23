@@ -87,6 +87,7 @@ These mirror `.github/workflows/ci.yml`. All must pass. Floe is a `uv` project, 
 uv sync --all-groups --all-extras
 uv run ruff check
 uv run ruff format --check
+! git grep -nE 'fmt: ?(skip|off)' -- '*.py'           # no formatter suppression
 uv run pyright                                          # strict
 uv run pytest
 uv run python conformance/check.py                      # golden suite

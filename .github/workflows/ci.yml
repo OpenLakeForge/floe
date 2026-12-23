@@ -77,6 +77,8 @@ jobs:
       - run: uv sync --all-groups --all-extras
       - run: uv run ruff check
       - run: uv run ruff format --check
+      - name: No formatter suppression
+        run: "! git grep -nE 'fmt: ?(skip|off)' -- '*.py'"
 
   python-types:
     needs: changes
