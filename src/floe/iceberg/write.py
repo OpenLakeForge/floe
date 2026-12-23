@@ -137,12 +137,15 @@ def write_table(
     chunk_rows: int = CHUNK_ROWS,
     unique_keys: Sequence[Sequence[str]] = (),
     parquet: Mapping[str, str] | None = None,
+    base: int | None = None,
 ) -> IcebergWriteResult:
     """Data files are written chunk by chunk (partitioned tables split each chunk), then committed once.
 
     Overwrite replaces every existing file in the same snapshot. An append of no rows commits nothing.
-    On a conflict an append checks `unique_keys` (table column names) against the files added since the base
-    snapshot and fails closed, committing nothing, when a rival already holds a key.
+    `base` is the snapshot the caller checked the batch against (-1: the table was missing or empty), by default
+    `table`'s own. Once the table is past it, before the first commit or on a conflict, an append looks for a
+    rival's copy of this batch, then checks `unique_keys` (table column names) against the files added since,
+    and fails closed, committing nothing, when a rival already holds a key.
     `parquet` holds `write.parquet.*` properties for these data files only; the table's own properties are not changed.
     """
     with run_error("iceberg data write failed"):
@@ -158,19 +161,17 @@ def write_table(
     digest = (
         input_hash() if callable(input_hash) else input_hash
     )  # known once the stream has been read
-    base = (
-        table.metadata.current_snapshot_id
-    )  # only commits after it can be a rival's copy of this batch
+    if base is None:
+        base = table.metadata.current_snapshot_id
     for attempt in range(COMMIT_ATTEMPTS):
         if attempt:  # a conflict: the data files stay, only the transaction is rebuilt on the fresh table
             _backoff(attempt - 1)
             with run_error("rest iceberg table refresh failed"):
                 table.refresh()
-                seen = mode == "append" and find_committed(table, digest, after=base)
-            if seen:
+        if mode == "append" and table.metadata.current_snapshot_id not in (base, None):
+            if find_committed(table, digest, after=base):
                 return replace(write_result(table, [], small_file_threshold_bytes), already_committed=True)  # fmt: skip
-            if mode == "append":
-                _revalidate_unique(table, base, data_files, unique_keys)
+            _revalidate_unique(table, base, data_files, unique_keys)
         replaced: list[DataFile] = []
         if mode == "overwrite":
             with run_error("iceberg overwrite scan failed"):

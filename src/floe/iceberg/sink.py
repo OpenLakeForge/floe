@@ -160,8 +160,9 @@ def write_iceberg(
     mode: WriteMode,
     run_id: str,
     digest: Callable[[], str],
+    checked: Table | None,
 ) -> tuple[IcebergWriteResult, dict[str, Any], dict[str, Any] | None, list[str]]:
-    """`frames` (at least one) hold the output columns `names` and are read while the data files are written; returns the result, its `accepted_output` table and merge fields, and the columns `add_columns` added."""
+    """`frames` (at least one) hold the output columns `names` and are read while the data files are written; an append was checked against `checked`, the table as `existing_table` loaded it; returns the result, its `accepted_output` table and merge fields, and the columns `add_columns` added."""
     reader = _reader(entity, frames, names)
     options = entity.sink.accepted.merge
     scd2 = options.scd2 if options else None
@@ -225,7 +226,8 @@ def write_iceberg(
         threshold = SMALL_FILE_THRESHOLD_BYTES if size is None else max(1, size // 2)
         append = "overwrite" if mode == "overwrite" else "append"
         unique = [[output.get(c, c) for c in k] for k in resolve_unique_keys(entity.schema_.unique_keys, entity.schema_.primary_key)]  # fmt: skip
-        result = write_table(table, reader, append, run_id, digest, threshold, unique_keys=unique, parquet=parquet_properties(options and options.compression, options and options.row_group_size))  # fmt: skip
+        base = checked and checked.metadata.current_snapshot_id
+        result = write_table(table, reader, append, run_id, digest, threshold, unique_keys=unique, parquet=parquet_properties(options and options.compression, options and options.row_group_size), base=-1 if base is None else base)  # fmt: skip
     ids = {"table_version": result.metadata_version, "snapshot_id": result.snapshot_id}
     fields = {k: v for k, v in ids.items() if v is not None} | {
         "iceberg_catalog_name": target.catalog.name,
