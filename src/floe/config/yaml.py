@@ -3,8 +3,9 @@
 import copy
 import re
 from collections.abc import Container, Iterator
+from contextlib import suppress
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 
 import yaml
 from yaml.error import MarkedYAMLError
@@ -17,6 +18,10 @@ _FLOAT = re.compile(r"[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
 _KEYWORDS = {"": None, "~": None, "null": None} | {
     w: w[0] in "tT" for w in ("true", "True", "TRUE", "false", "False", "FALSE")
 }
+# libyaml's loader, several times faster; a PyYAML built without libyaml lacks it
+_FAST = getattr(yaml, "CSafeLoader", None)
+# texts libyaml may read where the Python loader refuses them or reads another value: a tab, a BOM, `[a?]`, `|#`, `!a!b`
+_PICKY = re.compile(r"[\t\ufeff?]|[|>]\S*#|!\S+!")
 _INF = re.compile(r"[+-]?\.(?:inf|Inf|INF)")
 
 
@@ -57,7 +62,7 @@ def _build(node: Node, active: tuple[int, ...] = ()) -> object:
     if isinstance(node, ScalarNode):
         value = cast(str, node.value)
         # ponytail: an explicit tag (`!!str 5`) is ignored; yaml-rust2 honours it. Add when a config needs it.
-        return _plain(value) if node.style is None else value
+        return _plain(value) if not node.style else value
     if isinstance(node, SequenceNode):
         return [_build(item, active) for item in cast("list[Node]", node.value)]
     result: dict[object, object] = {}
@@ -93,14 +98,21 @@ def load_yaml(path: Path) -> list[object]:
     return parse_yaml(text)
 
 
+def _documents(text: str, loader: Any) -> list[object]:
+    # Composing keeps `<<` an ordinary key and aliases plain copies; no PyYAML constructor runs.
+    docs = cast(
+        "Iterator[Node]",
+        yaml.compose_all(text, Loader=loader),  # pyright: ignore[reportUnknownMemberType] -- the stub leaves the stream type unknown
+    )
+    return [_build(doc) for doc in docs]
+
+
 def parse_yaml(text: str) -> list[object]:
+    if _FAST and not _PICKY.search(text):
+        with suppress(yaml.YAMLError, FloeError):  # the Python loader decides, and words the error
+            return _documents(text, _FAST)
     try:
-        # Composing keeps `<<` an ordinary key and aliases plain copies; no PyYAML constructor runs.
-        docs = cast(
-            "Iterator[Node]",
-            yaml.compose_all(text, Loader=yaml.SafeLoader),  # pyright: ignore[reportUnknownMemberType] -- the stub leaves the stream type unknown
-        )
-        return [_build(doc) for doc in docs]
+        return _documents(text, yaml.SafeLoader)
     except MarkedYAMLError as e:
         context = f"{e.context}, " if e.context else ""
         problem = e.problem or ""

@@ -5,7 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from floe.config.yaml import load_single_doc, load_yaml, yaml_hash, yaml_string
+import floe.config.yaml as yaml_module
+from floe.config.yaml import load_single_doc, load_yaml, parse_yaml, yaml_hash, yaml_string
 from floe.errors import FloeConfigError, FloeError, FloeIoError
 
 
@@ -243,3 +244,36 @@ def test_a_wrong_type_has_the_invalid_value_code() -> None:
     with pytest.raises(FloeConfigError) as err:
         yaml_string(1, "ctx")
     assert err.value.code == "config_invalid_value"
+
+
+# the last six: libyaml reads another value, or accepts what the Python loader refuses
+@pytest.mark.parametrize(
+    "text",
+    [
+        "a: 5\nb: '5'\nc: [1, x]\nd: |\n  t\ne: &x {f: ~}\ng: *x\n---\n1.50: 0x1F\n",
+        "a: 1\nb: {c: 1, c: 2}\n",
+        "a: [1, 2\nb: 3\n",
+        "",
+        "\r\n\ufeff",
+        "a: ~\t",
+        "a: [b?, 1]\n",
+        "a: |#\n",
+        "!a!str b: 1\n",
+        "\ufeffa: 1\n",
+    ],
+)
+def test_libyaml_changes_no_value_and_no_error(monkeypatch: pytest.MonkeyPatch, text: str) -> None:
+    def outcome() -> object:
+        try:
+            return repr(parse_yaml(text))
+        except FloeError as err:
+            return err.code, str(err)
+
+    fast = outcome()
+    monkeypatch.setattr(yaml_module, "_FAST", None)  # as with a PyYAML built without libyaml
+    assert fast == outcome()
+
+
+def test_an_ordinary_document_is_read_by_libyaml_alone(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(yaml_module.yaml, "SafeLoader", None)
+    assert parse_yaml("a: 5\nb: '5'\n") == [{"a": 5, "b": "5"}]

@@ -14,6 +14,7 @@ All notable changes to Floe are documented in this file.
 - A unique check on a large file takes about half the memory (#1722): 16 million keys peak at 0.9 GB instead of 1.7 GB, in 4.2 s instead of 6.4 s.
 - **airflow-floe:** a `kubernetes_job` task retries a status read that fails with a 429, a 5xx or a dropped connection, until the timeout (#1687). It used to delete the running Job and fail the task.
 - A JSON or XML column read from a nested `source`, such as `{name: user_id, source: user.id}`, is no longer null when the file also has an undeclared top-level field with the column's name (#1684).
+- A large config is parsed about five times faster (#1723), with the same values and error messages.
 - **airflow-floe:** a task that runs several entities no longer publishes the whole run's counts on each entity's asset event; without a readable run summary they are null (#1688). A `databricks_job` run reports its counts as null instead of 0, so the counts in the `floe.airflow.run.v1` payload can now be null.
 - **airflow-floe:** a `kubernetes_job` run whose log has no `run_finished` event reports its counts as null instead of 0 (#1696).
 
