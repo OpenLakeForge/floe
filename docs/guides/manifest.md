@@ -225,6 +225,8 @@ A manifest is a self-contained JSON document. Here's an annotated excerpt:
       "policy_max_rejection_rate": 0.05,     // optional: omitted unless the contract sets policy.max_rejection_rate
       "policy_min_rows": 40000,              // optional: omitted unless the contract sets policy.min_rows
       "on_changed_file": "reprocess",        // optional: omitted at the default incremental.on_changed_file: skip
+      "state_path": "state/.floe/state/sales/orders/state.json", // optional: incremental state file path; omitted unless a profile state: block or the entity's state.path sets it
+      "state_storage": "lakehouse_bronze",   // optional: storage the state lives on (a storages definition, or the implicit local); omitted without a profile state: block
       "tags": {"data_product": "sales-orders", "owner": "data-team"}, // entity metadata, when set
       "description": "Orders", "tag_list": ["core"],                  // entity metadata description and tags (if set)
       "schema": {
@@ -240,6 +242,9 @@ A manifest is a self-contained JSON document. Here's an annotated excerpt:
 ```
 
 The full JSON Schema for the manifest format is at [`orchestrators/schemas/floe.manifest.schema.json`](../../orchestrators/schemas/floe.manifest.schema.json).
+
+`state_storage` comes from a profile `state:` block; see
+[Giving each developer their own state](profiles.md#giving-each-developer-their-own-state).
 
 When an entity uses a named config source, its manifest `source` includes the source name in
 `ref` and the effective `resource` value (the entity name when `resource` is omitted). Inline
