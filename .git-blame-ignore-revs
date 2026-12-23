@@ -1,0 +1,7 @@
+# Formatting-only commits, hidden from `git blame` on GitHub. Locally: git config blame.ignoreRevsFile .git-blame-ignore-revs
+# chore: reformat src/floe at 120 columns and remove `# fmt: skip` (#1708)
+4b2f5053447b71391cbd0cd3d7dec296b140933b
+# chore(airflow-floe): reformat at the repository's 120 columns (#1709)
+cc9ae02939fb5d1262928d224e0f068c31eb7e1a
+# chore: reformat tests, conformance and dagster-floe at 120 columns (#1710)
+7a0f1a95b2c811587b4ccfd4c85fd6c2ab8359ca
