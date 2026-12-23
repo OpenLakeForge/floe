@@ -135,10 +135,18 @@ def test_1531_per_entity_kubernetes_jobs_of_one_run_get_their_own_floe_run_id(tm
 def test_1078_local_runner_passes_the_dagster_run_to_a_databricks_job() -> None:
     execution = load_manifest(FIXTURE).execution
     definition = ManifestRunnerDefinition(
-        runner_type="databricks_job", image=None, namespace=None, service_account=None, env=None,
-        command=None, args=None, timeout_seconds=None, ttl_seconds_after_finished=None,
-        poll_interval_seconds=None, secrets=None,
-    )  # fmt: skip
+        runner_type="databricks_job",
+        image=None,
+        namespace=None,
+        service_account=None,
+        env=None,
+        command=None,
+        args=None,
+        timeout_seconds=None,
+        ttl_seconds_after_finished=None,
+        poll_interval_seconds=None,
+        secrets=None,
+    )
     with patch("floe_dagster.databricks_runner.run_databricks_job") as run_job:
         LocalRunner().run_floe_entity(
             config_uri="cfg.yml",

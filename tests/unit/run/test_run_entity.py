@@ -44,14 +44,10 @@ report: {{path: ./report}}
 """
 
 
-def run(
-    tmp_path: Path, severity: str, rows: str, mismatch: str = ""
-) -> tuple[dict[str, Any], bool]:
+def run(tmp_path: Path, severity: str, rows: str, mismatch: str = "") -> tuple[dict[str, Any], bool]:
     (tmp_path / "in").mkdir()
     (tmp_path / "in" / "orders.csv").write_text(rows)
-    (tmp_path / "config.yml").write_text(
-        CONFIG.format(severity=severity, mismatch=mismatch)
-    )
+    (tmp_path / "config.yml").write_text(CONFIG.format(severity=severity, mismatch=mismatch))
     entity = parse_config(tmp_path / "config.yml").entities[0]
     result = run_entity(entity, tmp_path, "0.3")
     return result.report, result.aborted
@@ -99,9 +95,7 @@ def test_csv_rejected_rows_carry_the_run_id_and_source_uri(tmp_path: Path) -> No
         "__floe_source_uri",
     ]
     assert rejected["__floe_run_id"].to_list() == [NO_EVENTS.run_id]
-    assert rejected["__floe_source_uri"].to_list() == [
-        f"local://{tmp_path / 'in' / 'orders.csv'}"
-    ]
+    assert rejected["__floe_source_uri"].to_list() == [f"local://{tmp_path / 'in' / 'orders.csv'}"]
 
 
 def test_warn_keeps_every_row_and_writes_an_error_report(tmp_path: Path) -> None:
@@ -120,9 +114,7 @@ def test_a_first_aborted_run_copies_the_raw_file_and_writes_no_accepted_output(
     report, aborted = run(tmp_path, "abort", "id,name\n1,a\nx,b\n")
     assert aborted
     assert report["files"][0]["status"] == "aborted"
-    assert (
-        tmp_path / "out" / "rejected" / "orders.csv"
-    ).read_text() == "id,name\n1,a\nx,b\n"
+    assert (tmp_path / "out" / "rejected" / "orders.csv").read_text() == "id,name\n1,a\nx,b\n"
     assert not (tmp_path / "out" / "accepted").exists()
 
 
@@ -131,9 +123,7 @@ def test_an_aborted_overwrite_that_accepted_no_rows_keeps_the_previous_output(
 ) -> None:
     (tmp_path / "in").mkdir()
     (tmp_path / "config.yml").write_text(
-        CONFIG.format(severity="abort", mismatch="").replace(
-            "    sink:\n", "    sink:\n      write_mode: overwrite\n"
-        )
+        CONFIG.format(severity="abort", mismatch="").replace("    sink:\n", "    sink:\n      write_mode: overwrite\n")
     )
     entity = parse_config(tmp_path / "config.yml").entities[0]
     (tmp_path / "in" / "orders.csv").write_text("id,name\n1,a\n2,b\n")
@@ -156,9 +146,7 @@ def test_abort_with_a_cast_error_leaves_not_null_out_of_the_errors(
 
 
 def test_mismatch_reject_file_skips_the_rows(tmp_path: Path) -> None:
-    report, _ = run(
-        tmp_path, "reject", "id\n1\n", "mismatch: {missing_columns: reject_file}"
-    )
+    report, _ = run(tmp_path, "reject", "id\n1\n", "mismatch: {missing_columns: reject_file}")
     f = report["files"][0]
     assert f["status"] == "rejected" and f["row_count"] == 0
     assert f["mismatch"]["error"]["rule"] == "schema_mismatch"
@@ -193,12 +181,8 @@ def test_tsv_source_uses_the_csv_reader(tmp_path: Path) -> None:
     (tmp_path / "in").mkdir()
     (tmp_path / "in" / "orders.tsv").write_text("id\tname\n1\ta\n")
     config = CONFIG.format(severity="reject", mismatch="")
-    config = config.replace(
-        "format: csv\n      path: ./in", "format: tsv\n      path: ./in"
-    )
-    config = config.replace(
-        'options: {header: true, separator: ","}', "options: {header: true}"
-    )
+    config = config.replace("format: csv\n      path: ./in", "format: tsv\n      path: ./in")
+    config = config.replace('options: {header: true, separator: ","}', "options: {header: true}")
     (tmp_path / "config.yml").write_text(config)
     entity = parse_config(tmp_path / "config.yml").entities[0]
     run_entity(entity, tmp_path, "0.3")
@@ -209,9 +193,7 @@ def test_append_runs_reject_keys_already_in_the_sink(tmp_path: Path) -> None:
     config = CONFIG.format(severity="reject", mismatch="").replace(
         "    sink:\n", "    sink:\n      write_mode: append\n"
     )
-    config = config.replace(
-        "      columns:\n", "      unique_keys: [[id]]\n      columns:\n"
-    )
+    config = config.replace("      columns:\n", "      unique_keys: [[id]]\n      columns:\n")
     (tmp_path / "in").mkdir()
     (tmp_path / "config.yml").write_text(config)
     entity = parse_config(tmp_path / "config.yml").entities[0]
@@ -225,21 +207,17 @@ def test_append_runs_reject_keys_already_in_the_sink(tmp_path: Path) -> None:
     assert "batch_duplicates_count" not in unique
 
 
-def test_append_seeds_only_the_history_keys_a_chunk_holds(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_append_seeds_only_the_history_keys_a_chunk_holds(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """The tracker held every key of the sink's history."""
     config = CONFIG.format(severity="reject", mismatch="").replace(
         "    sink:\n", "    sink:\n      write_mode: append\n"
     )
-    config = config.replace(
-        "      columns:\n", "      unique_keys: [[id]]\n      columns:\n"
-    )
+    config = config.replace("      columns:\n", "      unique_keys: [[id]]\n      columns:\n")
     (tmp_path / "in").mkdir()
     (tmp_path / "config.yml").write_text(config)
     entity = parse_config(tmp_path / "config.yml").entities[0]
     for ids in (range(1, 51), range(51, 101)):  # two parts
-        (tmp_path / "in" / "orders.csv").write_text("id,name\n" + "".join(f"{i},n\n" for i in ids))  # fmt: skip
+        (tmp_path / "in" / "orders.csv").write_text("id,name\n" + "".join(f"{i},n\n" for i in ids))
         run_entity(entity, tmp_path, "0.3")
     seeded: list[list[int]] = []
     seed = UniqueTracker.seed
@@ -252,18 +230,20 @@ def test_append_seeds_only_the_history_keys_a_chunk_holds(
     monkeypatch.setattr(file_module, "read_csv", partial(read_csv, chunk_rows=1))
     (tmp_path / "in" / "orders.csv").write_text("id,name\n7,a\n200,b\n")
     report = run_entity(entity, tmp_path, "0.3").report
-    assert sorted(i for ids in seeded for i in ids) == [
-        7
-    ]  # never the 100 ids of the history
+    assert sorted(i for ids in seeded for i in ids) == [7]  # never the 100 ids of the history
     assert sorted(accepted(tmp_path)["id"].to_list()) == [*range(1, 101), 200]
     (unique,) = report["unique_constraints"]
     assert unique["target_duplicates_count"] == 1
 
 
-def test_append_checks_history_for_a_unique_column_named_like_a_pattern(tmp_path: Path) -> None:  # fmt: skip
+def test_append_checks_history_for_a_unique_column_named_like_a_pattern(tmp_path: Path) -> None:
     """`pl.col("*")` expanded every cached column; the name is selected literally."""
-    config = CONFIG.format(severity="reject", mismatch="").replace("    sink:\n", "    sink:\n      write_mode: append\n")  # fmt: skip
-    config = config.replace("{name: id, type: int64, nullable: false}", '{name: "*", source: id, type: int64}').replace("      columns:\n", '      unique_keys: [["*"]]\n      columns:\n')  # fmt: skip
+    config = CONFIG.format(severity="reject", mismatch="").replace(
+        "    sink:\n", "    sink:\n      write_mode: append\n"
+    )
+    config = config.replace("{name: id, type: int64, nullable: false}", '{name: "*", source: id, type: int64}').replace(
+        "      columns:\n", '      unique_keys: [["*"]]\n      columns:\n'
+    )
     (tmp_path / "in").mkdir()
     (tmp_path / "config.yml").write_text(config)
     entity = parse_config(tmp_path / "config.yml").entities[0]
@@ -274,40 +254,34 @@ def test_append_checks_history_for_a_unique_column_named_like_a_pattern(tmp_path
     assert unique["target_duplicates_count"] == 1
 
 
-def test_append_fails_when_a_sink_part_lacks_a_unique_key_column(tmp_path: Path) -> None:  # fmt: skip
-    config = CONFIG.format(severity="reject", mismatch="").replace("    sink:\n", "    sink:\n      write_mode: append\n")  # fmt: skip
+def test_append_fails_when_a_sink_part_lacks_a_unique_key_column(tmp_path: Path) -> None:
+    config = CONFIG.format(severity="reject", mismatch="").replace(
+        "    sink:\n", "    sink:\n      write_mode: append\n"
+    )
     (tmp_path / "in").mkdir()
     (tmp_path / "in" / "orders.csv").write_text("id,name\n1,a\n")
-    (tmp_path / "config.yml").write_text(config.replace("      columns:\n", "      unique_keys: [[id]]\n      columns:\n"))  # fmt: skip
+    (tmp_path / "config.yml").write_text(
+        config.replace("      columns:\n", "      unique_keys: [[id]]\n      columns:\n")
+    )
     entity = parse_config(tmp_path / "config.yml").entities[0]
     run_entity(entity, tmp_path, "0.3")
     (part,) = (tmp_path / "out" / "accepted").glob("part-*.parquet")
     pl.read_parquet(part).drop("id").write_parquet(part)
     (tmp_path / "in" / "orders.csv").write_text("id,name\n2,b\n")
-    with pytest.raises(FloeRunError, match=r"^entity.name=orders cannot seed unique keys from .*part-.*\.parquet: "):  # fmt: skip
+    with pytest.raises(FloeRunError, match=r"^entity.name=orders cannot seed unique keys from .*part-.*\.parquet: "):
         run_entity(entity, tmp_path, "0.3")
 
 
-def test_an_unreadable_file_leaves_no_unique_keys_behind(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_an_unreadable_file_leaves_no_unique_keys_behind(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(file_module, "read_xml", partial(read_xml, chunk_rows=1))
     config = CONFIG.format(severity="reject", mismatch="")
-    config = config.replace(
-        "format: csv\n      path: ./in", "format: xml\n      path: ./in"
-    )
-    config = config.replace(
-        'options: {header: true, separator: ","}', "options: {row_tag: item}"
-    )
-    config = config.replace(
-        "      columns:\n", "      unique_keys: [[id]]\n      columns:\n"
-    )
+    config = config.replace("format: csv\n      path: ./in", "format: xml\n      path: ./in")
+    config = config.replace('options: {header: true, separator: ","}', "options: {row_tag: item}")
+    config = config.replace("      columns:\n", "      unique_keys: [[id]]\n      columns:\n")
     (tmp_path / "in").mkdir()
     (tmp_path / "config.yml").write_text(config)
     # the parser sees the rows of the first 64 KiB block before it meets the damage after them
-    rows = "".join(
-        f"<item><id>{i}</id><pad>{'x' * 200}</pad></item>" for i in range(1, 400)
-    )
+    rows = "".join(f"<item><id>{i}</id><pad>{'x' * 200}</pad></item>" for i in range(1, 400))
     (tmp_path / "in" / "a.xml").write_text(f"<r>{rows}<item><id>")
     (tmp_path / "in" / "b.xml").write_text("<r><item><id>1</id></item></r>")
     entity = parse_config(tmp_path / "config.yml").entities[0]
@@ -346,9 +320,7 @@ def test_unique_samples_use_the_schema_column_names(tmp_path: Path) -> None:
 
 def test_a_prefixed_xml_selector_keeps_its_value(tmp_path: Path) -> None:
     config = CONFIG.format(severity="reject", mismatch="")
-    config = config.replace(
-        "format: csv\n      path: ./in", "format: xml\n      path: ./in"
-    )
+    config = config.replace("format: csv\n      path: ./in", "format: xml\n      path: ./in")
     config = config.replace(
         'options: {header: true, separator: ","}',
         "options: {row_tag: row, namespace: 'urn:a'}",
@@ -370,12 +342,8 @@ def test_a_namespaced_single_element_xml_selector_is_not_a_missing_column(
     tmp_path: Path,
 ) -> None:
     config = CONFIG.format(severity="reject", mismatch="")
-    config = config.replace(
-        "format: csv\n      path: ./in", "format: xml\n      path: ./in"
-    )
-    config = config.replace(
-        'options: {header: true, separator: ","}', "options: {row_tag: row}"
-    )
+    config = config.replace("format: csv\n      path: ./in", "format: xml\n      path: ./in")
+    config = config.replace('options: {header: true, separator: ","}', "options: {row_tag: row}")
     config = config.replace(
         "{name: id, type: int64, nullable: false}",
         "{name: id, source: 'ns:id', type: int64, nullable: false}",
@@ -394,12 +362,8 @@ def test_an_xml_selector_with_surrounding_spaces_is_not_a_missing_column(
     tmp_path: Path,
 ) -> None:
     config = CONFIG.format(severity="reject", mismatch="")
-    config = config.replace(
-        "format: csv\n      path: ./in", "format: xml\n      path: ./in"
-    )
-    config = config.replace(
-        'options: {header: true, separator: ","}', "options: {row_tag: row}"
-    )
+    config = config.replace("format: csv\n      path: ./in", "format: xml\n      path: ./in")
+    config = config.replace('options: {header: true, separator: ","}', "options: {row_tag: row}")
     config = config.replace(
         "{name: id, type: int64, nullable: false}",
         "{name: id, source: ' id ', type: int64, nullable: false}",
@@ -417,9 +381,7 @@ def test_an_xml_selector_with_surrounding_spaces_is_not_a_missing_column(
 def test_a_json_source_runs_end_to_end(tmp_path: Path) -> None:
     """`floe validate` accepts `source.format: json`, so the run must read it too."""
     config = CONFIG.format(severity="reject", mismatch="")
-    config = config.replace(
-        "format: csv\n      path: ./in", "format: json\n      path: ./in"
-    )
+    config = config.replace("format: csv\n      path: ./in", "format: json\n      path: ./in")
     config = config.replace('options: {header: true, separator: ","}', "options: {}")
     (tmp_path / "in").mkdir()
     (tmp_path / "config.yml").write_text(config)
@@ -438,9 +400,7 @@ def test_a_json_source_maps_nested_selectors_to_the_schema_names(
         severity="reject",
         mismatch="normalize_columns: {enabled: true, strategy: snake_case}",
     )
-    config = config.replace(
-        "format: csv\n      path: ./in", "format: json\n      path: ./in"
-    )
+    config = config.replace("format: csv\n      path: ./in", "format: json\n      path: ./in")
     config = config.replace('options: {header: true, separator: ","}', "options: {}")
     config = config.replace(
         "{name: id, type: int64, nullable: false}",
@@ -471,7 +431,7 @@ def test_a_json_source_maps_nested_selectors_to_the_schema_names(
 
 def test_a_file_without_any_declared_column_keeps_its_rows(tmp_path: Path) -> None:
     config = CONFIG.format(severity="reject", mismatch="")
-    config = config.replace("{name: id, type: int64, nullable: false}", "{name: id, type: int64}")  # fmt: skip
+    config = config.replace("{name: id, type: int64, nullable: false}", "{name: id, type: int64}")
     (tmp_path / "in").mkdir()
     (tmp_path / "config.yml").write_text(config)
     (tmp_path / "in" / "a.csv").write_text("other\na\nb\n")
@@ -481,17 +441,17 @@ def test_a_file_without_any_declared_column_keeps_its_rows(tmp_path: Path) -> No
     assert accepted(tmp_path).to_dicts() == [{"id": None, "name": None}] * 2
 
 
-def test_an_extra_json_key_named_like_a_nested_column_does_not_null_it(tmp_path: Path) -> None:  # fmt: skip
-    config = CONFIG.format(severity="reject", mismatch="normalize_columns: {enabled: true, strategy: snake_case}")  # fmt: skip
+def test_an_extra_json_key_named_like_a_nested_column_does_not_null_it(tmp_path: Path) -> None:
+    config = CONFIG.format(severity="reject", mismatch="normalize_columns: {enabled: true, strategy: snake_case}")
     for old, new in (
         ("format: csv\n      path: ./in", "format: json\n      path: ./in"),
         ('options: {header: true, separator: ","}', "options: {}"),
         ("{name: name, type: string}", "{name: user_id, source: user.id, type: string}"),
-    ):  # fmt: skip
+    ):
         config = config.replace(old, new)
     (tmp_path / "in").mkdir()
     (tmp_path / "config.yml").write_text(config)
-    (tmp_path / "in" / "a.json").write_text('[{"id": 1, "user": {"id": 7}, "user_id": "x"}]')  # fmt: skip
+    (tmp_path / "in" / "a.json").write_text('[{"id": 1, "user": {"id": 7}, "user_id": "x"}]')
     entity = parse_config(tmp_path / "config.yml").entities[0]
     (file,) = run_entity(entity, tmp_path, "0.3").report["files"]
     assert file["mismatch"]["extra_columns"] == ["user", "user_id"]
@@ -505,14 +465,10 @@ def test_an_extra_json_key_named_like_a_nested_column_does_not_null_it(tmp_path:
         ('[{"order": {"id": {"x": 1}}}]', "json_selector_non_scalar"),
     ],
 )
-def test_an_unreadable_json_file_carries_the_rust_rule(
-    tmp_path: Path, body: str, rule: str
-) -> None:
+def test_an_unreadable_json_file_carries_the_rust_rule(tmp_path: Path, body: str, rule: str) -> None:
     """Rust 0.7's `JsonReadError.rule`, not a generic `json_read_error`."""
     config = CONFIG.format(severity="reject", mismatch="")
-    config = config.replace(
-        "format: csv\n      path: ./in", "format: json\n      path: ./in"
-    )
+    config = config.replace("format: csv\n      path: ./in", "format: json\n      path: ./in")
     config = config.replace('options: {header: true, separator: ","}', "options: {}")
     config = config.replace("{name: id,", "{name: id, source: order.id,")
     (tmp_path / "in").mkdir()
@@ -548,12 +504,8 @@ def _json_run(
 ) -> tuple[list[str], pl.DataFrame | None]:
     """Run one JSON file through `run_entity`; the file statuses and the accepted rows."""
     config = CONFIG.format(severity=severity, mismatch=mismatch)
-    config = config.replace(
-        "format: csv\n      path: ./in", "format: json\n      path: ./in"
-    )
-    config = config.replace(
-        'options: {header: true, separator: ","}', f"options: {options}"
-    )
+    config = config.replace("format: csv\n      path: ./in", "format: json\n      path: ./in")
+    config = config.replace('options: {header: true, separator: ","}', f"options: {options}")
     config = config.replace("{name: id, type: int64, nullable: false}", id_column)
     (tmp_path / "in").mkdir()
     (tmp_path / "config.yml").write_text(config)
@@ -561,9 +513,7 @@ def _json_run(
     entity = parse_config(tmp_path / "config.yml").entities[0]
     report = run_entity(entity, tmp_path, "0.3").report
     has_rows = any((tmp_path / "out" / "accepted").glob("*.parquet"))
-    return [f["status"] for f in report["files"]], accepted(
-        tmp_path
-    ) if has_rows else None
+    return [f["status"] for f in report["files"]], accepted(tmp_path) if has_rows else None
 
 
 def test_ndjson_probe_keeps_a_unicode_line_separator_inside_a_string(
@@ -602,18 +552,14 @@ def test_an_unpaired_surrogate_key_rejects_the_file_with_a_report(
     """The probe must reject it like the reader, not crash the report writer."""
     (tmp_path / "in").mkdir()
     config = CONFIG.format(severity="reject", mismatch="")
-    config = config.replace(
-        "format: csv\n      path: ./in", "format: json\n      path: ./in"
-    )
+    config = config.replace("format: csv\n      path: ./in", "format: json\n      path: ./in")
     config = config.replace('options: {header: true, separator: ","}', "options: {}")
     (tmp_path / "config.yml").write_text(config)
     (tmp_path / "in" / "a.json").write_text('[{"id": 1, "\\ud800": 2}]')
     entity = parse_config(tmp_path / "config.yml").entities[0]
     report = run_entity(entity, tmp_path, "0.3").report
     assert [f["status"] for f in report["files"]] == ["rejected"]
-    json.dumps(report, ensure_ascii=False).encode(
-        "utf-8"
-    )  # the report writer's encoding
+    json.dumps(report, ensure_ascii=False).encode("utf-8")  # the report writer's encoding
 
 
 def test_d40_the_json_mismatch_check_sees_every_record(tmp_path: Path) -> None:
@@ -653,9 +599,7 @@ def test_d41_records_without_keys_still_face_the_missing_columns_policy(
     assert rows is None or rows.height == 0
 
 
-def test_clean_small_csv_stays_within_the_polars_plan_budget(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_clean_small_csv_stays_within_the_polars_plan_budget(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Every eager DataFrame op is a one-node query plan, so each costs about a millisecond."""
     plans: list[str] = []
     for name in ("collect", "_collect_eager"):
@@ -673,9 +617,7 @@ def test_clean_small_csv_stays_within_the_polars_plan_budget(
 
 
 @pytest.mark.parametrize("clash", ["__floe_errors", "_e_cast_id", "__floe_row_index"])
-def test_declared_column_named_like_an_internal_one_is_accepted(
-    tmp_path: Path, clash: str
-) -> None:
+def test_declared_column_named_like_an_internal_one_is_accepted(tmp_path: Path, clash: str) -> None:
     (tmp_path / "in").mkdir()
     (tmp_path / "in" / "orders.csv").write_text(f"id,{clash}\n1,hello\n")
     config = CONFIG.format(severity="reject", mismatch="").replace(
@@ -710,9 +652,7 @@ def test_json_file_is_parsed_once_up_to_the_single_pass_cap(
     assert len(parsed) == 3 * passes
 
 
-def test_json_file_removed_after_listing_is_a_failed_file(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_json_file_removed_after_listing_is_a_failed_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """The size comes from the listing, so a vanished file still fails as a read error."""
     real = sources_module.resolve_inputs
 
@@ -726,9 +666,7 @@ def test_json_file_removed_after_listing_is_a_failed_file(
     (tmp_path / "in" / "a.json").write_text('{"id": 1}')
     config = CONFIG.format(severity="reject", mismatch="")
     config = config.replace("      rejected: {format: csv, path: ./out/rejected}\n", "")
-    config = config.replace(
-        "format: csv\n      path: ./in", "format: json\n      path: ./in"
-    )
+    config = config.replace("format: csv\n      path: ./in", "format: json\n      path: ./in")
     (tmp_path / "config.yml").write_text(config)
     entity = parse_config(tmp_path / "config.yml").entities[0]
     report = run_entity(entity, tmp_path, "0.3").report
@@ -753,9 +691,7 @@ def test_file_removed_after_listing_with_a_rejected_sink_is_a_failed_file(
     body = '{"id": 1}' if fmt == "json" else "id\n1\n"
     (tmp_path / "in" / f"a.{fmt}").write_text(body)
     config = CONFIG.format(severity="reject", mismatch="")
-    config = config.replace(
-        "format: csv\n      path: ./in", f"format: {fmt}\n      path: ./in"
-    )
+    config = config.replace("format: csv\n      path: ./in", f"format: {fmt}\n      path: ./in")
     (tmp_path / "config.yml").write_text(config)
     entity = parse_config(tmp_path / "config.yml").entities[0]
     report = run_entity(entity, tmp_path, "0.3").report
@@ -800,7 +736,7 @@ def test_json_late_key_and_late_errors_are_the_same_in_every_chunking(
 PII_CONFIG = CONFIG.replace(
     "    schema:\n",
     "    pii: {{columns: [{{name: name, strategy: {strategy}}}]}}\n    schema:\n",
-).replace("      columns:\n", "      unique_keys: [[id]]\n      columns:\n")  # fmt: skip
+).replace("      columns:\n", "      unique_keys: [[id]]\n      columns:\n")
 
 
 def _rejected_csv(tmp_path: Path) -> pl.DataFrame:
@@ -825,9 +761,7 @@ def test_rejected_rows_hold_the_raw_value_of_a_failed_cast(tmp_path: Path) -> No
     assert rejected["__floe_row_index"].to_list() == ["1"]
 
 
-@pytest.mark.parametrize(
-    ("value", "kind"), [(b"alice", "string"), (timedelta(microseconds=7), "int64")]
-)
+@pytest.mark.parametrize(("value", "kind"), [(b"alice", "string"), (timedelta(microseconds=7), "int64")])
 def test_a_source_column_csv_cannot_hold_keeps_its_typed_value_in_the_rejected_csv(
     tmp_path: Path, value: object, kind: str
 ) -> None:
@@ -841,24 +775,17 @@ def test_a_source_column_csv_cannot_hold_keeps_its_typed_value_in_the_rejected_c
         .replace("{name: name, type: string}", f"{{name: name, type: {kind}}}")
     )
     (tmp_path / "in").mkdir()
-    pl.DataFrame({"id": ["bad", "1"], "name": [value, value]}).write_parquet(
-        tmp_path / "in" / "orders.parquet"
-    )
+    pl.DataFrame({"id": ["bad", "1"], "name": [value, value]}).write_parquet(tmp_path / "in" / "orders.parquet")
     (tmp_path / "config.yml").write_text(config)
     entity = parse_config(tmp_path / "config.yml").entities[0]
     report = run_entity(entity, tmp_path, "0.3").report
     assert report["results"]["rejected_total"] == 1
     rejected = _rejected_csv(tmp_path)
     assert rejected["id"].to_list() == ["bad"]
-    assert (
-        rejected["name"].to_list()
-        == accepted(tmp_path)["name"].cast(pl.String).to_list()
-    )
+    assert rejected["name"].to_list() == accepted(tmp_path)["name"].cast(pl.String).to_list()
 
 
-def test_rejected_row_indices_follow_the_file_across_chunks(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_rejected_row_indices_follow_the_file_across_chunks(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Null, cast and unique failures land on the same whole-file rows in any chunking."""
     config = CONFIG.format(severity="reject", mismatch="").replace(
         "      columns:\n", "      unique_keys: [[id]]\n      columns:\n"
@@ -866,9 +793,7 @@ def test_rejected_row_indices_follow_the_file_across_chunks(
     (tmp_path / "in").mkdir()
     (tmp_path / "config.yml").write_text(config)
     # row 1 null id, row 2 cast error, row 4 is a duplicate of row 0 (chunks of 2 rows hold rows 0-1, 2-3, 4-5)
-    (tmp_path / "in" / "orders.csv").write_text(
-        "id,name\n1,a\n,b\nx,c\n3,d\n1,e\n5,f\n"
-    )
+    (tmp_path / "in" / "orders.csv").write_text("id,name\n1,a\n,b\nx,c\n3,d\n1,e\n5,f\n")
     entity = parse_config(tmp_path / "config.yml").entities[0]
     monkeypatch.setattr(file_module, "read_csv", partial(read_csv, chunk_rows=2))
     report = run_entity(entity, tmp_path, "0.3").report
@@ -880,9 +805,7 @@ def test_rejected_row_indices_follow_the_file_across_chunks(
 
 
 @pytest.mark.parametrize("strategy", ["redact", "hash", "drop"])
-def test_rejected_raw_values_of_a_pii_column_are_never_plaintext(
-    tmp_path: Path, strategy: str
-) -> None:
+def test_rejected_raw_values_of_a_pii_column_are_never_plaintext(tmp_path: Path, strategy: str) -> None:
     """PII masking runs on the raw rejected frame before the write."""
     config = PII_CONFIG.format(severity="reject", mismatch="", strategy=strategy)
     (tmp_path / "in").mkdir()
@@ -908,8 +831,8 @@ def _rejected_parquet(tmp_path: Path) -> pl.DataFrame:
 def _run_pq(tmp_path: Path, text: str, config: str = PQ_CONFIG, **fmt: str) -> Any:
     (tmp_path / "in").mkdir(exist_ok=True)
     (tmp_path / "in" / "orders.csv").write_text(text)
-    (tmp_path / "config.yml").write_text(config.format(**{"severity": "reject", "mismatch": "", **fmt}))  # fmt: skip
-    return run_entity(parse_config(tmp_path / "config.yml").entities[0], tmp_path, "0.3").report  # fmt: skip
+    (tmp_path / "config.yml").write_text(config.format(**{"severity": "reject", "mismatch": "", **fmt}))
+    return run_entity(parse_config(tmp_path / "config.yml").entities[0], tmp_path, "0.3").report
 
 
 def test_1154_rejected_parquet_holds_raw_values_and_metadata(tmp_path: Path) -> None:
@@ -917,20 +840,30 @@ def test_1154_rejected_parquet_holds_raw_values_and_metadata(tmp_path: Path) -> 
         PQ_CONFIG.replace("{{name: name, type: string}}", "{{name: amount, type: 'decimal(10,2)'}}")
         .replace("      columns:\n", "      unique_keys: [[id]]\n      columns:\n")
         .replace("        - {{name: amount", "        - {{name: day, type: date}}\n        - {{name: amount")
-    )  # fmt: skip
-    report = _run_pq(tmp_path, "id,day,amount\n1,2024-01-01,1.50\n2,2024-13-45,abc\n1,2024-01-02,2.00\n,2024-01-03,3.00\n", config)  # fmt: skip
+    )
+    report = _run_pq(
+        tmp_path, "id,day,amount\n1,2024-01-01,1.50\n2,2024-13-45,abc\n1,2024-01-02,2.00\n,2024-01-03,3.00\n", config
+    )
     rejected = _rejected_parquet(tmp_path)
-    assert rejected.columns == ["id", "day", "amount", "__floe_row_index", "__floe_errors", "__floe_run_id", "__floe_source_uri"]  # fmt: skip
+    assert rejected.columns == [
+        "id",
+        "day",
+        "amount",
+        "__floe_row_index",
+        "__floe_errors",
+        "__floe_run_id",
+        "__floe_source_uri",
+    ]
     assert rejected.schema["__floe_row_index"] == pl.UInt64
     assert rejected["id"].to_list() == ["2", "1", None]
     assert rejected["day"].to_list() == ["2024-13-45", "2024-01-02", "2024-01-03"]
     assert rejected["amount"].to_list() == ["abc", "2.00", "3.00"]
     assert rejected["__floe_row_index"].to_list() == [1, 2, 3]
     assert "cast_error" in rejected["__floe_errors"][0]
-    assert "unique" in rejected["__floe_errors"][1] and "not_null" in rejected["__floe_errors"][2]  # fmt: skip
-    assert rejected["__floe_source_uri"].unique().to_list() == [f"local://{tmp_path / 'in' / 'orders.csv'}"]  # fmt: skip
+    assert "unique" in rejected["__floe_errors"][1] and "not_null" in rejected["__floe_errors"][2]
+    assert rejected["__floe_source_uri"].unique().to_list() == [f"local://{tmp_path / 'in' / 'orders.csv'}"]
     assert len(set(rejected["__floe_run_id"])) == 1
-    assert report["files"][0]["output"]["rejected_path"] == str(tmp_path / "out" / "rejected" / "rows")  # fmt: skip
+    assert report["files"][0]["output"]["rejected_path"] == str(tmp_path / "out" / "rejected" / "rows")
 
 
 def test_1154_rejected_parquet_spills_chunks_and_keeps_whole_file_indices(
@@ -948,18 +881,21 @@ def test_1154_rejected_parquet_spills_chunks_and_keeps_whole_file_indices(
     (tmp_path / "in").mkdir()
     (tmp_path / "in" / "a.csv").write_text("id,name\nx,a\n1,b\ny,c\n2,d\nz,e\n")
     (tmp_path / "in" / "b.csv").write_text("id,name\n1,a\nq,b\n")
-    (tmp_path / "config.yml").write_text(PQ_CONFIG.format(severity="reject", mismatch=""))  # fmt: skip
+    (tmp_path / "config.yml").write_text(PQ_CONFIG.format(severity="reject", mismatch=""))
     run_entity(parse_config(tmp_path / "config.yml").entities[0], tmp_path, "0.3")
     rejected = _rejected_parquet(tmp_path)
-    got = {(Path(u).name, i) for u, i in zip(rejected["__floe_source_uri"], rejected["__floe_row_index"])}  # fmt: skip
+    got = {(Path(u).name, i) for u, i in zip(rejected["__floe_source_uri"], rejected["__floe_row_index"])}
     assert got == {("a.csv", 0), ("a.csv", 2), ("a.csv", 4), ("b.csv", 1)}
     assert {"rejected-0.ipc", "rejected-1.ipc", "rejected-2.ipc"} <= set(spilled)
 
 
 def test_1154_rejected_parquet_keeps_native_binary(tmp_path: Path) -> None:
-    config = PQ_CONFIG.replace("format: csv\n      path: ./in\n      options: {{header: true, separator: \",\"}}", "format: parquet\n      path: ./in")  # fmt: skip
+    config = PQ_CONFIG.replace(
+        'format: csv\n      path: ./in\n      options: {{header: true, separator: ","}}',
+        "format: parquet\n      path: ./in",
+    )
     (tmp_path / "in").mkdir()
-    pl.DataFrame({"id": ["bad", "1"], "name": [b"alice", b"bob"]}).write_parquet(tmp_path / "in" / "orders.parquet")  # fmt: skip
+    pl.DataFrame({"id": ["bad", "1"], "name": [b"alice", b"bob"]}).write_parquet(tmp_path / "in" / "orders.parquet")
     (tmp_path / "config.yml").write_text(config.format(severity="reject", mismatch=""))
     run_entity(parse_config(tmp_path / "config.yml").entities[0], tmp_path, "0.3")
     rejected = _rejected_parquet(tmp_path)
@@ -973,21 +909,14 @@ def test_1154_append_retry_rewrites_the_same_parts(tmp_path: Path) -> None:
     _run_pq(tmp_path, "id,name\nx,a\n1,b\n", config)
     first = sorted(p.name for p in (tmp_path / "out" / "rejected" / "rows").iterdir())
     run_entity(parse_config(tmp_path / "config.yml").entities[0], tmp_path, "0.3")
-    assert (
-        sorted(p.name for p in (tmp_path / "out" / "rejected" / "rows").iterdir())
-        == first
-    )
+    assert sorted(p.name for p in (tmp_path / "out" / "rejected" / "rows").iterdir()) == first
     assert len(first) == 1 and first[0].startswith("part-")
     assert _rejected_parquet(tmp_path).height == 1
 
 
 @pytest.mark.parametrize("strategy", ["redact", "hash", "drop"])
-def test_1154_rejected_parquet_pii_is_never_plaintext(
-    tmp_path: Path, strategy: str
-) -> None:
-    config = PII_CONFIG.replace(
-        "rejected: {{format: csv", "rejected: {{format: parquet"
-    )
+def test_1154_rejected_parquet_pii_is_never_plaintext(tmp_path: Path, strategy: str) -> None:
+    config = PII_CONFIG.replace("rejected: {{format: csv", "rejected: {{format: parquet")
     _run_pq(tmp_path, "id,name\n1,alice\nx,bob\n", config, strategy=strategy)
     (part,) = (tmp_path / "out" / "rejected" / "rows").glob("*.parquet")
     assert b"bob" not in part.read_bytes()
@@ -995,54 +924,75 @@ def test_1154_rejected_parquet_pii_is_never_plaintext(
 
 
 @pytest.mark.parametrize("accepted", ["./out", "./out/rows"])
-def test_1166_an_accepted_path_on_the_rejected_directories_is_refused(tmp_path: Path, accepted: str) -> None:  # fmt: skip
+def test_1166_an_accepted_path_on_the_rejected_directories_is_refused(tmp_path: Path, accepted: str) -> None:
     """Accepted parts in `out/` would overwrite the raw file copies there, in `out/rows/` the row parts."""
-    config = PQ_CONFIG.replace("path: ./out/rejected", "path: ./out").replace("path: ./out/accepted", f"path: {accepted}")  # fmt: skip
+    config = PQ_CONFIG.replace("path: ./out/rejected", "path: ./out").replace(
+        "path: ./out/accepted", f"path: {accepted}"
+    )
     (tmp_path / "in").mkdir()
     (tmp_path / "in" / "orders.csv").write_text("id\n1\nbad\n")
-    (tmp_path / "config.yml").write_text(config.format(severity="reject", mismatch="").replace("        - {name: name, type: string}\n", ""))  # fmt: skip
+    (tmp_path / "config.yml").write_text(
+        config.format(severity="reject", mismatch="").replace("        - {name: name, type: string}\n", "")
+    )
     entity = parse_config(tmp_path / "config.yml").entities[0]
-    with pytest.raises(FloeConfigError, match="sink.accepted.path must differ from sink.rejected.path and its rows directory"):  # fmt: skip
+    with pytest.raises(
+        FloeConfigError, match="sink.accepted.path must differ from sink.rejected.path and its rows directory"
+    ):
         run_entity(entity, tmp_path, "0.3")
     assert not (tmp_path / "out").exists()
 
 
-def test_1166_raw_copies_and_row_parts_do_not_overwrite_each_other(tmp_path: Path) -> None:  # fmt: skip
+def test_1166_raw_copies_and_row_parts_do_not_overwrite_each_other(tmp_path: Path) -> None:
     """Codex round 3: a raw `part-00000.parquet` copy and a later file's `rows/part-00000.parquet` coexist under overwrite."""
-    config = PQ_CONFIG.replace("format: csv\n      path: ./in\n      options: {{header: true, separator: \",\"}}", "format: parquet\n      path: ./in").replace("      {mismatch}\n", "      mismatch: {{missing_columns: reject_file}}\n")  # fmt: skip
+    config = PQ_CONFIG.replace(
+        'format: csv\n      path: ./in\n      options: {{header: true, separator: ","}}',
+        "format: parquet\n      path: ./in",
+    ).replace("      {mismatch}\n", "      mismatch: {{missing_columns: reject_file}}\n")
     (tmp_path / "in").mkdir()
     pl.DataFrame({"id": [1]}).write_parquet(tmp_path / "in" / "part-00000.parquet")
-    pl.DataFrame({"id": ["x"], "name": ["n"]}).write_parquet(tmp_path / "in" / "z.parquet")  # fmt: skip
+    pl.DataFrame({"id": ["x"], "name": ["n"]}).write_parquet(tmp_path / "in" / "z.parquet")
     (tmp_path / "config.yml").write_text(config.format(severity="reject"))
     entity = parse_config(tmp_path / "config.yml").entities[0]
-    files = {Path(f["input_file"]).name: f["output"]["rejected_path"] for f in run_entity(entity, tmp_path, "0.3").report["files"]}  # fmt: skip
+    files = {
+        Path(f["input_file"]).name: f["output"]["rejected_path"]
+        for f in run_entity(entity, tmp_path, "0.3").report["files"]
+    }
     rejected = tmp_path / "out" / "rejected"
     assert pl.read_parquet(rejected / "part-00000.parquet")["id"].to_list() == [1]
     [row_part] = (rejected / "rows").glob("part-*.parquet")
     assert pl.read_parquet(row_part)["id"].to_list() == ["x"]
-    assert files == {"part-00000.parquet": str(rejected / "part-00000.parquet"), "z.parquet": str(rejected / "rows")}  # fmt: skip
+    assert files == {"part-00000.parquet": str(rejected / "part-00000.parquet"), "z.parquet": str(rejected / "rows")}
 
 
 def _csv_rejected_parquet_inputs(tmp_path: Path, accepted: str, rejected: str) -> Any:
-    config = PQ_CONFIG.replace("rejected: {{format: parquet", "rejected: {{format: csv").replace("path: ./out/rejected", f"path: {rejected}").replace("path: ./out/accepted", f"path: {accepted}").replace("format: csv\n      path: ./in\n      options: {{header: true, separator: \",\"}}", "format: parquet\n      path: ./in").replace("      {mismatch}\n", "      mismatch: {{missing_columns: reject_file}}\n")  # fmt: skip
+    config = (
+        PQ_CONFIG.replace("rejected: {{format: parquet", "rejected: {{format: csv")
+        .replace("path: ./out/rejected", f"path: {rejected}")
+        .replace("path: ./out/accepted", f"path: {accepted}")
+        .replace(
+            'format: csv\n      path: ./in\n      options: {{header: true, separator: ","}}',
+            "format: parquet\n      path: ./in",
+        )
+        .replace("      {mismatch}\n", "      mismatch: {{missing_columns: reject_file}}\n")
+    )
     (tmp_path / "in").mkdir()
     pl.DataFrame({"id": [1]}).write_parquet(tmp_path / "in" / "part-00000.parquet")
-    pl.DataFrame({"id": [2], "name": ["n"]}).write_parquet(tmp_path / "in" / "z.parquet")  # fmt: skip
+    pl.DataFrame({"id": [2], "name": ["n"]}).write_parquet(tmp_path / "in" / "z.parquet")
     (tmp_path / "config.yml").write_text(config.format(severity="reject"))
     return parse_config(tmp_path / "config.yml").entities[0]
 
 
-def test_1168_a_csv_rejected_sink_refuses_a_shared_accepted_path(tmp_path: Path) -> None:  # fmt: skip
+def test_1168_a_csv_rejected_sink_refuses_a_shared_accepted_path(tmp_path: Path) -> None:
     """A raw `part-00000.parquet` copy in a shared directory is overwritten by the accepted Parquet writer."""
     entity = _csv_rejected_parquet_inputs(tmp_path, "./out", "./out")
-    with pytest.raises(FloeConfigError, match="sink.accepted.path must differ from sink.rejected.path"):  # fmt: skip
+    with pytest.raises(FloeConfigError, match="sink.accepted.path must differ from sink.rejected.path"):
         run_entity(entity, tmp_path, "0.3")
     assert not (tmp_path / "out").exists()
 
 
-def test_1168_a_csv_rejected_sink_at_another_path_still_runs(tmp_path: Path) -> None:  # fmt: skip
-    entity = _csv_rejected_parquet_inputs(tmp_path, "./out/accepted", "./out/rejected")  # fmt: skip
-    files = {Path(f["input_file"]).name for f in run_entity(entity, tmp_path, "0.3").report["files"]}  # fmt: skip
+def test_1168_a_csv_rejected_sink_at_another_path_still_runs(tmp_path: Path) -> None:
+    entity = _csv_rejected_parquet_inputs(tmp_path, "./out/accepted", "./out/rejected")
+    files = {Path(f["input_file"]).name for f in run_entity(entity, tmp_path, "0.3").report["files"]}
     assert files == {"part-00000.parquet", "z.parquet"}
     assert (tmp_path / "out" / "rejected" / "part-00000.parquet").exists()
 
@@ -1051,7 +1001,14 @@ def test_1166_a_parquet_rejected_sink_refuses_source_files_under_it(
     tmp_path: Path,
 ) -> None:
     """An overwrite of the rejected Parquet parts would delete an input `part-*.parquet` there."""
-    config = PQ_CONFIG.replace("format: csv\n      path: ./in\n      options: {{header: true, separator: \",\"}}", "format: parquet\n      path: ./in").replace("path: ./in", "path: ./in/rows", 1).replace("path: ./out/rejected", "path: ./in")  # fmt: skip
+    config = (
+        PQ_CONFIG.replace(
+            'format: csv\n      path: ./in\n      options: {{header: true, separator: ","}}',
+            "format: parquet\n      path: ./in",
+        )
+        .replace("path: ./in", "path: ./in/rows", 1)
+        .replace("path: ./out/rejected", "path: ./in")
+    )
     (tmp_path / "in" / "rows").mkdir(parents=True)
     source = tmp_path / "in" / "rows" / "part-00000.parquet"
     pl.DataFrame({"id": ["1", "bad"], "name": ["a", "b"]}).write_parquet(source)
@@ -1111,9 +1068,7 @@ def test_an_abort_after_a_file_with_no_rows_keeps_the_previous_output(
 ) -> None:
     (tmp_path / "in").mkdir()
     (tmp_path / "config.yml").write_text(
-        CONFIG.format(severity="abort", mismatch="").replace(
-            "    sink:\n", "    sink:\n      write_mode: overwrite\n"
-        )
+        CONFIG.format(severity="abort", mismatch="").replace("    sink:\n", "    sink:\n      write_mode: overwrite\n")
     )
     entity = parse_config(tmp_path / "config.yml").entities[0]
     (tmp_path / "in" / "a.csv").write_text("id,name\n1,a\n2,b\n")

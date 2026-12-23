@@ -94,9 +94,7 @@ def book(
         "Guide": guide,
         "Tables": tables(orders, {"target_table": "lines"}),
         "Columns": columns(
-            col(
-                "orders", "id", source_column="ID", target_type="int64", primary_key="X"
-            ),
+            col("orders", "id", source_column="ID", target_type="int64", primary_key="X"),
             col(
                 "orders",
                 "sku",
@@ -145,18 +143,12 @@ def imp(floe: Run, wb: Path, out: Path, *args: str | Path) -> Floe:
 
 
 def hashes(directory: Path) -> dict[str, str]:
-    return {
-        p.name: hashlib.sha256(p.read_bytes()).hexdigest()
-        for p in sorted(directory.iterdir())
-    }
+    return {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(directory.iterdir())}
 
 
 def tree(root: Path) -> dict[str, bytes | None]:
     """Every file and directory under `root` (`None` for a directory)."""
-    return {
-        str(p.relative_to(root)): p.read_bytes() if p.is_file() else None
-        for p in sorted(root.rglob("*"))
-    }
+    return {str(p.relative_to(root)): p.read_bytes() if p.is_file() else None for p in sorted(root.rglob("*"))}
 
 
 def project(tmp: Path) -> tuple[Path, Path]:
@@ -179,9 +171,7 @@ def engineer_edits(path: Path) -> None:
 def test_golden_example(floe: Run, tmp_path: Path) -> None:
     out = tmp_path / "domains/sales"
     assert imp(floe, book(tmp_path), out)[0] == 0
-    assert sorted(p.name for p in out.iterdir()) == sorted(
-        p.name for p in GOLDEN.iterdir()
-    )
+    assert sorted(p.name for p in out.iterdir()) == sorted(p.name for p in GOLDEN.iterdir())
     for golden in GOLDEN.iterdir():
         assert (out / golden.name).read_text() == golden.read_text(), golden.name
 
@@ -198,9 +188,7 @@ def run_report(root: Path, run_id: str) -> dict[str, Any]:
     return json.loads(path.read_text())
 
 
-def test_engineer_completion_is_validated_by_existing_cli(
-    floe: Run, tmp_path: Path
-) -> None:
+def test_engineer_completion_is_validated_by_existing_cli(floe: Run, tmp_path: Path) -> None:
     config, out = project(tmp_path)
     assert imp(floe, book(tmp_path), out)[0] == 0
     generated = hashes(out)
@@ -232,14 +220,10 @@ def test_engineer_completion_is_validated_by_existing_cli(
         orders["results"]["accepted_total"],
         orders["results"]["rejected_total"],
     ) == (2, 1)
-    assert {
-        k: v for k, v in hashes(out).items() if k != "_domain.yml"
-    } == generated  # no edit to the entity files
+    assert {k: v for k, v in hashes(out).items() if k != "_domain.yml"} == generated  # no edit to the entity files
 
 
-def test_single_table_change_preserves_other_tables_and_engineer_keys(
-    floe: Run, tmp_path: Path
-) -> None:
+def test_single_table_change_preserves_other_tables_and_engineer_keys(floe: Run, tmp_path: Path) -> None:
     config, out = project(tmp_path)
     wb = book(tmp_path)
     assert imp(floe, wb, out, "-c", config)[0] == 0
@@ -253,9 +237,7 @@ def test_single_table_change_preserves_other_tables_and_engineer_keys(
     assert (code, hashes(out)) == (0, before)
     assert "0 created, 0 updated, 2 unchanged" in stdout
 
-    changed = book(
-        tmp_path, qty_type="float64", qty_not_null="X"
-    )  # one type, one not_null
+    changed = book(tmp_path, qty_type="float64", qty_not_null="X")  # one type, one not_null
     code, stdout, _ = imp(floe, changed, out, "-c", config, "--accept-breaking")
     assert code == 0
     after = hashes(out)
@@ -274,9 +256,7 @@ def test_single_table_change_preserves_other_tables_and_engineer_keys(
         "+type: float64",
         "+nullable: false",
     ]
-    assert (
-        sum("floe-contract" in c for c in changes) == 2
-    )  # only the fingerprint line moves
+    assert sum("floe-contract" in c for c in changes) == 2  # only the fingerprint line moves
     for kept in (*(a for _, a in ENGINEER), *TAIL.splitlines(keepends=True)):
         assert kept in (out / "orders.yml").read_text()
     assert floe("validate", "-c", config)[0] == 0
@@ -301,9 +281,7 @@ def test_rename_breaks_pii_reference_and_blocks(floe: Run, tmp_path: Path) -> No
     assert "phone" in err
     assert tree(tmp_path / "proj") == before
 
-    assert (
-        imp(floe, renamed, out, "--accept-breaking")[0] == 0
-    )  # without -c the rename is the engineer's to fix
+    assert imp(floe, renamed, out, "--accept-breaking")[0] == 0  # without -c the rename is the engineer's to fix
     assert floe("validate", "-c", config)[0] == 1
 
 
@@ -357,9 +335,7 @@ def test_failure_writes_nothing(floe: Run, tmp_path: Path, name: str) -> None:
     assert message in err
     assert tree(root) == {}  # not even the output directory
 
-    assert (
-        imp(floe, book(tmp_path), out)[0] == 0
-    )  # the same failure on a populated directory
+    assert imp(floe, book(tmp_path), out)[0] == 0  # the same failure on a populated directory
     before = tree(root)
     code, _, err = imp(floe, broken, out)
     assert (code, tree(root)) == (1, before)
@@ -372,9 +348,7 @@ def test_hand_edited_owned_key_writes_nothing(floe: Run, tmp_path: Path) -> None
     path = out / "lines.yml"
     path.write_text(path.read_text().replace("type: int64", "type: string"))
     before = tree(out)
-    code, stdout, _ = imp(
-        floe, book(tmp_path, qty_type="float64"), out, "--accept-breaking"
-    )
+    code, stdout, _ = imp(floe, book(tmp_path, qty_type="float64"), out, "--accept-breaking")
     assert code == 1
     assert "blocked" in stdout
     assert tree(out) == before  # not even orders.yml, which was fine

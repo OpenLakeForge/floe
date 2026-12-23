@@ -13,13 +13,10 @@ from floe.errors import FloeConfigError
 from floe.iceberg.catalog import open_duckdb
 from floe.storage.s3 import S3Client
 
-XLSX = (
-    "entity.name=orders source.format=xlsx needs the floe[xlsx] extra: "
-    "pip install 'floe-python[xlsx]'"
-)
+XLSX = "entity.name=orders source.format=xlsx needs the floe[xlsx] extra: pip install 'floe-python[xlsx]'"
 
 
-def test_validate_names_the_xlsx_extra(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+def test_validate_names_the_xlsx_extra(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     config = tmp_path / "config.yml"
     config.write_text("""
 version: "0.2"
@@ -30,26 +27,24 @@ entities:
   policy: {severity: warn}
   schema: {columns: [{name: id, type: string}]}
 """)
-    monkeypatch.setitem(
-        sys.modules, "fastexcel", None
-    )  # `import fastexcel` raises ImportError
+    monkeypatch.setitem(sys.modules, "fastexcel", None)  # `import fastexcel` raises ImportError
     with pytest.raises(FloeConfigError) as err:
         validate_entities(parse_config(config))
     assert str(err.value) == XLSX
 
 
-def test_xlsx_reader_import_names_the_xlsx_extra(monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+def test_xlsx_reader_import_names_the_xlsx_extra(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setitem(sys.modules, "fastexcel", None)
     monkeypatch.delitem(sys.modules, "floe.read.xlsx", raising=False)
     with pytest.raises(FloeConfigError) as err:
         importlib.import_module("floe.read.xlsx")
-    assert str(err.value) == "source.format=xlsx needs the floe[xlsx] extra: pip install 'floe-python[xlsx]'"  # fmt: skip
+    assert str(err.value) == "source.format=xlsx needs the floe[xlsx] extra: pip install 'floe-python[xlsx]'"
 
 
 S3 = "an s3 storage needs the floe[s3] extra: pip install 'floe-python[s3]'"
 
 
-def test_validate_names_the_s3_extra(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+def test_validate_names_the_s3_extra(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     config = tmp_path / "config.yml"
     config.write_text("""
 version: "0.2"
@@ -84,10 +79,10 @@ def test_core_modules_import_without_boto(monkeypatch: pytest.MonkeyPatch) -> No
         importlib.import_module(name)
 
 
-MERGE = "entity.name=orders sink.write_mode=merge_scd1 needs the floe[merge] extra: pip install 'floe-python[merge]'"  # fmt: skip
+MERGE = "entity.name=orders sink.write_mode=merge_scd1 needs the floe[merge] extra: pip install 'floe-python[merge]'"
 
 
-def test_validate_names_the_merge_extra(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+def test_validate_names_the_merge_extra(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     config = tmp_path / "config.yml"
     config.write_text("""
 version: "0.3"
@@ -110,24 +105,28 @@ entities:
     assert str(err.value) == MERGE
 
 
-def test_open_duckdb_names_the_merge_extra(monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+def test_open_duckdb_names_the_merge_extra(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setitem(sys.modules, "duckdb", None)
     with pytest.raises(FloeConfigError) as err:
         open_duckdb(CatalogDefinition.model_construct(name="c", type="rest"))
-    assert str(err.value) == "iceberg merges and compaction needs the floe[merge] extra: pip install 'floe-python[merge]'"  # fmt: skip
+    assert (
+        str(err.value) == "iceberg merges and compaction needs the floe[merge] extra: pip install 'floe-python[merge]'"
+    )
 
 
 def test_core_modules_import_without_duckdb(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setitem(sys.modules, "duckdb", None)
-    for name in ("floe", "floe.run", "floe.maintain", "floe.iceberg.sink", "floe.iceberg.catalog"):  # fmt: skip
+    for name in ("floe", "floe.run", "floe.maintain", "floe.iceberg.sink", "floe.iceberg.catalog"):
         monkeypatch.delitem(sys.modules, name, raising=False)
         importlib.import_module(name)
 
 
-ICEBERG = "entity.name=orders sink.accepted.format=iceberg needs the floe[iceberg] extra: pip install 'floe-python[iceberg]'"  # fmt: skip
+ICEBERG = (
+    "entity.name=orders sink.accepted.format=iceberg needs the floe[iceberg] extra: pip install 'floe-python[iceberg]'"
+)
 
 
-def test_validate_names_the_iceberg_extra(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+def test_validate_names_the_iceberg_extra(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     config = tmp_path / "config.yml"
     config.write_text("""
 version: "0.3"
@@ -150,7 +149,7 @@ entities:
     assert str(err.value) == ICEBERG
 
 
-def test_core_modules_import_without_pyiceberg(monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+def test_core_modules_import_without_pyiceberg(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setitem(sys.modules, "pyiceberg", None)
     for name in list(sys.modules):
         if name == "floe" or name.startswith("floe."):

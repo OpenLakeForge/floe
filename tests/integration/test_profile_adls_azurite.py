@@ -25,10 +25,7 @@ pytestmark = [
 ]
 CONTAINER = os.environ.get("FLOE_AZURITE_CONTAINER", "warehouse")
 ROOT = f"abfss://{CONTAINER}@devstoreaccount1.dfs.core.windows.net"
-PROFILE = (
-    "apiVersion: floe/v1\nkind: EnvironmentProfile\nmetadata: {name: prod}\n"
-    "variables: {ZONE: bronze}\n"
-)
+PROFILE = "apiVersion: floe/v1\nkind: EnvironmentProfile\nmetadata: {name: prod}\nvariables: {ZONE: bronze}\n"
 CONFIG = """\
 version: "0.3"
 domains: [{name: d}]
@@ -56,9 +53,7 @@ def cli(monkeypatch: pytest.MonkeyPatch, *args: str) -> int:
     return main()
 
 
-def test_profile_and_manifest_round_trip_through_azurite(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_profile_and_manifest_round_trip_through_azurite(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     base = f"{ROOT}/it-{uuid.uuid4().hex}"
     write_object(f"{base}/prod.yml", PROFILE.encode())
     (tmp_path / "in").mkdir()

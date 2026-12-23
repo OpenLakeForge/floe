@@ -135,9 +135,7 @@ def test_parse_catalogs_errors(value: object, message: str) -> None:
         ),
     ],
 )
-def test_parse_catalogs_errors_use_the_given_context(
-    value: object, message: str
-) -> None:
+def test_parse_catalogs_errors_use_the_given_context(value: object, message: str) -> None:
     with pytest.raises(FloeConfigError) as err:
         parse_catalogs(value, "profile.catalogs")
     assert str(err.value) == message
@@ -146,10 +144,7 @@ def test_parse_catalogs_errors_use_the_given_context(
 def test_parse_storages_uses_the_given_context() -> None:
     with pytest.raises(FloeConfigError) as err:
         parse_storages(storages([LOCAL, {"name": "l"}]), "profile.storages")
-    assert (
-        str(err.value)
-        == "profile.storages.definitions[1]: missing required field profile.storages.definitions.type"
-    )
+    assert str(err.value) == "profile.storages.definitions[1]: missing required field profile.storages.definitions.type"
 
 
 def test_parse_catalogs_reads_a_unity_catalog() -> None:
@@ -167,15 +162,15 @@ def test_parse_catalogs_reads_a_unity_catalog() -> None:
             ]
         }
     ).definitions
-    assert (unity.type, unity.host, unity.catalog, unity.schema_) == ("unity", "https://h", "c", "s")  # fmt: skip
+    assert (unity.type, unity.host, unity.catalog, unity.schema_) == ("unity", "https://h", "c", "s")
     assert unity.token is not None and unity.token.get_secret_value() == "${T}"
     assert unity.create_schema_if_missing is True
 
 
 def test_parse_catalogs_unity_requires_host_catalog_schema_and_token() -> None:
     with pytest.raises(FloeConfigError) as err:
-        parse_catalogs({"definitions": [{"name": "u", "type": "unity", "host": "h", "catalog": "c", "schema": "s"}]})  # fmt: skip
-    assert str(err.value) == "catalogs.definitions[0]: missing required field catalogs.definitions.token"  # fmt: skip
+        parse_catalogs({"definitions": [{"name": "u", "type": "unity", "host": "h", "catalog": "c", "schema": "s"}]})
+    assert str(err.value) == "catalogs.definitions[0]: missing required field catalogs.definitions.token"
     assert err.value.code == "config_missing_key"
 
 
@@ -197,13 +192,13 @@ def test_parse_catalogs_reads_a_glue_catalog_as_rust_0_7() -> None:
         }
     )
     [glue] = config.definitions
-    assert (glue.type, glue.region, glue.database) == ("glue", "eu-west-1", "sales_silver")  # fmt: skip
-    assert (glue.warehouse_storage, glue.warehouse_prefix) == ("lake", "s3://b/warehouse")  # fmt: skip
+    assert (glue.type, glue.region, glue.database) == ("glue", "eu-west-1", "sales_silver")
+    assert (glue.warehouse_storage, glue.warehouse_prefix) == ("lake", "s3://b/warehouse")
     assert glue.create_database_if_missing is False
 
 
 def test_parse_catalogs_glue_requires_region_and_database() -> None:
-    with pytest.raises(FloeConfigError, match="missing required field catalogs.definitions.database"):  # fmt: skip
+    with pytest.raises(FloeConfigError, match="missing required field catalogs.definitions.database"):
         parse_catalogs({"definitions": [{"name": "g", "type": "glue", "region": "r"}]})
 
 

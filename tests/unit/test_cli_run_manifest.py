@@ -28,12 +28,9 @@ VOLATILE = {
     "spec_version",
     "version",
 }
-PART_NAME = re.compile(
-    r"part-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
-)  # a keyed part, named from the file's size and mtime
-ARCHIVE_NAME = re.compile(
-    r"__run-.+?__src-[0-9a-f]{16}"
-)  # hashes the absolute source URI
+# a keyed part, named from the file's size and mtime
+PART_NAME = re.compile(r"part-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+ARCHIVE_NAME = re.compile(r"__run-.+?__src-[0-9a-f]{16}")  # hashes the absolute source URI
 
 
 def floe(monkeypatch: pytest.MonkeyPatch, *argv: str) -> int:
@@ -44,11 +41,11 @@ def floe(monkeypatch: pytest.MonkeyPatch, *argv: str) -> int:
 def _mask(value: Any, root: str) -> Any:
     if isinstance(value, dict):
         doc = cast(dict[str, Any], value)
-        return {k: "<volatile>" if k in VOLATILE else _mask(v, root) for k, v in doc.items()}  # fmt: skip
+        return {k: "<volatile>" if k in VOLATILE else _mask(v, root) for k, v in doc.items()}
     if isinstance(value, list):
         return [_mask(v, root) for v in cast(list[Any], value)]
     if isinstance(value, str):
-        return PART_NAME.sub("part-<uuid>", ARCHIVE_NAME.sub("__run-<id>", value.replace(root, "<ROOT>")))  # fmt: skip
+        return PART_NAME.sub("part-<uuid>", ARCHIVE_NAME.sub("__run-<id>", value.replace(root, "<ROOT>")))
     return value
 
 
@@ -56,16 +53,18 @@ def outputs(work: Path) -> dict[str, Any]:
     """Reports (masked), accepted rows and rejected files of a finished run."""
     out: dict[str, Any] = {}
     for p in sorted(work.glob("report/**/*.json")):
-        out[p.relative_to(work).as_posix()] = _mask(json.loads(p.read_text()), str(work))  # fmt: skip
+        out[p.relative_to(work).as_posix()] = _mask(json.loads(p.read_text()), str(work))
     for p in sorted(work.glob("out/**/*.parquet")):
         out[p.parent.relative_to(work).as_posix()] = pl.read_parquet(p).to_dicts()
     for p in sorted(work.glob("out/**/*.csv")):
-        out[re.sub(r"part-[0-9a-f-]{36}", "part", p.relative_to(work).as_posix())] = p.read_text().replace(str(work), "<ROOT>")  # fmt: skip
+        out[re.sub(r"part-[0-9a-f-]{36}", "part", p.relative_to(work).as_posix())] = p.read_text().replace(
+            str(work), "<ROOT>"
+        )
     return out
 
 
 def copy_case(case: str, dest: Path) -> Path:
-    shutil.copytree(CONFORMANCE / case, dest, ignore=shutil.ignore_patterns("expected*"))  # fmt: skip
+    shutil.copytree(CONFORMANCE / case, dest, ignore=shutil.ignore_patterns("expected*"))
     return dest
 
 
@@ -85,16 +84,14 @@ def copy_case(case: str, dest: Path) -> Path:
 def test_a_run_from_the_generated_manifest_matches_the_config_run(
     case: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    by_config, by_manifest = copy_case(case, tmp_path / "c"), copy_case(case, tmp_path / "m")  # fmt: skip
+    by_config, by_manifest = copy_case(case, tmp_path / "c"), copy_case(case, tmp_path / "m")
     monkeypatch.chdir(by_config)
     code = floe(monkeypatch, "run", "-c", "config.yml", "--run-id", "r")
     monkeypatch.chdir(by_manifest)
-    assert floe(monkeypatch, "manifest", "generate", "-c", "config.yml", "-o", "m.json") == 0  # fmt: skip
+    assert floe(monkeypatch, "manifest", "generate", "-c", "config.yml", "-o", "m.json") == 0
     assert floe(monkeypatch, "run", "--manifest", "m.json", "--run-id", "r") == code
     expected, actual = outputs(by_config), outputs(by_manifest)
-    summary = next(
-        k for k in expected if k.endswith("run_r/run.summary.json")
-    )  # under the domain
+    summary = next(k for k in expected if k.endswith("run_r/run.summary.json"))  # under the domain
     assert expected[summary]["config"].pop("path") == "<ROOT>/config.yml"
     assert actual[summary]["config"].pop("path") == "m.json"  # as typed, as Rust
     assert actual == expected
@@ -114,7 +111,7 @@ def test_1188_entity_metadata_and_formatter_survive_the_manifest(
         )
         monkeypatch.chdir(work)
         if manifest:
-            assert floe(monkeypatch, "manifest", "generate", "-c", "config.yml", "-o", "m.json") == 0  # fmt: skip
+            assert floe(monkeypatch, "manifest", "generate", "-c", "config.yml", "-o", "m.json") == 0
         source = ["--manifest", "m.json"] if manifest else ["-c", "config.yml"]
         floe(monkeypatch, "run", *source, "--run-id", "r")
         return outputs(work)
@@ -128,12 +125,10 @@ def test_1188_entity_metadata_and_formatter_survive_the_manifest(
     assert actual == expected  # the text formatter shapes the rejected CSV
 
 
-def test_1188_a_manifest_without_metadata_fields_still_loads(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_1188_a_manifest_without_metadata_fields_still_loads(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     work = copy_case("formatter_text", tmp_path / "w")
     monkeypatch.chdir(work)
-    assert floe(monkeypatch, "manifest", "generate", "-c", "config.yml", "-o", "m.json") == 0  # fmt: skip
+    assert floe(monkeypatch, "manifest", "generate", "-c", "config.yml", "-o", "m.json") == 0
     doc = json.loads((work / "m.json").read_text())
     assert doc.pop("report_formatter") == "text"
     doc["entities"][0]["tags"] = {"owner": "o"}  # as generated before tags were emitted
@@ -166,28 +161,20 @@ def test_events_and_output_match_the_config_run(
         code = floe(monkeypatch, "run", *source, "--run-id", "r", *flags)
         out, err = capsys.readouterr()
         out, err = (s.replace(str(work), "<ROOT>") for s in (out, err))
-        timing = re.compile(
-            r'((?:ts_ms|elapsed_ms|report_write_ms)(?:":|=))\d+|("timings_ms":)\{[^}]*\}'
-        )
-        out, err = (
-            PART_NAME.sub("part-<uuid>", timing.sub(r"\1\2T", x)) for x in (out, err)
-        )
+        timing = re.compile(r'((?:ts_ms|elapsed_ms|report_write_ms)(?:":|=))\d+|("timings_ms":)\{[^}]*\}')
+        out, err = (PART_NAME.sub("part-<uuid>", timing.sub(r"\1\2T", x)) for x in (out, err))
         return code, out, err
 
     by_config = copy_case(case, tmp_path / "c")
     expected = console(by_config, "-c", "config.yml")
     by_manifest = copy_case(case, tmp_path / "m")
     monkeypatch.chdir(by_manifest)
-    assert floe(monkeypatch, "manifest", "generate", "-c", "config.yml", "-o", "m.json") == 0  # fmt: skip
+    assert floe(monkeypatch, "manifest", "generate", "-c", "config.yml", "-o", "m.json") == 0
     capsys.readouterr()
     actual = console(by_manifest, "--manifest", "m.json")
     config = "<ROOT>/config.yml"  # Rust logs the manifest path as typed
-    assert actual == tuple(
-        x.replace(config, "m.json") if isinstance(x, str) else x for x in expected
-    )
-    logged = (
-        "--log-format" in flags and "--dry-run" not in flags
-    )  # a dry run emits no events
+    assert actual == tuple(x.replace(config, "m.json") if isinstance(x, str) else x for x in expected)
+    logged = "--log-format" in flags and "--dry-run" not in flags  # a dry run emits no events
     assert ("run_started" in expected[1]) == logged
 
 
@@ -213,7 +200,7 @@ def test_an_image_runtime_manifest_with_sources_and_metadata_runs(
 ) -> None:
     """The manifest's `sources` and `metadata` blocks and work-root paths load and run;
     the summary carries the project `metadata` as the config run's does."""
-    by_config, by_manifest = copy_case("severity_warn", tmp_path / "c"), copy_case("severity_warn", tmp_path / "m")  # fmt: skip
+    by_config, by_manifest = copy_case("severity_warn", tmp_path / "c"), copy_case("severity_warn", tmp_path / "m")
     for work in (by_config, by_manifest):
         (work / "config.yml").write_text(NAMED)
     monkeypatch.chdir(by_config)
@@ -227,9 +214,7 @@ def test_an_image_runtime_manifest_with_sources_and_metadata_runs(
     assert m["entities"][0]["source"]["uri"] == f"local://{by_manifest}/in/orders.csv"
     assert floe(monkeypatch, "run", "--manifest", "m.json", "--run-id", "r") == 0
     expected, actual = outputs(by_config), outputs(by_manifest)
-    summary = next(
-        k for k in expected if k.endswith("run_r/run.summary.json")
-    )  # under the domain
+    summary = next(k for k in expected if k.endswith("run_r/run.summary.json"))  # under the domain
     assert expected[summary]["config"].pop("path") == "<ROOT>/config.yml"
     assert actual[summary]["config"].pop("path") == "m.json"
     assert actual == expected
@@ -241,29 +226,25 @@ def test_1008_a_manifest_generated_outside_the_config_directory_runs(
     """Relative paths resolve beside `config_uri`, as at generation, not beside the manifest."""
     work = copy_case("severity_warn", tmp_path / "w")
     monkeypatch.chdir(work)
-    assert floe(monkeypatch, "manifest", "generate", "-c", "config.yml", "-o", "build/m.json") == 0  # fmt: skip
+    assert floe(monkeypatch, "manifest", "generate", "-c", "config.yml", "-o", "build/m.json") == 0
     assert floe(monkeypatch, "run", "--manifest", "build/m.json", "--run-id", "r") == 0
     assert list((work / "out/accepted/orders").glob("*.parquet"))
     summary = json.loads((work / "report/spike/run_r/run.summary.json").read_text())
     assert summary["config"]["path"] == "build/m.json"
 
 
-def test_an_env_pii_hash_key_hashes_the_same_from_the_manifest(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_an_env_pii_hash_key_hashes_the_same_from_the_manifest(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """The `${PII_KEY}` reference reaches the manifest, so both runs use the same HMAC."""
     pii = '    pii: {columns: [{name: name, strategy: hash, key: "${PII_KEY}"}]}\n'
-    config = NAMED.replace("report:", pii + "report:").replace(
-        "header: true", 'header: true, separator: ","'
-    )
-    by_config, by_manifest = copy_case("severity_warn", tmp_path / "c"), copy_case("severity_warn", tmp_path / "m")  # fmt: skip
+    config = NAMED.replace("report:", pii + "report:").replace("header: true", 'header: true, separator: ","')
+    by_config, by_manifest = copy_case("severity_warn", tmp_path / "c"), copy_case("severity_warn", tmp_path / "m")
     for work in (by_config, by_manifest):
         (work / "config.yml").write_text(config)
     monkeypatch.setenv("PII_KEY", "k")
     monkeypatch.chdir(by_config)
     assert floe(monkeypatch, "run", "-c", "config.yml", "--run-id", "r") == 0
     monkeypatch.chdir(by_manifest)
-    assert floe(monkeypatch, "manifest", "generate", "-c", "config.yml", "-o", "m.json") == 0  # fmt: skip
+    assert floe(monkeypatch, "manifest", "generate", "-c", "config.yml", "-o", "m.json") == 0
     assert floe(monkeypatch, "run", "--manifest", "m.json", "--run-id", "r") == 0
     expected = outputs(by_config)["out/accepted/orders"]
     assert outputs(by_manifest)["out/accepted/orders"] == expected
@@ -276,9 +257,9 @@ def test_manifest_paths_resolve_against_its_own_directory_and_entities_select(
     """Rust `run_with_manifest_file_executes_entity`."""
     work = copy_case("severity_warn", tmp_path / "w")
     monkeypatch.chdir(work)
-    assert floe(monkeypatch, "manifest", "generate", "-c", "config.yml", "-o", "m.json") == 0  # fmt: skip
+    assert floe(monkeypatch, "manifest", "generate", "-c", "config.yml", "-o", "m.json") == 0
     monkeypatch.chdir(tmp_path)
-    assert floe(monkeypatch, "run", "--manifest", "w/m.json", "--entities", "orders") == 0  # fmt: skip
+    assert floe(monkeypatch, "run", "--manifest", "w/m.json", "--entities", "orders") == 0
     assert list((work / "out/accepted/orders").glob("*.parquet"))
     assert floe(monkeypatch, "run", "--manifest", "w/m.json", "--entities", "nope") == 1
 
@@ -290,10 +271,10 @@ def test_a_manifest_run_selects_a_domain(
 ) -> None:
     work = copy_case("severity_warn", tmp_path / "w")
     monkeypatch.chdir(work)
-    assert floe(monkeypatch, "manifest", "generate", "-c", "config.yml", "-o", "m.json") == 0  # fmt: skip
+    assert floe(monkeypatch, "manifest", "generate", "-c", "config.yml", "-o", "m.json") == 0
     domain = json.loads((work / "m.json").read_text())["entities"][0]["domain"]
     monkeypatch.chdir(tmp_path)
-    assert floe(monkeypatch, "run", "--manifest", "w/m.json", "--domain", domain) == 0  # fmt: skip
+    assert floe(monkeypatch, "run", "--manifest", "w/m.json", "--domain", domain) == 0
     assert list((work / "out/accepted/orders").glob("*.parquet"))
     assert floe(monkeypatch, "run", "--manifest", "w/m.json", "--domain", "nope") == 1
     assert capsys.readouterr().err.endswith("Error: domains not found: nope\n")
@@ -356,14 +337,10 @@ def test_reconstruct_keeps_ids_bare_names_refs_storages_and_lineage_cloud_paths(
     assert root.report.path == str(tmp_path / "report")
     assert sales.sink.accepted.path == "sales/accounts"  # the run resolves the raw path
     assert observed[1].sink.accepted.path == "s3://example-bronze/sales/accounts"
-    assert (
-        observed[0].sink.accepted.path == "./out/a"
-    )  # local paths stay as reconstructed
+    assert observed[0].sink.accepted.path == "./out/a"  # local paths stay as reconstructed
 
 
-def test_a_legacy_dotted_bare_name_is_kept_whole(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_a_legacy_dotted_bare_name_is_kept_whole(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     path = manifest(tmp_path, monkeypatch, QUALIFIED)
     doc = json.loads(path.read_text())
     doc["entities"][0]["asset_key"] = ["finance", "finance.accounts"]
@@ -434,20 +411,21 @@ def test_a_missing_manifest_is_logged_after_run_started_with_code_error(
 
 
 def test_a_rest_catalog_loads(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    catalogs = "catalogs:\n  default: rest\n  definitions:\n    - {name: rest, type: rest, uri: http://catalog, warehouse: wh}\n"  # fmt: skip
+    catalogs = "catalogs:\n  default: rest\n  definitions:\n    - {name: rest, type: rest, uri: http://catalog, warehouse: wh}\n"
     root, _, _ = load_manifest(manifest(tmp_path, monkeypatch, QUALIFIED + catalogs))
     assert root.catalogs and root.catalogs.definitions[0].uri == "http://catalog"
 
 
-def test_an_option_block_omitting_an_optional_field_is_kept(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_an_option_block_omitting_an_optional_field_is_kept(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Rust's `Option`: an omitted `extra_columns` is `None`, not a malformed `mismatch`."""
-    by_config, by_manifest = copy_case("mismatch_reject_file", tmp_path / "c"), copy_case("mismatch_reject_file", tmp_path / "m")  # fmt: skip
+    by_config, by_manifest = (
+        copy_case("mismatch_reject_file", tmp_path / "c"),
+        copy_case("mismatch_reject_file", tmp_path / "m"),
+    )
     monkeypatch.chdir(by_config)
     code = floe(monkeypatch, "run", "-c", "config.yml", "--run-id", "r")
     monkeypatch.chdir(by_manifest)
-    assert floe(monkeypatch, "manifest", "generate", "-c", "config.yml", "-o", "m.json") == 0  # fmt: skip
+    assert floe(monkeypatch, "manifest", "generate", "-c", "config.yml", "-o", "m.json") == 0
     doc = json.loads(Path("m.json").read_text())
     assert doc["entities"][0]["schema"]["mismatch"].pop("extra_columns", None) is None
     Path("m.json").write_text(json.dumps(doc))
@@ -459,13 +437,11 @@ def test_an_option_block_omitting_an_optional_field_is_kept(
     assert actual == expected
 
 
-def test_a_partitioning_block_without_batch_column_is_kept(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_a_partitioning_block_without_batch_column_is_kept(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """The schema-optional `batch_column` may be omitted from a manifest."""
     case = copy_case("partitioning_hive_hour", tmp_path / "m")
     monkeypatch.chdir(case)
-    assert floe(monkeypatch, "manifest", "generate", "-c", "config.yml", "-o", "m.json") == 0  # fmt: skip
+    assert floe(monkeypatch, "manifest", "generate", "-c", "config.yml", "-o", "m.json") == 0
     doc = json.loads(Path("m.json").read_text())
     assert doc["entities"][0]["source"]["partitioning"].pop("batch_column") is None
     Path("m.json").write_text(json.dumps(doc))
@@ -492,14 +468,12 @@ report: {path: ./report, storage: local}
 """
 
 
-def test_an_explicit_local_storage_survives_a_remote_default(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_an_explicit_local_storage_survives_a_remote_default(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     work = copy_case("severity_warn", tmp_path / "w")
     monkeypatch.chdir(work)
     (work / "config.yml").write_text(EXPLICIT_LOCAL)
     assert floe(monkeypatch, "run", "-c", "config.yml") == 0
-    assert floe(monkeypatch, "manifest", "generate", "-c", "config.yml", "-o", "m.json") == 0  # fmt: skip
+    assert floe(monkeypatch, "manifest", "generate", "-c", "config.yml", "-o", "m.json") == 0
     assert floe(monkeypatch, "run", "--manifest", "m.json") == 0
 
 
@@ -508,22 +482,20 @@ def test_a_symlinked_manifest_resolves_paths_against_its_target(
 ) -> None:
     work = copy_case("severity_warn", tmp_path / "w")
     monkeypatch.chdir(work)
-    assert floe(monkeypatch, "manifest", "generate", "-c", "config.yml", "-o", "m.json") == 0  # fmt: skip
+    assert floe(monkeypatch, "manifest", "generate", "-c", "config.yml", "-o", "m.json") == 0
     (tmp_path / "link.json").symlink_to(work / "m.json")
     monkeypatch.chdir(tmp_path)
     assert floe(monkeypatch, "run", "--manifest", "link.json", "--run-id", "r") == 0
     assert list((work / "out/accepted/orders").glob("*.parquet"))
 
 
-def test_run_manifest_api_matches_the_cli(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_run_manifest_api_matches_the_cli(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     import floe as api
 
-    by_cli, by_api = copy_case("manifest_run", tmp_path / "c"), copy_case("manifest_run", tmp_path / "a")  # fmt: skip
+    by_cli, by_api = copy_case("manifest_run", tmp_path / "c"), copy_case("manifest_run", tmp_path / "a")
     for work in (by_cli, by_api):
         monkeypatch.chdir(work)
-        assert floe(monkeypatch, "manifest", "generate", "-c", "config.yml", "-o", "m.json") == 0  # fmt: skip
+        assert floe(monkeypatch, "manifest", "generate", "-c", "config.yml", "-o", "m.json") == 0
     monkeypatch.chdir(by_cli)
     code = floe(monkeypatch, "run", "--manifest", "m.json", "--run-id", "r")
     monkeypatch.chdir(by_api)
@@ -544,7 +516,7 @@ def test_run_manifest_api_raises_floe_io_error_on_a_missing_manifest(
     import floe as api
 
     monkeypatch.chdir(tmp_path)
-    with pytest.raises(api.FloeIoError, match=r"No such file or directory \(os error 2\)"):  # fmt: skip
+    with pytest.raises(api.FloeIoError, match=r"No such file or directory \(os error 2\)"):
         api.run_manifest("nope.json")
 
 
@@ -555,28 +527,24 @@ def test_an_undecodable_manifest_is_a_parse_error(
 
     monkeypatch.chdir(tmp_path)
     Path("m.json").write_bytes(b"\xff")
-    with pytest.raises(
-        api.FloeConfigError, match="manifest parse error: 'utf-8' codec"
-    ):
+    with pytest.raises(api.FloeConfigError, match="manifest parse error: 'utf-8' codec"):
         api.run_manifest("m.json")
     assert floe(monkeypatch, "run", "--manifest", "m.json") == 1
-    assert capsys.readouterr().err.startswith(
-        "Error: manifest parse error: 'utf-8' codec"
-    )
+    assert capsys.readouterr().err.startswith("Error: manifest parse error: 'utf-8' codec")
 
 
 @pytest.mark.parametrize("metadata", ["{}", "{project: null, owner: null}"])
 def test_an_empty_metadata_block_runs_and_is_reported(
     metadata: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    by_config, by_manifest = copy_case("severity_warn", tmp_path / "c"), copy_case("severity_warn", tmp_path / "m")  # fmt: skip
+    by_config, by_manifest = copy_case("severity_warn", tmp_path / "c"), copy_case("severity_warn", tmp_path / "m")
     for work in (by_config, by_manifest):
         config = work / "config.yml"
         config.write_text(config.read_text() + f"metadata: {metadata}\n")
     monkeypatch.chdir(by_config)
     assert floe(monkeypatch, "run", "-c", "config.yml", "--run-id", "r") == 0
     monkeypatch.chdir(by_manifest)
-    assert floe(monkeypatch, "manifest", "generate", "-c", "config.yml", "-o", "m.json") == 0  # fmt: skip
+    assert floe(monkeypatch, "manifest", "generate", "-c", "config.yml", "-o", "m.json") == 0
     assert floe(monkeypatch, "run", "--manifest", "m.json", "--run-id", "r") == 0
     summary = "report/spike/run_r/run.summary.json"
     expected, actual = outputs(by_config)[summary], outputs(by_manifest)[summary]
@@ -618,10 +586,14 @@ def test_1153_domain_default_rejected_parquet_survives_the_manifest(
         ({"unique": True}, "schema.columns.unique is not supported (see CHANGELOG); use schema.unique_keys"),
         ({"merge": {"compare_columns": ["id"]}}, "compare_columns with sink.write_mode=merge_scd1 is not supported"),
     ],
-)  # fmt: skip
+)
 def test_1009_a_manifest_carrying_a_refused_option_fails_before_the_run(
-    edit: dict[str, Any], error: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:  # fmt: skip
+    edit: dict[str, Any],
+    error: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
     path = manifest(tmp_path, monkeypatch, QUALIFIED)
     doc = json.loads(path.read_text())
     entity = doc["entities"][0]
@@ -640,21 +612,19 @@ def test_1009_a_manifest_carrying_a_refused_option_fails_before_the_run(
 
 def test_1009_a_profile_with_a_manifest_is_a_usage_error(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:  # fmt: skip
+) -> None:
     path = manifest(tmp_path, monkeypatch, QUALIFIED)
     capsys.readouterr()
     with pytest.raises(SystemExit) as exit_:
         floe(monkeypatch, "run", "--manifest", str(path), "-p", str(tmp_path / "p.yml"))
     assert exit_.value.code == 64
-    assert "-p/--profile: not allowed with argument --manifest" in capsys.readouterr().err  # fmt: skip
+    assert "-p/--profile: not allowed with argument --manifest" in capsys.readouterr().err
 
 
-def test_a_manifest_run_enforces_max_rejection_rate(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_a_manifest_run_enforces_max_rejection_rate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     work = copy_case("max_rejection_rate", tmp_path / "w")
     monkeypatch.chdir(work)
-    assert floe(monkeypatch, "manifest", "generate", "-c", "config.yml", "-o", "m.json") == 0  # fmt: skip
+    assert floe(monkeypatch, "manifest", "generate", "-c", "config.yml", "-o", "m.json") == 0
     assert load_manifest("m.json")[1][0].policy.max_rejection_rate == 0.25
     assert floe(monkeypatch, "run", "--manifest", "m.json", "--run-id", "r") == 2
     assert list((work / "out/accepted/orders").glob("*.parquet"))
@@ -666,28 +636,31 @@ def test_a_manifest_run_enforces_min_rows(
 ) -> None:
     work = copy_case("min_rows", tmp_path / "w")
     monkeypatch.chdir(work)
-    assert floe(monkeypatch, "manifest", "generate", "-c", "config.yml", "-o", "m.json") == 0  # fmt: skip
+    assert floe(monkeypatch, "manifest", "generate", "-c", "config.yml", "-o", "m.json") == 0
     assert load_manifest("m.json")[1][0].policy.min_rows == 5
-    if (
-        level
-    ):  # a hand-edited manifest skips validation; a reject still resolves to abort
+    if level:  # a hand-edited manifest skips validation; a reject still resolves to abort
         m = json.loads((work / "m.json").read_text())
         m["entities"][0]["policy_rule_severity"] = {"min_rows": level}
         (work / "m.json").write_text(json.dumps(m))
     assert floe(monkeypatch, "run", "--manifest", "m.json", "--run-id", "r") == code
 
 
-def test_on_changed_file_reprocess_survives_the_manifest(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+def test_on_changed_file_reprocess_survives_the_manifest(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """#1367: a manifest run re-reads a changed file under `reprocess`; an older manifest without the field is `skip`."""
     work = copy_case("incremental_file", tmp_path / "w")
     monkeypatch.chdir(work)
     config = work / "config.yml"
-    config.write_text(config.read_text().replace("    incremental_mode: file\n", "    incremental_mode: file\n    incremental: {on_changed_file: reprocess}\n"))  # fmt: skip
-    assert floe(monkeypatch, "manifest", "generate", "-c", "config.yml", "-o", "m.json") == 0  # fmt: skip
+    config.write_text(
+        config.read_text().replace(
+            "    incremental_mode: file\n",
+            "    incremental_mode: file\n    incremental: {on_changed_file: reprocess}\n",
+        )
+    )
+    assert floe(monkeypatch, "manifest", "generate", "-c", "config.yml", "-o", "m.json") == 0
     m = json.loads((work / "m.json").read_text())
     assert m["entities"][0]["on_changed_file"] == "reprocess"
     assert floe(monkeypatch, "run", "--manifest", "m.json", "--run-id", "r1") == 0
-    (work / "in/orders.csv").write_text((work / "in/orders.csv").read_text() + "99,late\n")  # fmt: skip
+    (work / "in/orders.csv").write_text((work / "in/orders.csv").read_text() + "99,late\n")
     assert floe(monkeypatch, "run", "--manifest", "m.json", "--run-id", "r2") == 0
     (report,) = work.glob("report/**/run_r2/**/run.json")
     f = json.loads(report.read_text())["files"][0]
@@ -697,11 +670,13 @@ def test_on_changed_file_reprocess_survives_the_manifest(tmp_path: Path, monkeyp
     assert load_manifest("m.json")[1][0].incremental.on_changed_file == "skip"
 
 
-def test_a_manifest_pairing_reprocess_with_append_fails_before_any_write(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+def test_a_manifest_pairing_reprocess_with_append_fails_before_any_write(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """#1367: a manifest run skips `floe validate`, so the loader refuses the pair a hand edit can make."""
     work = copy_case("incremental_file", tmp_path / "w")
     monkeypatch.chdir(work)
-    assert floe(monkeypatch, "manifest", "generate", "-c", "config.yml", "-o", "m.json") == 0  # fmt: skip
+    assert floe(monkeypatch, "manifest", "generate", "-c", "config.yml", "-o", "m.json") == 0
     m = json.loads((work / "m.json").read_text())
     m["entities"][0] |= {"write_mode": "append", "on_changed_file": "reprocess"}
     (work / "m.json").write_text(json.dumps(m))
@@ -748,7 +723,7 @@ report: {path: runs}
 """
 
 
-def test_a_gcs_manifest_replays_onto_gcs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+def test_a_gcs_manifest_replays_onto_gcs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from obstore.store import MemoryStore
 
     store = MemoryStore()
@@ -787,7 +762,9 @@ ADLS_CONFIG = GCS_CONFIG.replace(
         ("AzureStore", ADLS_CONFIG, "abfss://cont@acct.dfs.core.windows.net/m.json"),
     ],
 )
-def test_a_gcs_manifest_location_is_read_through_obstore(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, store_class: str, config: str, uri: str) -> None:  # fmt: skip
+def test_a_gcs_manifest_location_is_read_through_obstore(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, store_class: str, config: str, uri: str
+) -> None:
     from obstore.store import MemoryStore
 
     store = MemoryStore()
@@ -803,10 +780,10 @@ def test_a_gcs_manifest_location_is_read_through_obstore(tmp_path: Path, monkeyp
     assert not (tmp_path / "gs:").exists()
 
 
-def _with_qty_keys(work: Path, monkeypatch: pytest.MonkeyPatch, **keys: object) -> None:  # fmt: skip
+def _with_qty_keys(work: Path, monkeypatch: pytest.MonkeyPatch, **keys: object) -> None:
     """A hand-edited manifest: config parsing of the value keys is not done by the manifest run."""
     monkeypatch.chdir(work)
-    assert floe(monkeypatch, "manifest", "generate", "-c", "config.yml", "-o", "m.json") == 0  # fmt: skip
+    assert floe(monkeypatch, "manifest", "generate", "-c", "config.yml", "-o", "m.json") == 0
     doc = json.loads(Path("m.json").read_text())
     doc["entities"][0]["schema"]["columns"][2].update(keys)
     Path("m.json").write_text(json.dumps(doc))
@@ -820,10 +797,15 @@ def test_1404_a_manifest_bound_rejects_out_of_range_rows_under_its_own_rule(
     assert floe(monkeypatch, "run", "--manifest", "m.json", "--run-id", "r") == 0
     [report] = work.glob("report/**/orders/run.json")
     rules = json.loads(report.read_text())["files"][0]["validation"]["rules"]
-    assert {"rule": "out_of_range", "severity": "reject", "violations": 2, "columns": [{"column": "qty", "violations": 2}]} in rules  # fmt: skip
+    assert {
+        "rule": "out_of_range",
+        "severity": "reject",
+        "violations": 2,
+        "columns": [{"column": "qty", "violations": 2}],
+    } in rules
     [rejected] = work.glob("out/rejected/orders/*.csv")
     errors = pl.read_csv(rejected)["__floe_errors"].to_list()
-    entry = {"rule": "out_of_range", "column": "qty", "message": "value out of range (max=6)"}  # fmt: skip
+    entry = {"rule": "out_of_range", "column": "qty", "message": "value out of range (max=6)"}
     assert [entry in json.loads(e) for e in errors] == [True, True]
 
 
@@ -834,14 +816,14 @@ def test_1404_a_bad_manifest_bound_fails_before_any_row_is_routed(
     _with_qty_keys(work, monkeypatch, min="5.5")
     capsys.readouterr()
     assert floe(monkeypatch, "run", "--manifest", "m.json", "--run-id", "r") == 1
-    assert "schema.columns[name=qty].min=5.5 is not a valid int64 value" in capsys.readouterr().err  # fmt: skip
+    assert "schema.columns[name=qty].min=5.5 is not a valid int64 value" in capsys.readouterr().err
     assert not list(work.glob("out/**/*.*"))
 
 
 def _with_checks(work: Path, monkeypatch: pytest.MonkeyPatch, *checks: object) -> None:
     """A hand-edited manifest: config parsing of `schema.checks` is not done by the manifest run."""
     monkeypatch.chdir(work)
-    assert floe(monkeypatch, "manifest", "generate", "-c", "config.yml", "-o", "m.json") == 0  # fmt: skip
+    assert floe(monkeypatch, "manifest", "generate", "-c", "config.yml", "-o", "m.json") == 0
     doc = json.loads(Path("m.json").read_text())
     doc["entities"][0]["schema"]["checks"] = list(checks)
     Path("m.json").write_text(json.dumps(doc))
@@ -851,11 +833,16 @@ def test_1406_a_manifest_predicate_rejects_rows_under_its_own_rule(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     work = copy_case("severity_warn", tmp_path / "w")
-    _with_checks(work, monkeypatch, {"name": "qty_small", "left": "qty", "op": "le", "value": 6, "severity": "reject"})  # fmt: skip
+    _with_checks(work, monkeypatch, {"name": "qty_small", "left": "qty", "op": "le", "value": 6, "severity": "reject"})
     assert floe(monkeypatch, "run", "--manifest", "m.json", "--run-id", "r") == 0
     [report] = work.glob("report/**/orders/run.json")
     rules = json.loads(report.read_text())["files"][0]["validation"]["rules"]
-    assert {"rule": "qty_small", "severity": "reject", "violations": 2, "columns": [{"column": "qty", "violations": 2}]} in rules  # fmt: skip
+    assert {
+        "rule": "qty_small",
+        "severity": "reject",
+        "violations": 2,
+        "columns": [{"column": "qty", "violations": 2}],
+    } in rules
     [rejected] = work.glob("out/rejected/orders/*.csv")
     errors = pl.read_csv(rejected)["__floe_errors"].to_list()
     entry = {"rule": "qty_small", "column": "qty", "message": "qty <= 6"}
@@ -945,7 +932,7 @@ def test_a_manifest_field_outside_its_allowed_values_fails_closed(
     """Falling back to a default would drop masking, overwrite the table or accept rows."""
     work = copy_case("severity_warn", tmp_path / "w")
     monkeypatch.chdir(work)
-    assert floe(monkeypatch, "manifest", "generate", "-c", "config.yml", "-o", "m.json") == 0  # fmt: skip
+    assert floe(monkeypatch, "manifest", "generate", "-c", "config.yml", "-o", "m.json") == 0
     doc = json.loads(Path("m.json").read_text())
     entity = doc["entities"][0]
     if "sinks.accepted.write_mode" in edit:
@@ -959,15 +946,13 @@ def test_a_manifest_field_outside_its_allowed_values_fails_closed(
     assert not list(work.glob("out/**/*.*"))
 
 
-def test_a_malformed_pii_error_carries_no_input_value(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_a_malformed_pii_error_carries_no_input_value(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A logged traceback shows the chained cause, and pydantic's text echoes the column's `key`."""
     work = copy_case("severity_warn", tmp_path / "w")
     monkeypatch.chdir(work)
-    assert floe(monkeypatch, "manifest", "generate", "-c", "config.yml", "-o", "m.json") == 0  # fmt: skip
+    assert floe(monkeypatch, "manifest", "generate", "-c", "config.yml", "-o", "m.json") == 0
     doc = json.loads(Path("m.json").read_text())
-    doc["entities"][0]["pii"] = {"columns": [{"strategy": "hash", "key": "literal-secret"}]}  # fmt: skip
+    doc["entities"][0]["pii"] = {"columns": [{"strategy": "hash", "key": "literal-secret"}]}
     Path("m.json").write_text(json.dumps(doc))
     with pytest.raises(FloeConfigError) as e:
         floe_api.run_manifest("m.json")
@@ -975,25 +960,23 @@ def test_a_malformed_pii_error_carries_no_input_value(
     assert "literal-secret" not in "".join(traceback.format_exception(e.value))
 
 
-def test_an_omitted_manifest_enum_keeps_its_default(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_an_omitted_manifest_enum_keeps_its_default(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     work = copy_case("severity_warn", tmp_path / "w")
     monkeypatch.chdir(work)
-    assert floe(monkeypatch, "manifest", "generate", "-c", "config.yml", "-o", "m.json") == 0  # fmt: skip
+    assert floe(monkeypatch, "manifest", "generate", "-c", "config.yml", "-o", "m.json") == 0
     doc = json.loads(Path("m.json").read_text())
     for key in ("write_mode", "policy_severity", "incremental_mode"):
         del doc["entities"][0][key]
     Path("m.json").write_text(json.dumps(doc))
     entity = load_manifest("m.json")[0].entities[0]
-    assert (entity.sink.write_mode, entity.policy.severity, entity.incremental_mode) == ("overwrite", "warn", "none")  # fmt: skip
+    assert (entity.sink.write_mode, entity.policy.severity, entity.incremental_mode) == ("overwrite", "warn", "none")
 
 
 _STRING = "Input should be a valid string"
 
 
 def _bad(field: str, why: str, kind: str, value: object) -> str:
-    return f"manifest parse error: 1 validation error for EntityConfig\n{field}\n  {why} [type={kind}, input_value={value!r}, input_type={type(value).__name__}]"  # fmt: skip
+    return f"manifest parse error: 1 validation error for EntityConfig\n{field}\n  {why} [type={kind}, input_value={value!r}, input_type={type(value).__name__}]"
 
 
 def _unknown(field: str) -> str:
@@ -1003,34 +986,125 @@ def _unknown(field: str) -> str:
 @pytest.mark.parametrize(
     ("block", "value", "code", "message"),
     [
-        ("source.options", {"separator": 1}, "config_invalid_value", _bad("source.options.separator", _STRING, "string_type", 1)),
-        ("sinks.accepted.options", {"compression": 1}, "config_invalid_value", _bad("sink.accepted.options.compression", _STRING, "string_type", 1)),
-        ("sinks.accepted.merge", {"ignore_columns": "a"}, "config_invalid_value", _bad("sink.accepted.merge.ignore_columns", "Input should be a valid list", "list_type", "a")),
-        ("sinks.accepted.iceberg", {"catalog": 1}, "config_invalid_value", _bad("sink.accepted.iceberg.catalog", _STRING, "string_type", 1)),
-        ("schema.normalize_columns", {"enabled": "maybe"}, "config_invalid_value", _bad("schema.normalize_columns.enabled", "Input should be a valid boolean, unable to interpret input", "bool_parsing", "maybe")),
-        ("schema.mismatch", {"missing_columns": 1}, "config_invalid_value", _bad("schema.mismatch.missing_columns", _STRING, "string_type", 1)),
-        ("schema.schema_evolution", {"mode": 1}, "config_invalid_value", _bad("schema.schema_evolution.mode", "Input should be 'strict' or 'add_columns'", "literal_error", 1)),
-        ("schema.mismatch", "reject_file", "config_invalid_value", _bad("schema.mismatch", "Input should be a valid dictionary or instance of SchemaMismatchConfig", "model_type", "reject_file")),
+        (
+            "source.options",
+            {"separator": 1},
+            "config_invalid_value",
+            _bad("source.options.separator", _STRING, "string_type", 1),
+        ),
+        (
+            "sinks.accepted.options",
+            {"compression": 1},
+            "config_invalid_value",
+            _bad("sink.accepted.options.compression", _STRING, "string_type", 1),
+        ),
+        (
+            "sinks.accepted.merge",
+            {"ignore_columns": "a"},
+            "config_invalid_value",
+            _bad("sink.accepted.merge.ignore_columns", "Input should be a valid list", "list_type", "a"),
+        ),
+        (
+            "sinks.accepted.iceberg",
+            {"catalog": 1},
+            "config_invalid_value",
+            _bad("sink.accepted.iceberg.catalog", _STRING, "string_type", 1),
+        ),
+        (
+            "schema.normalize_columns",
+            {"enabled": "maybe"},
+            "config_invalid_value",
+            _bad(
+                "schema.normalize_columns.enabled",
+                "Input should be a valid boolean, unable to interpret input",
+                "bool_parsing",
+                "maybe",
+            ),
+        ),
+        (
+            "schema.mismatch",
+            {"missing_columns": 1},
+            "config_invalid_value",
+            _bad("schema.mismatch.missing_columns", _STRING, "string_type", 1),
+        ),
+        (
+            "schema.schema_evolution",
+            {"mode": 1},
+            "config_invalid_value",
+            _bad("schema.schema_evolution.mode", "Input should be 'strict' or 'add_columns'", "literal_error", 1),
+        ),
+        (
+            "schema.mismatch",
+            "reject_file",
+            "config_invalid_value",
+            _bad(
+                "schema.mismatch",
+                "Input should be a valid dictionary or instance of SchemaMismatchConfig",
+                "model_type",
+                "reject_file",
+            ),
+        ),
         ("source.options", {"seperator": ","}, "config_unknown_key", _unknown("source.options.seperator")),
         ("source.partitioning", {"patern": "x"}, "config_unknown_key", _unknown("source.partitioning.patern")),
-        ("sinks.accepted.options", {"compresion": "zstd"}, "config_unknown_key", _unknown("sinks.accepted.options.compresion")),
-        ("sinks.accepted.merge", {"ignore_colums": ["a"]}, "config_unknown_key", _unknown("sinks.accepted.merge.ignore_colums")),
-        ("sinks.accepted.merge", {"scd2": {"valid_form_column": "a"}}, "config_unknown_key", _unknown("sinks.accepted.merge.scd2.valid_form_column")),
+        (
+            "sinks.accepted.options",
+            {"compresion": "zstd"},
+            "config_unknown_key",
+            _unknown("sinks.accepted.options.compresion"),
+        ),
+        (
+            "sinks.accepted.merge",
+            {"ignore_colums": ["a"]},
+            "config_unknown_key",
+            _unknown("sinks.accepted.merge.ignore_colums"),
+        ),
+        (
+            "sinks.accepted.merge",
+            {"scd2": {"valid_form_column": "a"}},
+            "config_unknown_key",
+            _unknown("sinks.accepted.merge.scd2.valid_form_column"),
+        ),
         ("sinks.accepted.iceberg", {"catalgo": "x"}, "config_unknown_key", _unknown("sinks.accepted.iceberg.catalgo")),
         ("sinks.accepted.delta", {"schema_": "x"}, "config_unknown_key", _unknown("sinks.accepted.delta.schema_")),
-        ("sinks.accepted.partition_spec", [{"column": "a", "transform": "identity", "buckets": 4}], "config_unknown_key", _unknown("sinks.accepted.partition_spec[0].buckets")),
-        ("schema.normalize_columns", {"enable": True}, "config_unknown_key", _unknown("schema.normalize_columns.enable")),
-        ("schema.mismatch", {"missing_column": "reject_file"}, "config_unknown_key", _unknown("schema.mismatch.missing_column")),
-        ("schema.schema_evolution", {"mod": "add_columns"}, "config_unknown_key", _unknown("schema.schema_evolution.mod")),
+        (
+            "sinks.accepted.partition_spec",
+            [{"column": "a", "transform": "identity", "buckets": 4}],
+            "config_unknown_key",
+            _unknown("sinks.accepted.partition_spec[0].buckets"),
+        ),
+        (
+            "schema.normalize_columns",
+            {"enable": True},
+            "config_unknown_key",
+            _unknown("schema.normalize_columns.enable"),
+        ),
+        (
+            "schema.mismatch",
+            {"missing_column": "reject_file"},
+            "config_unknown_key",
+            _unknown("schema.mismatch.missing_column"),
+        ),
+        (
+            "schema.schema_evolution",
+            {"mod": "add_columns"},
+            "config_unknown_key",
+            _unknown("schema.schema_evolution.mod"),
+        ),
     ],
-)  # fmt: skip
+)
 def test_a_malformed_manifest_option_block_fails_closed(
-    block: str, value: object, code: str, message: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
-) -> None:  # fmt: skip
+    block: str,
+    value: object,
+    code: str,
+    message: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
     """Dropping the block would run with the defaults: another separator, or a file the config rejects accepted."""
     work = copy_case("severity_warn", tmp_path / "w")
     monkeypatch.chdir(work)
-    assert floe(monkeypatch, "manifest", "generate", "-c", "config.yml", "-o", "m.json") == 0  # fmt: skip
+    assert floe(monkeypatch, "manifest", "generate", "-c", "config.yml", "-o", "m.json") == 0
     doc = json.loads(Path("m.json").read_text())
     *parents, name = block.split(".")
     target = doc["entities"][0]
@@ -1049,16 +1123,14 @@ def test_a_malformed_manifest_option_block_fails_closed(
     assert not list(work.glob("out/**/*.*"))
 
 
-@pytest.mark.parametrize(
-    "newer", [{"source": {"options": {"new_option": 1}}}, {"write_mode": "merge_scd3"}]
-)
+@pytest.mark.parametrize("newer", [{"source": {"options": {"new_option": 1}}}, {"write_mode": "merge_scd3"}])
 def test_a_newer_manifest_is_refused_for_its_version_first(
     newer: dict[str, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """What only the newer Floe knows is no mistake in the manifest: the fix is to upgrade."""
     work = copy_case("severity_warn", tmp_path / "w")
     monkeypatch.chdir(work)
-    assert floe(monkeypatch, "manifest", "generate", "-c", "config.yml", "-o", "m.json") == 0  # fmt: skip
+    assert floe(monkeypatch, "manifest", "generate", "-c", "config.yml", "-o", "m.json") == 0
     doc = json.loads(Path("m.json").read_text())
     doc["spec_version"] = "99.0"
     doc["entities"][0] |= newer

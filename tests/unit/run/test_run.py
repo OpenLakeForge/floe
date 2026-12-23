@@ -113,9 +113,7 @@ def test_unresolved_inputs_fail_before_any_entity_starts(tmp_path: Path) -> None
         "log",
     ]  # the log names the failure report
     assert not (tmp_path / "out").exists()
-    assert [p.name for p in (tmp_path / "report").rglob("*.json")] == [
-        "run.failure.json"
-    ]
+    assert [p.name for p in (tmp_path / "report").rglob("*.json")] == ["run.failure.json"]
 
 
 def qualified(tmp_path: Path) -> Any:
@@ -159,15 +157,15 @@ def test_a_raising_observer_does_not_abort_the_run(tmp_path: Path) -> None:
     assert [e["name"] for e in out.summary["entities"]] == ["d.a", "d.b"]
 
 
-def archived_once(tmp_path: Path, archive: str = "./arch", mode: str = "archive") -> Path:  # fmt: skip
+def archived_once(tmp_path: Path, archive: str = "./arch", mode: str = "archive") -> Path:
     """An entity (`archive` mode, or `none` with `sink.archive`) whose first run archived `a.csv` (2 rows)."""
     (tmp_path / "in").mkdir()
     (tmp_path / "in/a.csv").write_text("id\n1\n2\n")
     text = ENTITY.format(name="o", mode="append").replace("./in/o.csv", "./in")
     text = text.replace('separator: ","}', 'separator: ",", recursive: true}')
-    text = text.replace("    sink:\n", f"    incremental_mode: {mode}\n    sink:\n      archive: {{path: {archive}}}\n")  # fmt: skip
+    text = text.replace("    sink:\n", f"    incremental_mode: {mode}\n    sink:\n      archive: {{path: {archive}}}\n")
     path = tmp_path / "config.yml"
-    path.write_text(f'version: "0.3"\ndomains:\n  - name: d\nentities:\n{text}report: {{path: ./report}}\n')  # fmt: skip
+    path.write_text(f'version: "0.3"\ndomains:\n  - name: d\nentities:\n{text}report: {{path: ./report}}\n')
     run(path, parse_config(path, {}))
     assert not (tmp_path / "in/a.csv").exists()
     return path
@@ -191,7 +189,7 @@ def test_full_refresh_reingests_archived_files(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("mode", ["archive", "none"])
-def test_d31_a_normal_run_never_lists_a_nested_archive(tmp_path: Path, mode: str) -> None:  # fmt: skip
+def test_d31_a_normal_run_never_lists_a_nested_archive(tmp_path: Path, mode: str) -> None:
     """An archive under a recursive source is not input again (it would duplicate `a.csv`'s rows)."""
     path = archived_once(tmp_path, "./in/arch", mode)
     (tmp_path / "in/b.csv").write_text("id\n3\n")
@@ -202,7 +200,7 @@ def test_d31_a_normal_run_never_lists_a_nested_archive(tmp_path: Path, mode: str
     assert out.summary["results"]["accepted_total"] == 1
 
 
-def test_d31_full_refresh_reads_a_nested_archive_and_the_source_once(tmp_path: Path) -> None:  # fmt: skip
+def test_d31_full_refresh_reads_a_nested_archive_and_the_source_once(tmp_path: Path) -> None:
     path = archived_once(tmp_path, "./in/arch")
     (tmp_path / "in/b.csv").write_text("id\n3\n")
     out = run(path, parse_config(path, {}), full_refresh=True)
@@ -211,7 +209,7 @@ def test_d31_full_refresh_reads_a_nested_archive_and_the_source_once(tmp_path: P
 
 
 @pytest.mark.parametrize("fresh", [True, False])
-def test_d31_a_full_refresh_dry_run_lists_a_nested_archive(tmp_path: Path, fresh: bool) -> None:  # fmt: skip
+def test_d31_a_full_refresh_dry_run_lists_a_nested_archive(tmp_path: Path, fresh: bool) -> None:
     """The preview lists what the full refresh reads: the archive, then the source."""
     path = archived_once(tmp_path, "./in/arch")
     if fresh:
@@ -230,7 +228,7 @@ def test_full_refresh_runs_from_the_archive_alone(tmp_path: Path) -> None:
     assert rows(tmp_path, "o") == 2
 
 
-def test_full_refresh_with_nothing_archived_and_no_source_still_fails(tmp_path: Path) -> None:  # fmt: skip
+def test_full_refresh_with_nothing_archived_and_no_source_still_fails(tmp_path: Path) -> None:
     path = archived_once(tmp_path)
     shutil.rmtree(tmp_path / "arch")
     with pytest.raises(FloeRunError, match="no input files matched"):
@@ -243,7 +241,7 @@ def test_file_mode_with_no_source_files_has_nothing_pending(tmp_path: Path) -> N
     (tmp_path / "in/a.csv").write_text("id\n1\n2\n")
     text = ENTITY.format(name="o", mode="append").replace("./in/o.csv", "./in")
     text = text.replace("    sink:\n", "    incremental_mode: file\n    sink:\n")
-    path.write_text(f'version: "0.3"\ndomains:\n  - name: d\nentities:\n{text}report: {{path: ./report}}\n')  # fmt: skip
+    path.write_text(f'version: "0.3"\ndomains:\n  - name: d\nentities:\n{text}report: {{path: ./report}}\n')
     run(path, parse_config(path, {}))
     (tmp_path / "in/a.csv").unlink()
     out = run(path, parse_config(path, {}))
@@ -253,24 +251,33 @@ def test_file_mode_with_no_source_files_has_nothing_pending(tmp_path: Path) -> N
         run(path, parse_config(path, {}), full_refresh=True)
 
 
-def test_timings_ms_are_cumulative_phases_with_null_for_a_phase_that_did_not_run(tmp_path: Path) -> None:  # fmt: skip
+def test_timings_ms_are_cumulative_phases_with_null_for_a_phase_that_did_not_run(tmp_path: Path) -> None:
     path, root = setup(tmp_path, ["o"])
     (tmp_path / "in/o.csv").write_text("id\n1\nx\n")  # `x` is rejected
     events: list[dict[str, Any]] = []
     out = run(path, root, observer=events.append)
     timings = out.entity_reports[0]["timings_ms"]
-    assert list(timings) == ["list_ms", "download_wait_ms", "read_validate_ms", "rejected_write_ms", "accepted_write_ms", "archive_ms"]  # fmt: skip
-    for phase in ("list_ms", "download_wait_ms", "read_validate_ms", "rejected_write_ms", "accepted_write_ms"):  # fmt: skip
+    assert list(timings) == [
+        "list_ms",
+        "download_wait_ms",
+        "read_validate_ms",
+        "rejected_write_ms",
+        "accepted_write_ms",
+        "archive_ms",
+    ]
+    for phase in ("list_ms", "download_wait_ms", "read_validate_ms", "rejected_write_ms", "accepted_write_ms"):
         assert isinstance(timings[phase], int) and timings[phase] >= 0
     assert timings["archive_ms"] is None  # no `sink.archive`
-    assert json.loads(next((tmp_path / "report").rglob("o/run.json")).read_text())["timings_ms"] == timings  # fmt: skip
-    assert next(e for e in events if e["event"] == "entity_finished")["timings_ms"] == timings  # fmt: skip
-    assert isinstance(next(e for e in events if e["event"] == "run_finished")["report_write_ms"], int)  # fmt: skip
+    assert json.loads(next((tmp_path / "report").rglob("o/run.json")).read_text())["timings_ms"] == timings
+    assert next(e for e in events if e["event"] == "entity_finished")["timings_ms"] == timings
+    assert isinstance(next(e for e in events if e["event"] == "run_finished")["report_write_ms"], int)
 
 
-def test_timings_ms_has_null_rejected_write_and_archive_times_for_clean_input_and_times_the_archive(tmp_path: Path) -> None:  # fmt: skip
+def test_timings_ms_has_null_rejected_write_and_archive_times_for_clean_input_and_times_the_archive(
+    tmp_path: Path,
+) -> None:
     archived_once(tmp_path)
-    timings = json.loads(next((tmp_path / "report").rglob("o/run.json")).read_text())["timings_ms"]  # fmt: skip
+    timings = json.loads(next((tmp_path / "report").rglob("o/run.json")).read_text())["timings_ms"]
     assert timings["rejected_write_ms"] is None
     assert isinstance(timings["archive_ms"], int)
 
@@ -282,9 +289,7 @@ def _fail_listing(monkeypatch: pytest.MonkeyPatch, **kw: ErrorCode) -> None:
     monkeypatch.setattr(sys.modules["floe.run"], "list_source", boom)
 
 
-def test_dagster_parent_on_run_started_and_failure_report(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_dagster_parent_on_run_started_and_failure_report(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """The Dagster run and job ids from the runner's env; unset, the keys are absent."""
     path, root = setup(tmp_path, ["a"])
     _fail_listing(monkeypatch)
@@ -293,8 +298,8 @@ def test_dagster_parent_on_run_started_and_failure_report(
     events: list[dict[str, Any]] = []
     with pytest.raises(FloeRunError):
         run(path, root, observer=events.append)
-    failure = json.loads(next((tmp_path / "report").rglob("run.failure.json")).read_text())  # fmt: skip
-    assert not {"dagster_run_id", "dagster_job_name"} & (events[0].keys() | failure["run"].keys())  # fmt: skip
+    failure = json.loads(next((tmp_path / "report").rglob("run.failure.json")).read_text())
+    assert not {"dagster_run_id", "dagster_job_name"} & (events[0].keys() | failure["run"].keys())
 
     monkeypatch.setenv("DAGSTER_RUN_ID", "r1")
     monkeypatch.setenv("DAGSTER_JOB_NAME", "j")
@@ -304,12 +309,10 @@ def test_dagster_parent_on_run_started_and_failure_report(
     want = {"dagster_run_id": "r1", "dagster_job_name": "j"}
     assert want.items() <= events[0].items()
     failures = sorted((tmp_path / "report").rglob("run.failure.json"))
-    assert any(want.items() <= json.loads(f.read_text())["run"].items() for f in failures)  # fmt: skip
+    assert any(want.items() <= json.loads(f.read_text())["run"].items() for f in failures)
 
 
-def test_failure_events_carry_error_code(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_failure_events_carry_error_code(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """`error_code` on the failure-report log and the failed `entity_finished`, only when the error has a code."""
     path, root = setup(tmp_path, ["a"])
     _fail_listing(monkeypatch, code="run_invalid_setup")
@@ -335,9 +338,7 @@ def test_failure_events_carry_error_code(
     with pytest.raises(FloeRunError):
         run(path, root, observer=events.append)
     finished = next(e for e in events if e["event"] == "entity_finished")
-    assert (
-        finished["status"] == "failed" and finished["error_code"] == "run_invalid_input"
-    )
+    assert finished["status"] == "failed" and finished["error_code"] == "run_invalid_input"
 
 
 @pytest.mark.parametrize("workers", [1, 2])
@@ -370,9 +371,7 @@ def test_a_header_only_csv_with_a_primary_key_runs_with_zero_rows(
     """An empty unique mask was a Null-dtype Series and crashed the split."""
     path, _ = setup(tmp_path, ["a"])
     (tmp_path / "in/a.csv").write_text("id\n")
-    text = path.read_text().replace(
-        "    schema:\n", "    schema:\n      primary_key: [id]\n"
-    )
+    text = path.read_text().replace("    schema:\n", "    schema:\n      primary_key: [id]\n")
     path.write_text(text)
     out = run(path, parse_config(path, {}))
     assert out.summary["run"]["status"] == "success"

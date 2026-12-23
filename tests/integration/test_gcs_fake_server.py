@@ -29,9 +29,7 @@ from floe.storage.object_store import ObjectStoreClient, gcs_store
 
 pytestmark = [
     pytest.mark.gcs,
-    pytest.mark.skipif(
-        not os.environ.get("FLOE_GCS_EMULATOR"), reason="FLOE_GCS_EMULATOR not set"
-    ),
+    pytest.mark.skipif(not os.environ.get("FLOE_GCS_EMULATOR"), reason="FLOE_GCS_EMULATOR not set"),
 ]
 BUCKET = os.environ.get("FLOE_GCS_BUCKET", "warehouse")
 
@@ -83,13 +81,15 @@ class _XmlUploadShim(http.server.BaseHTTPRequestHandler):
             if copy_source:
                 # obstore percent-encodes both keys, as the JSON API's paths want them
                 source_bucket, _, source_key = copy_source.partition("/")
-                path = f"/storage/v1/b/{source_bucket}/o/{source_key}/copyTo/b/{bucket}/o/{key}"  # fmt: skip
+                path = f"/storage/v1/b/{source_bucket}/o/{source_key}/copyTo/b/{bucket}/o/{key}"
             else:
                 query |= {"uploadType": "media", "name": urllib.parse.unquote(key)}
                 path = f"/upload/storage/v1/b/{bucket}/o"
             method, path = "POST", f"{path}?{urllib.parse.urlencode(query)}"
-        headers = {k: v for k, v in self.headers.items() if k.lower() not in ("host", "connection", "content-length")}  # fmt: skip
-        request = urllib.request.Request(self.upstream + path, body if method == "POST" else None, headers, method=method)  # fmt: skip
+        headers = {k: v for k, v in self.headers.items() if k.lower() not in ("host", "connection", "content-length")}
+        request = urllib.request.Request(
+            self.upstream + path, body if method == "POST" else None, headers, method=method
+        )
         try:
             response = urllib.request.urlopen(request)
             status = response.status
@@ -97,11 +97,15 @@ class _XmlUploadShim(http.server.BaseHTTPRequestHandler):
             # 412 on a failed precondition, as the XML API answers
             response, status = e, e.code
         data = response.read()
-        out = [(k, v) for k, v in response.headers.items() if k.lower() not in ("content-length", "connection", "transfer-encoding")]  # fmt: skip
+        out = [
+            (k, v)
+            for k, v in response.headers.items()
+            if k.lower() not in ("content-length", "connection", "transfer-encoding")
+        ]
         if self.command == "PUT" and not copy_source and status == 200:
             # the XML API answers an upload with headers only
             created: dict[str, Any] = json.loads(data)
-            out += [("ETag", f'"{created["etag"]}"'), ("x-goog-generation", str(created["generation"]))]  # fmt: skip
+            out += [("ETag", f'"{created["etag"]}"'), ("x-goog-generation", str(created["generation"]))]
             data = b""
         self.send_response(status)
         for k, v in out:
@@ -120,9 +124,18 @@ class _XmlUploadShim(http.server.BaseHTTPRequestHandler):
 def endpoint(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
     """The shim's URL, with `GOOGLE_SERVICE_ACCOUNT` pointing at a throwaway key."""
     key = tmp_path_factory.mktemp("gcs") / "key.pem"
-    subprocess.run(["openssl", "genpkey", "-algorithm", "RSA", "-out", str(key)], check=True, capture_output=True)  # fmt: skip
+    subprocess.run(["openssl", "genpkey", "-algorithm", "RSA", "-out", str(key)], check=True, capture_output=True)
     account = key.with_name("service-account.json")
-    account.write_text(json.dumps({"type": "service_account", "client_email": "floe-it@example.iam.gserviceaccount.com", "private_key_id": "it", "private_key": key.read_text()}))  # fmt: skip
+    account.write_text(
+        json.dumps(
+            {
+                "type": "service_account",
+                "client_email": "floe-it@example.iam.gserviceaccount.com",
+                "private_key_id": "it",
+                "private_key": key.read_text(),
+            }
+        )
+    )
     _XmlUploadShim.upstream = os.environ["FLOE_GCS_EMULATOR"].rstrip("/")
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _XmlUploadShim)
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -164,7 +177,7 @@ def test_conditional_create_replace_and_stale(gcs: ObjectStoreClient) -> None:
 def test_list_matches_the_raw_prefix_not_a_directory(gcs: ObjectStoreClient) -> None:
     """The bug class where listing matches `in/data_` and `in` by key prefix, as S3 does."""
     p = f"it-{uuid.uuid4().hex}"
-    for name in ("in/data_1.csv", "in/data_2.csv", "in/other.csv", "in/sub/data_3.csv", "inbox/x.csv"):  # fmt: skip
+    for name in ("in/data_1.csv", "in/data_2.csv", "in/other.csv", "in/sub/data_3.csv", "inbox/x.csv"):
         gcs.write(gcs.resolve_uri(f"{p}/{name}"), b"id\n1\n")
     assert [r.key for r in gcs.list(f"{p}/in/data_")] == [
         f"{p}/in/data_1.csv",
@@ -196,9 +209,7 @@ def test_csv_on_gcs_to_parquet_on_gcs_then_an_incremental_skip(
     assert pl.read_parquet(io.BytesIO(part.body)).height == 2
     stored = gcs.read(gcs.resolve_uri(f"{prefix}/runs/d/run_r1/d/orders/run.json"))
     assert stored is not None
-    assert [f["input_file"] for f in json.loads(stored.body)["files"]] == [
-        f"gs://{BUCKET}/{prefix}/in/a.csv"
-    ]
+    assert [f["input_file"] for f in json.loads(stored.body)["files"]] == [f"gs://{BUCKET}/{prefix}/in/a.csv"]
     again = run(config, parse_config(config), run_id="r2")
     assert again.summary["results"]["files_skipped"] == 1
     assert gcs.read(gcs.resolve_uri(f"{prefix}/in/.floe/state/d/orders/state.json"))

@@ -51,9 +51,7 @@ def setup(
 ) -> Any:
     (tmp_path / "in").mkdir(exist_ok=True)
     (tmp_path / "in" / "orders.csv").write_text("id\n1\n2\n")
-    (tmp_path / "config.yml").write_text(
-        CONFIG.format(mode=mode, severity=severity, src=src, state=state)
-    )
+    (tmp_path / "config.yml").write_text(CONFIG.format(mode=mode, severity=severity, src=src, state=state))
     return parse_config(tmp_path / "config.yml").entities[0]
 
 
@@ -77,7 +75,7 @@ def test_second_run_skips_the_ingested_file(tmp_path: Path) -> None:
     assert list(state(tmp_path)["files"]) == [first["files"][0]["input_file"]]
 
 
-def test_failed_run_releases_its_claims(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+def test_failed_run_releases_its_claims(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     entity = setup(tmp_path)
 
     def boom(*_: Any) -> None:
@@ -91,11 +89,13 @@ def test_failed_run_releases_its_claims(tmp_path: Path, monkeypatch: pytest.Monk
     assert go(entity, tmp_path, "r2").report["results"]["files_skipped"] == 0
 
 
-def test_a_failure_after_the_sink_commit_promotes_the_written_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+def test_a_failure_after_the_sink_commit_promotes_the_written_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Once the rows are in the sink, a later failure must not release the claims (a rerun would append them again)."""
     setup(tmp_path)
     config = tmp_path / "config.yml"
-    config.write_text(config.read_text().replace("    sink:", "    sink:\n      write_mode: append"))  # fmt: skip
+    config.write_text(config.read_text().replace("    sink:", "    sink:\n      write_mode: append"))
     entity = parse_config(config).entities[0]
 
     def boom(*_: Any, **__: Any) -> None:
@@ -123,16 +123,14 @@ def test_aborted_run_releases_its_claims(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("mode", ["append", "overwrite"])
-def test_an_abort_promotes_the_files_written_before_it(
-    tmp_path: Path, mode: str
-) -> None:
+def test_an_abort_promotes_the_files_written_before_it(tmp_path: Path, mode: str) -> None:
     """a's rows are written before b aborts; once b is fixed, the rerun holds a's rows once.
 
     `append` promotes a, so the rerun skips it; `overwrite` releases a, so the rerun rebuilds from both.
     """
     setup(tmp_path, severity="abort")
     config = tmp_path / "config.yml"
-    config.write_text(config.read_text().replace("    sink:", f"    sink:\n      write_mode: {mode}"))  # fmt: skip
+    config.write_text(config.read_text().replace("    sink:", f"    sink:\n      write_mode: {mode}"))
     entity = parse_config(config).entities[0]
     (tmp_path / "in/orders.csv").unlink()
     (tmp_path / "in/a.csv").write_text("id\n1\n2\n")
@@ -152,20 +150,22 @@ def test_an_abort_promotes_the_files_written_before_it(
     assert sorted(accepted["id"].to_list()) == [1, 2, 3]
 
 
-def test_on_changed_file_fail_fails_the_changed_file_and_promotes_the_others(tmp_path: Path) -> None:  # fmt: skip
+def test_on_changed_file_fail_fails_the_changed_file_and_promotes_the_others(tmp_path: Path) -> None:
     """#1367: the changed file is `failed` unread, so the entity fails; the new file's rows are written, so it is promoted."""
     setup(tmp_path, state="incremental: {on_changed_file: fail}")
     config = tmp_path / "config.yml"
-    config.write_text(config.read_text().replace("    sink:", "    sink:\n      write_mode: append"))  # fmt: skip
+    config.write_text(config.read_text().replace("    sink:", "    sink:\n      write_mode: append"))
     entity = parse_config(config).entities[0]
     go(entity, tmp_path, "r1")
     recorded = state(tmp_path)["files"]
     (tmp_path / "in/orders.csv").write_text("id\n1\n2\n3\n")
     (tmp_path / "in/new.csv").write_text("id\n4\n")
     report = go(entity, tmp_path, "r2").report
-    changed, new = (next(f for f in report["files"] if f["input_file"].endswith(n)) for n in ("orders.csv", "new.csv"))  # fmt: skip
-    assert (changed["status"], changed["skip_reason"]) == ("failed", "already_ingested_changed")  # fmt: skip
-    assert changed["mismatch"]["warning"].startswith("entity.name=orders incremental.on_changed_file=fail previously ingested file changed: ")  # fmt: skip
+    changed, new = (next(f for f in report["files"] if f["input_file"].endswith(n)) for n in ("orders.csv", "new.csv"))
+    assert (changed["status"], changed["skip_reason"]) == ("failed", "already_ingested_changed")
+    assert changed["mismatch"]["warning"].startswith(
+        "entity.name=orders incremental.on_changed_file=fail previously ingested file changed: "
+    )
     assert (changed["validation"]["errors"], changed["validation"]["warnings"]) == (
         1,
         0,
@@ -190,28 +190,22 @@ def test_on_changed_file_fail_fails_the_changed_file_and_promotes_the_others(tmp
 )
 def test_default_state_location(tmp_path: Path, src: str, expected: str) -> None:
     entity = setup(tmp_path, src=src)
-    assert (
-        incremental_module.state_uri(entity, tmp_path)[0]
-        == f"local://{tmp_path / expected}"
-    )
+    assert incremental_module.state_uri(entity, tmp_path)[0] == f"local://{tmp_path / expected}"
 
 
 def test_state_path_is_local_and_relative_to_the_config(tmp_path: Path) -> None:
     entity = setup(tmp_path, state="state: {path: s/x.json}")
-    assert (
-        incremental_module.state_uri(entity, tmp_path)[0]
-        == f"local://{tmp_path / 's/x.json'}"
-    )
+    assert incremental_module.state_uri(entity, tmp_path)[0] == f"local://{tmp_path / 's/x.json'}"
     remote = setup(tmp_path, state="state: {path: 's3://b/x.json'}")
     with pytest.raises(FloeConfigError, match="must be a local path"):
         incremental_module.state_uri(remote, tmp_path)
 
 
-def test_claims_are_renewed_while_the_entity_runs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+def test_claims_are_renewed_while_the_entity_runs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     entity = setup(tmp_path)
     renewed: list[str] = []
 
-    def fake_renew(_client: object, _uri: str, run_id: str, _claimed: object, held: object = ()) -> list[str]:  # fmt: skip
+    def fake_renew(_client: object, _uri: str, run_id: str, _claimed: object, held: object = ()) -> list[str]:
         renewed.append(run_id)
         return []
 
@@ -260,13 +254,13 @@ def test_glob_with_a_parent_directory_component_resolves(tmp_path: Path) -> None
     assert go(entity, tmp_path, "r1").report["results"]["files_total"] == 1
 
 
-@pytest.mark.parametrize(("mode", "moved"), [("archive", True), ("none", True), ("file", False)])  # fmt: skip
-def test_archive_follows_rust_archive_enabled(tmp_path: Path, mode: str, moved: bool) -> None:  # fmt: skip
+@pytest.mark.parametrize(("mode", "moved"), [("archive", True), ("none", True), ("file", False)])
+def test_archive_follows_rust_archive_enabled(tmp_path: Path, mode: str, moved: bool) -> None:
     """Only `archive`, or `none` with `sink.archive`, moves the source (Rust `archive_enabled()`)."""
     setup(tmp_path, mode=mode)
     config = tmp_path / "config.yml"
-    config.write_text(config.read_text().replace("      rejected:", "      archive: {path: ./arch}\n      rejected:"))  # fmt: skip
-    archived = go(parse_config(config).entities[0], tmp_path, "r1").report["files"][0]["output"]["archived_path"]  # fmt: skip
+    config.write_text(config.read_text().replace("      rejected:", "      archive: {path: ./arch}\n      rejected:"))
+    archived = go(parse_config(config).entities[0], tmp_path, "r1").report["files"][0]["output"]["archived_path"]
     assert (tmp_path / "in/orders.csv").exists() is not moved
     if moved:
         assert Path(archived).parent == tmp_path / "arch/orders"
@@ -275,11 +269,11 @@ def test_archive_follows_rust_archive_enabled(tmp_path: Path, mode: str, moved: 
         assert archived is None
 
 
-def test_a_failed_parquet_write_leaves_the_input_unarchived(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+def test_a_failed_parquet_write_leaves_the_input_unarchived(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Archiving waits for the sink commit, so a failed write loses no rows."""
     setup(tmp_path, mode="archive")
     config = tmp_path / "config.yml"
-    config.write_text(config.read_text().replace("      rejected:", "      archive: {path: ./arch}\n      rejected:"))  # fmt: skip
+    config.write_text(config.read_text().replace("      rejected:", "      archive: {path: ./arch}\n      rejected:"))
 
     def boom(*_: Any) -> None:
         raise FloeRunError("commit failed")
@@ -297,10 +291,7 @@ def test_bare_source_filename_roots_the_state_in_the_config_dir(tmp_path: Path) 
     (tmp_path / "orders.csv").write_text("id\n1\n")
     go(entity, tmp_path, "r1")
     assert (tmp_path / ".floe/state/d/orders/state.json").exists()
-    assert (
-        go(entity, tmp_path, "r2").report["files"][0]["skip_reason"]
-        == "already_ingested"
-    )
+    assert go(entity, tmp_path, "r2").report["files"][0]["skip_reason"] == "already_ingested"
 
 
 def _overlap(tmp_path: Path, sink: str) -> Any:
@@ -308,10 +299,13 @@ def _overlap(tmp_path: Path, sink: str) -> Any:
     (tmp_path / "in/orders.csv").unlink()
     (tmp_path / "in/part-00000.parquet").write_bytes(b"input")
     config = tmp_path / "config.yml"
-    text = config.read_text().replace("format: csv, path: ./in, options: {header: true, separator: \",\"}", "format: parquet, path: ./in/part-00000.parquet")  # fmt: skip
-    text = text.replace("path: ./out/accepted", f"path: {sink}")  # fmt: skip
+    text = config.read_text().replace(
+        'format: csv, path: ./in, options: {header: true, separator: ","}',
+        "format: parquet, path: ./in/part-00000.parquet",
+    )
+    text = text.replace("path: ./out/accepted", f"path: {sink}")
     text = text.replace("    sink:\n", "    sink:\n      write_mode: overwrite\n")
-    config.write_text(text.replace("      rejected:", "      archive: {path: ./arch}\n      rejected:"))  # fmt: skip
+    config.write_text(text.replace("      rejected:", "      archive: {path: ./arch}\n      rejected:"))
     return parse_config(config).entities[0]
 
 
@@ -321,7 +315,7 @@ def test_a_sink_over_the_source_fails_before_any_write(tmp_path: Path) -> None:
     with pytest.raises(FloeConfigError, match="lies under sink.accepted.path"):
         go(entity, tmp_path, "r1")
     assert (tmp_path / "in/part-00000.parquet").read_bytes() == b"input"
-    assert sorted(p.name for p in (tmp_path / "in").iterdir()) == ["part-00000.parquet"]  # fmt: skip
+    assert sorted(p.name for p in (tmp_path / "in").iterdir()) == ["part-00000.parquet"]
     assert not (tmp_path / "arch").exists()
 
 
@@ -349,7 +343,7 @@ def test_merge_modes_skip_the_entity_while_another_run_holds_a_live_claim(
     first = held.claim([_file("orders.csv")], Emitter(None, "run-a"))
     assert len(first[0]) == 1  # run-a is alive and holds orders.csv
     mine = Incremental(entity, tmp_path, "run-b")
-    pending, reports = mine.claim([_file("newer.csv")], Emitter(None, "run-b"))  # fmt: skip
+    pending, reports = mine.claim([_file("newer.csv")], Emitter(None, "run-b"))
     held.release()
     mine.release()
     assert (pending == []) is skipped
@@ -373,7 +367,7 @@ def test_overlap_is_judged_by_where_a_symlink_lands(tmp_path: Path) -> None:
         refuse("e", f"local://{sink}", [file(f"{tmp_path}/into/x.parquet")])
 
 
-def test_a_failed_renewal_emits_a_heartbeat_failed_warning(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+def test_a_failed_renewal_emits_a_heartbeat_failed_warning(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     entity = setup(tmp_path)
     events: list[dict[str, Any]] = []
 
@@ -398,11 +392,15 @@ def test_a_failed_renewal_emits_a_heartbeat_failed_warning(tmp_path: Path, monke
     assert beats[0]["entity"] == "orders" and "store down" in beats[0]["message"]
 
 
-def test_a_run_whose_reprocess_claim_was_taken_over_does_not_commit(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+def test_a_run_whose_reprocess_claim_was_taken_over_does_not_commit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """#1626: A's claim expires mid-read, B takes it over and promotes a later correction; A must not commit its stale rows."""
     setup(tmp_path)
     config = tmp_path / "config.yml"
-    config.write_text(config.read_text().replace("    source:", "    incremental: {on_changed_file: reprocess}\n    source:"))  # fmt: skip
+    config.write_text(
+        config.read_text().replace("    source:", "    incremental: {on_changed_file: reprocess}\n    source:")
+    )
     entity = parse_config(config).entities[0]
     src = tmp_path / "in/orders.csv"
     go(entity, tmp_path, "r0")
@@ -423,7 +421,7 @@ def test_a_run_whose_reprocess_claim_was_taken_over_does_not_commit(tmp_path: Pa
     monkeypatch.setattr(entity_module, "run_file", stall)
     with pytest.raises(FloeRunError, match="another run took over"):
         go(entity, tmp_path, "rA")
-    assert pl.read_parquet(tmp_path / "out/accepted/*.parquet")["id"].to_list() == [4, 5]  # fmt: skip
+    assert pl.read_parquet(tmp_path / "out/accepted/*.parquet")["id"].to_list() == [4, 5]
     after = state(tmp_path)
     assert after["claims"] == {}
     assert after["files"][f"local://{src}"]["size"] == src.stat().st_size
@@ -442,7 +440,7 @@ def _shared(tmp_path: Path) -> dict[str, Any]:
     return json.loads((tmp_path / "shared/state.json").read_text())
 
 
-def test_1665_a_state_reused_with_another_accepted_sink_fails_closed(tmp_path: Path) -> None:  # fmt: skip
+def test_1665_a_state_reused_with_another_accepted_sink_fails_closed(tmp_path: Path) -> None:
     entity = setup(tmp_path)
     go(entity, tmp_path, "r1")
     before = (tmp_path / "in/.floe/state/d/orders/state.json").read_bytes()
@@ -451,14 +449,17 @@ def test_1665_a_state_reused_with_another_accepted_sink_fails_closed(tmp_path: P
         "accepted": f"local://{tmp_path / 'out/accepted'}",
     }
     moved = _rewire(tmp_path, "path: ./out/accepted}", "path: ./out/b/}")
-    with pytest.raises(FloeRunError, match=r"incremental state is bound to .*out/accepted.*not this run's .*out/b\".*floe state reset --entity orders") as err:  # fmt: skip
+    with pytest.raises(
+        FloeRunError,
+        match=r"incremental state is bound to .*out/accepted.*not this run's .*out/b\".*floe state reset --entity orders",
+    ) as err:
         go(moved, tmp_path, "r2")
     assert err.value.code == "run_state_conflict"
     assert (tmp_path / "in/.floe/state/d/orders/state.json").read_bytes() == before
     assert not (tmp_path / "out/b").exists()
 
 
-def test_1665_a_state_reused_with_another_source_root_fails_closed(tmp_path: Path) -> None:  # fmt: skip
+def test_1665_a_state_reused_with_another_source_root_fails_closed(tmp_path: Path) -> None:
     entity = setup(tmp_path, state=SHARED)
     go(entity, tmp_path, "r1")
     before = (tmp_path / "shared/state.json").read_bytes()
@@ -471,7 +472,7 @@ def test_1665_a_state_reused_with_another_source_root_fails_closed(tmp_path: Pat
     assert (tmp_path / "shared/state.json").read_bytes() == before
 
 
-def test_1665_the_same_config_with_a_trailing_slash_keeps_its_binding(tmp_path: Path) -> None:  # fmt: skip
+def test_1665_the_same_config_with_a_trailing_slash_keeps_its_binding(tmp_path: Path) -> None:
     entity = setup(tmp_path, state=SHARED)
     go(entity, tmp_path, "r1")
     same = _rewire(tmp_path, "path: ./in,", "path: in/,")
@@ -479,7 +480,7 @@ def test_1665_the_same_config_with_a_trailing_slash_keeps_its_binding(tmp_path: 
     assert go(same, tmp_path, "r2").report["results"]["files_skipped"] == 1
 
 
-def test_1665_another_file_in_a_single_file_sources_directory_keeps_its_binding(tmp_path: Path) -> None:  # fmt: skip
+def test_1665_another_file_in_a_single_file_sources_directory_keeps_its_binding(tmp_path: Path) -> None:
     """A single-file source is bound to its directory, as its default state is."""
     entity = setup(tmp_path, src="./in/orders.csv")
     go(entity, tmp_path, "r1")
@@ -489,7 +490,7 @@ def test_1665_another_file_in_a_single_file_sources_directory_keeps_its_binding(
     assert go(other, tmp_path, "r2").report["results"]["files_total"] == 1
 
 
-def test_1665_a_missing_extensionless_single_file_keeps_its_binding(tmp_path: Path) -> None:  # fmt: skip
+def test_1665_a_missing_extensionless_single_file_keeps_its_binding(tmp_path: Path) -> None:
     """With the file absent its root can't be probed: an empty listing with no window to narrow it does not check."""
     (tmp_path / "in").mkdir()
     (tmp_path / "in/orders").write_text("id\n1\n")
@@ -515,21 +516,21 @@ def test_1665_an_unbound_state_is_bound_on_its_next_write(tmp_path: Path) -> Non
 
 
 @pytest.mark.parametrize("how", ["reset", "full_refresh"])
-def test_1665_a_reset_or_a_full_refresh_rebinds_the_state(tmp_path: Path, how: str) -> None:  # fmt: skip
+def test_1665_a_reset_or_a_full_refresh_rebinds_the_state(tmp_path: Path, how: str) -> None:
     entity = setup(tmp_path)
     go(entity, tmp_path, "r1")
     moved = _rewire(tmp_path, "path: ./out/accepted}", "path: ./out/b}")
     if how == "reset":
-        reset(LocalClient(), f"local://{tmp_path / 'in/.floe/state/d/orders/state.json'}", "orders")  # fmt: skip
+        reset(LocalClient(), f"local://{tmp_path / 'in/.floe/state/d/orders/state.json'}", "orders")
         go(moved, tmp_path, "r2")
     else:
-        run(tmp_path / "config.yml", parse_config(tmp_path / "config.yml"), full_refresh=True)  # fmt: skip
+        run(tmp_path / "config.yml", parse_config(tmp_path / "config.yml"), full_refresh=True)
     assert state(tmp_path)["binding"]["accepted"] == f"local://{tmp_path / 'out/b'}"
     assert pl.read_parquet(tmp_path / "out/b")["id"].to_list() == [1, 2]
     assert go(moved, tmp_path, "r3").report["results"]["files_skipped"] == 1
 
 
-def test_1665_a_failed_full_refresh_keeps_the_old_binding(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+def test_1665_a_failed_full_refresh_keeps_the_old_binding(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     entity = setup(tmp_path)
     go(entity, tmp_path, "r1")
     bound = state(tmp_path)["binding"]

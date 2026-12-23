@@ -15,9 +15,7 @@ def col(name: str, type_: str = "string", **extra: object) -> dict[str, object]:
     return {"name": name, "type": type_, **extra}
 
 
-def kinds(
-    old: dict[str, object] | None, new: dict[str, object] | None
-) -> list[tuple[str, str]]:
+def kinds(old: dict[str, object] | None, new: dict[str, object] | None) -> list[tuple[str, str]]:
     return [(c.kind, c.path) for c in classify(old, new)]
 
 
@@ -51,9 +49,7 @@ def test_identical_is_empty() -> None:
 
 
 def test_type_change_is_breaking() -> None:
-    assert kinds(entity(col("a", "int64")), entity(col("a", "string"))) == [
-        ("breaking", "schema.columns[a].type")
-    ]
+    assert kinds(entity(col("a", "int64")), entity(col("a", "string"))) == [("breaking", "schema.columns[a].type")]
 
 
 def test_source_resource_change_is_breaking() -> None:
@@ -66,9 +62,7 @@ def test_source_resource_change_is_breaking() -> None:
 
 def test_missing_table_is_breaking_and_new_table_additive() -> None:
     e = entity(col("a"))
-    assert classify(e, None) == [
-        Change("breaking", "table", "table removed from workbook")
-    ]
+    assert classify(e, None) == [Change("breaking", "table", "table removed from workbook")]
     assert [c.kind for c in classify(None, e)] == ["additive"]
     assert classify(None, None) == []
 
@@ -83,9 +77,7 @@ def test_nullable_changes() -> None:
 def test_new_column_nullability() -> None:
     old = entity(col("a"))
     assert kinds(old, entity(col("a"), col("b"))) == [("additive", "schema.columns[b]")]
-    assert kinds(old, entity(col("a"), col("b", nullable=False))) == [
-        ("tightening", "schema.columns[b]")
-    ]
+    assert kinds(old, entity(col("a"), col("b", nullable=False))) == [("tightening", "schema.columns[b]")]
 
 
 def test_bounds_narrowed_and_widened() -> None:
@@ -165,9 +157,7 @@ def test_column_override_removal_resolves_entity_rule_override() -> None:
     new = entity(col("a", "int64"))
     for e in (old, new):
         e["policy"] = {"severity": "reject", "rule_severity": {"out_of_range": "abort"}}
-    assert kinds(old, new) == [
-        ("tightening", "schema.columns[a].rule_severity.out_of_range")
-    ]
+    assert kinds(old, new) == [("tightening", "schema.columns[a].rule_severity.out_of_range")]
 
 
 def test_source_column_change_is_breaking() -> None:

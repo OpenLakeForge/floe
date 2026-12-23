@@ -61,17 +61,11 @@ def test_summary_matches_recorded(case: str, tmp_path: Path) -> None:
     prefix = run_dir("reports/report", "ID", domain) + "/"
     path = Path(run_dir(str(tmp_path / "report"), RUN_ID, domain))
     written = {p.relative_to(path).as_posix(): p for p in path.rglob("*.json")}
-    assert set(written) == {
-        k.removeprefix(prefix) for k in expected if k.startswith(prefix)
-    }
+    assert set(written) == {k.removeprefix(prefix) for k in expected if k.startswith(prefix)}
     name = f"{prefix}run.summary.json"
-    actual = normalize(
-        json.loads(written["run.summary.json"].read_text()), str(tmp_path)
-    )
+    actual = normalize(json.loads(written["run.summary.json"].read_text()), str(tmp_path))
     assert isinstance(actual, dict)
-    actual["tool"]["version"] = (
-        "0.7.0"  # the Rust release that was recorded; Python versions itself
-    )
+    actual["tool"]["version"] = "0.7.0"  # the Rust release that was recorded; Python versions itself
     assert comparable(name, json.dumps(actual)) == comparable(name, expected[name])
     for path, text in texts.items():
         assert written[f"{path}/run.json"].read_text() == text.removesuffix("\n")
@@ -90,15 +84,11 @@ def test_summary_matches_recorded(case: str, tmp_path: Path) -> None:
         ([], 0, ("success", 0)),
     ],
 )
-def test_run_outcome(
-    statuses: list[str], warnings: int, outcome: tuple[str, int]
-) -> None:
+def test_run_outcome(statuses: list[str], warnings: int, outcome: tuple[str, int]) -> None:
     assert run_outcome(statuses, warnings) == outcome
 
 
-def _report(
-    name: str, file_status: str, warnings: int = 0
-) -> tuple[str, dict[str, Any]]:
+def _report(name: str, file_status: str, warnings: int = 0) -> tuple[str, dict[str, Any]]:
     keys = (
         "files_total",
         "files_skipped",
@@ -185,9 +175,7 @@ def test_summary_config_metadata_and_overwrite(tmp_path: Path) -> None:
     ("exceeded", "outcome"),
     [(True, ("aborted", 2)), (False, ("rejected", 0)), (None, ("rejected", 0))],
 )
-def test_entity_outcome_aborts_only_above_max_rejection_rate(
-    exceeded: bool | None, outcome: tuple[str, int]
-) -> None:
+def test_entity_outcome_aborts_only_above_max_rejection_rate(exceeded: bool | None, outcome: tuple[str, int]) -> None:
     _, report = _report("a", "rejected")
-    report["policy"] = {} if exceeded is None else {"max_rejection_rate_exceeded": exceeded}  # fmt: skip
+    report["policy"] = {} if exceeded is None else {"max_rejection_rate_exceeded": exceeded}
     assert entity_outcome(report) == outcome

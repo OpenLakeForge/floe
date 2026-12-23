@@ -35,9 +35,7 @@ def go(tmp_path: Path, fmt: str, body: str, mtime: int) -> None:
     (tmp_path / "in").mkdir(exist_ok=True)
     source = tmp_path / "in/e.csv"
     source.write_text(body)
-    os.utime(
-        source, (mtime, mtime)
-    )  # another input hash, as a new file in the next run
+    os.utime(source, (mtime, mtime))  # another input hash, as a new file in the next run
     path = tmp_path / "config.yml"
     path.write_text(CONFIG.format(fmt=fmt))
     run(path, parse_config(path, {}))
@@ -49,7 +47,7 @@ def parts(tmp_path: Path, fmt: str) -> list[Path]:
 
 
 @pytest.mark.parametrize("fmt", ["csv", "parquet"])
-def test_overwrite_entity_keeps_the_earlier_runs_rejected_parts(tmp_path: Path, fmt: str) -> None:  # fmt: skip
+def test_overwrite_entity_keeps_the_earlier_runs_rejected_parts(tmp_path: Path, fmt: str) -> None:
     go(tmp_path, fmt, "id\n1\nx\n", 1_700_000_000)
     first = parts(tmp_path, fmt)
     go(tmp_path, fmt, "id\n2\ny\n", 1_700_000_100)
@@ -59,7 +57,7 @@ def test_overwrite_entity_keeps_the_earlier_runs_rejected_parts(tmp_path: Path, 
 
 
 @pytest.mark.parametrize("fmt", ["csv", "parquet"])
-def test_a_retry_of_the_same_input_rewrites_its_rejected_part(tmp_path: Path, fmt: str) -> None:  # fmt: skip
+def test_a_retry_of_the_same_input_rewrites_its_rejected_part(tmp_path: Path, fmt: str) -> None:
     go(tmp_path, fmt, "id\n1\nx\n", 1_700_000_000)
     first = parts(tmp_path, fmt)
     go(tmp_path, fmt, "id\n1\nx\n", 1_700_000_000)

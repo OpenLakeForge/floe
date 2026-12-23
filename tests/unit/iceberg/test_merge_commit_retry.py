@@ -53,13 +53,9 @@ from floe.iceberg.merge import (
     stage_batch,
 )
 
-SCHEMA = Schema(
-    NestedField(1, "id", LongType(), required=True), NestedField(2, "v", StringType())
-)
+SCHEMA = Schema(NestedField(1, "id", LongType(), required=True), NestedField(2, "v", StringType()))
 ARROW = pa.schema([pa.field("id", pa.int64(), nullable=False), ("v", pa.string())])
-NOT_FOUND = {
-    "error": {"message": "not found", "type": "NotFoundException", "code": 404}
-}
+NOT_FOUND = {"error": {"message": "not found", "type": "NotFoundException", "code": 404}}
 
 
 class RestCatalog:
@@ -70,9 +66,7 @@ class RestCatalog:
         self.metadata: TableMetadata | None = None
         self.lock = threading.Lock()
         self.commits: list[int] = []  # the status of every commit request
-        self.gate: threading.Barrier | None = (
-            None  # holds the first commits until every writer arrives
-        )
+        self.gate: threading.Barrier | None = None  # holds the first commits until every writer arrives
         self.reject = 0  # commits answered 409 before the next one goes through
 
     def table(self) -> dict[str, Any]:
@@ -104,11 +98,11 @@ class RestCatalog:
                 if self.reject:
                     self.reject -= 1
                     raise CommitFailedException("rejected")
-                for r in TypeAdapter(list[TableRequirement]).validate_python(body["requirements"]):  # fmt: skip
+                for r in TypeAdapter(list[TableRequirement]).validate_python(body["requirements"]):
                     r.validate(self.metadata)
             except CommitFailedException as e:
                 self.commits.append(409)
-                return 409, {"error": {"message": str(e), "type": "CommitFailedException", "code": 409}}  # fmt: skip
+                return 409, {"error": {"message": str(e), "type": "CommitFailedException", "code": 409}}
             updates = TypeAdapter(list[TableUpdate]).validate_python(body["updates"])
             self.metadata = update_table_metadata(self.metadata, tuple(updates))
             self.commits.append(200)
@@ -139,18 +133,13 @@ def server(tmp_path: Path) -> Iterator[tuple[RestCatalog, CatalogDefinition]]:
             elif path == "/v1/namespaces" and method == "POST":
                 self.reply(200, {"namespace": body["namespace"], "properties": {}})
             elif re.fullmatch(r"/v1/namespaces/\w+", path):
-                self.reply(
-                    200, {"namespace": [path.rsplit("/", 1)[1]], "properties": {}}
-                )
+                self.reply(200, {"namespace": [path.rsplit("/", 1)[1]], "properties": {}})
             elif re.fullmatch(r"/v1/namespaces/\w+/tables", path):
                 self.reply(200, catalog.create(body))
-            elif (
-                re.fullmatch(r"/v1/namespaces/\w+/tables/\w+", path)
-                and method == "POST"
-            ):
+            elif re.fullmatch(r"/v1/namespaces/\w+/tables/\w+", path) and method == "POST":
                 self.reply(*catalog.commit(body))  # a PyIceberg commit
             elif re.fullmatch(r"/v1/namespaces/\w+/tables/\w+", path):
-                self.reply(*((200, catalog.table()) if catalog.metadata else (404, NOT_FOUND)))  # fmt: skip
+                self.reply(*((200, catalog.table()) if catalog.metadata else (404, NOT_FOUND)))
             elif path == "/v1/transactions/commit":
                 self.reply(*catalog.commit(body["table-changes"][0]))
             else:
@@ -232,7 +221,7 @@ def test_duckdb_raises_the_commit_conflict_and_does_not_retry_it(
     def writer(value: str) -> Any:
         def write(con: duckdb.DuckDBPyConnection, _: Table) -> None:
             (tmp_path / value).mkdir()
-            files = stage_batch(tmp_path / value, reader((7, value)), table.spec(), table.schema())  # fmt: skip
+            files = stage_batch(tmp_path / value, reader((7, value)), table.spec(), table.schema())
             run_merge(con, count, merge, files)
 
         return write
@@ -265,7 +254,7 @@ def test_concurrent_scd1_merges_inserting_one_key_end_with_one_row(
     results = race(definition, [writer("x"), writer("y")])
     assert not [r for r in results if isinstance(r, Exception)], results
     # the loser's counts are recomputed on the fresh table: its insert became an update
-    assert sorted((r.inserted_count, r.updated_count) for r in results) == [(0, 1), (1, 0)]  # fmt: skip
+    assert sorted((r.inserted_count, r.updated_count) for r in results) == [(0, 1), (1, 0)]
     assert len(rows(table)) == 1
     assert sorted(catalog.commits) == [200, 200, 409]
 
@@ -315,9 +304,7 @@ def test_each_scd2_attempt_stamps_its_own_time(
         pytest.raises(FloeRunError, match="conflicted 5 times in a row"),
     ):
         merge_scd2(con, table, reader((7, "x")), ["id"], system_columns=system)
-    assert (
-        len(stamps) == 5
-    )  # a retry reusing the first attempt's time could close a rival's newer version
+    assert len(stamps) == 5  # a retry reusing the first attempt's time could close a rival's newer version
 
 
 def test_scd1_merge_inserts_updates_and_skips_unchanged_rows(
@@ -331,9 +318,9 @@ def test_scd1_merge_inserts_updates_and_skips_unchanged_rows(
         second = merge_scd1(con, table, reader((2, "B"), (3, "c")), ["id"])
         rerun = merge_scd1(con, table, reader((2, "B"), (3, "c")), ["id"])
         ignored = merge_scd1(con, table, reader((1, "z")), ["id"], {"v"})
-    counts = [(r.inserted_count, r.updated_count) for r in (first, second, rerun, ignored)]  # fmt: skip
+    counts = [(r.inserted_count, r.updated_count) for r in (first, second, rerun, ignored)]
     assert counts == [(2, 0), (1, 1), (0, 0), (0, 0)]
-    assert sorted((r["id"], r["v"]) for r in rows(table)) == [(1, "a"), (2, "B"), (3, "c")]  # fmt: skip
+    assert sorted((r["id"], r["v"]) for r in rows(table)) == [(1, "a"), (2, "B"), (3, "c")]
 
 
 def test_scd2_merge_closes_the_changed_version_and_inserts_the_new_one(
@@ -353,11 +340,11 @@ def test_scd2_merge_closes_the_changed_version_and_inserts_the_new_one(
     with open_duckdb(definition) as con:
         merge_scd2(con, table, reader((1, "a")), ["id"], system_columns=system)
         again = merge_scd2(con, table, reader((1, "a")), ["id"], system_columns=system)
-        changed = merge_scd2(con, table, reader((1, "b")), ["id"], system_columns=system)  # fmt: skip
+        changed = merge_scd2(con, table, reader((1, "b")), ["id"], system_columns=system)
     assert (again.inserted_count, again.closed_count) == (0, 0)
     assert catalog.commits == [200, 200]  # a merge with no changes commits nothing
     assert (changed.inserted_count, changed.closed_count) == (1, 1)
-    history = sorted((r["v"], r["is_current"], r["valid_to"] is None) for r in rows(table))  # fmt: skip
+    history = sorted((r["v"], r["is_current"], r["valid_to"] is None) for r in rows(table))
     assert history == [("a", False, False), ("b", True, True)]
 
 
@@ -399,7 +386,7 @@ def test_a_commit_before_the_scd2_merge_reruns_it_on_the_fresh_table(
     with open_duckdb(definition) as con:
         merge_scd2(con, table, reader((1, "old")), ["id"], system_columns=system)
         raced: Any = RacedConnection(con)
-        result = merge_scd2(raced, table, reader((1, "new"), (2, "new")), ["id"], system_columns=system)  # fmt: skip
+        result = merge_scd2(raced, table, reader((1, "new"), (2, "new")), ["id"], system_columns=system)
     assert catalog.commits == [
         200,
         200,

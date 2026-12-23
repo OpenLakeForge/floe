@@ -24,9 +24,7 @@ def columns(entity: dict[object, object]) -> list[tuple[object, ...]]:
 
 def test_csv_sniffs_the_separator_and_infers_types(tmp_path: Path) -> None:
     path = tmp_path / "cust.csv"
-    path.write_text(
-        "id;name;active;amt;d\n1;Alice;true;1.5;2024-01-01\n2;;false;2;2024-01-02\n"
-    )
+    path.write_text("id;name;active;amt;d\n1;Alice;true;1.5;2024-01-01\n2;;false;2;2024-01-02\n")
     entity, fmt, _ = infer_entity(str(path), None, None, None, None, None)
     assert fmt == "csv"
     assert entity["name"] == "cust"
@@ -95,12 +93,8 @@ def test_xlsx_infers_raw_string_columns_from_the_first_sheet(tmp_path: Path) -> 
     assert columns(entity) == [("sku", "string", False), ("quantity", "string", True)]
 
 
-@pytest.mark.parametrize(
-    "invalid", [False, True], ids=["empty-sheet", "invalid-workbook"]
-)
-def test_xlsx_unreadable_workbooks_raise_typed_errors(
-    tmp_path: Path, invalid: bool
-) -> None:
+@pytest.mark.parametrize("invalid", [False, True], ids=["empty-sheet", "invalid-workbook"])
+def test_xlsx_unreadable_workbooks_raise_typed_errors(tmp_path: Path, invalid: bool) -> None:
     path = tmp_path / "orders.xlsx"
     if invalid:
         path.write_bytes(b"not an Excel workbook")
@@ -111,9 +105,7 @@ def test_xlsx_unreadable_workbooks_raise_typed_errors(
     assert (error.value.code, error.value.rule) == ("io_read_error", "xlsx_read_error")
 
 
-def test_xlsx_missing_extra_reports_install_hint(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_xlsx_missing_extra_reports_install_hint(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     path = tmp_path / "orders.xlsx"
     path.touch()
     monkeypatch.setitem(sys.modules, "fastexcel", None)

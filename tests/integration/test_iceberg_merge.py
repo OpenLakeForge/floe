@@ -154,17 +154,12 @@ def catalog(monkeypatch: pytest.MonkeyPatch) -> Catalog:
     return open_catalog(CATALOG, STORAGE)
 
 
-def create(
-    catalog: Catalog, layout: str, schema: Schema, data: pa.Table
-) -> Iterator[Table]:
+def create(catalog: Catalog, layout: str, schema: Schema, data: pa.Table) -> Iterator[Table]:
     if not catalog.namespace_exists(NAMESPACE):
         catalog.create_namespace(NAMESPACE)
     name = f"m{uuid.uuid4().hex[:8]}"
     spec = PartitionSpec(
-        *(
-            PartitionField(source, 1000 + i, transform, f"p{i}")
-            for i, (source, transform) in enumerate(LAYOUTS[layout])
-        )
+        *(PartitionField(source, 1000 + i, transform, f"p{i}") for i, (source, transform) in enumerate(LAYOUTS[layout]))
     )
     created = catalog.create_table((NAMESPACE, name), schema, partition_spec=spec)
     created.append(data)
@@ -179,9 +174,7 @@ def table(request: pytest.FixtureRequest, catalog: Catalog) -> Iterator[Table]:
 
 def test_scd1_golden_then_rerun_changes_nothing(catalog: Catalog, table: Table) -> None:
     con = open_duckdb(CATALOG, STORAGE)  # opened before the schema change on purpose
-    table, _ = ensure_table(
-        catalog, NAMESPACE, table.name()[1], WIDER, "e", schema_evolution="add_columns"
-    )
+    table, _ = ensure_table(catalog, NAMESPACE, table.name()[1], WIDER, "e", schema_evolution="add_columns")
     commits = len(table.metadata.metadata_log)
     batch = arrow(BATCH_ARROW, BATCH)
 
@@ -216,7 +209,7 @@ def test_ignored_columns_keep_target_values(catalog: Catalog, table: Table) -> N
 def test_a_full_refresh_replaces_a_merged_table(catalog: Catalog, table: Table) -> None:
     """A `merge_scd1` full refresh writes as `overwrite` over a merge-on-read table, in one commit."""
     con = open_duckdb(CATALOG, STORAGE)
-    merge_scd1(con, table, arrow(ARROW, [(1, "a2", 11.0, D(2026, 1, 1), "eu")]).to_reader(), ["id"])  # fmt: skip
+    merge_scd1(con, table, arrow(ARROW, [(1, "a2", 11.0, D(2026, 1, 1), "eu")]).to_reader(), ["id"])
     commits = len(table.metadata.metadata_log)
     inputs = [(1, "a3", 12.0, D(2026, 1, 1), "eu"), (9, "z", None, D(2026, 1, 9), "us")]
 
@@ -235,30 +228,35 @@ SYSTEM = [
     NestedField(8, "__floe_valid_to", TimestampType(), required=False),
 ]
 SCD2_SCHEMA = Schema(*SCHEMA.fields, *SYSTEM)
-SCD2_WIDER = Schema(*SCD2_SCHEMA.fields, NestedField(9, "tier", StringType(), required=False))  # fmt: skip
-SCD2_ARROW = ARROW.append(pa.field("__floe_is_current", pa.bool_(), nullable=False)).append(pa.field("__floe_valid_from", pa.timestamp("us"), nullable=False)).append(pa.field("__floe_valid_to", pa.timestamp("us")))  # fmt: skip
+SCD2_WIDER = Schema(*SCD2_SCHEMA.fields, NestedField(9, "tier", StringType(), required=False))
+SCD2_ARROW = (
+    ARROW.append(pa.field("__floe_is_current", pa.bool_(), nullable=False))
+    .append(pa.field("__floe_valid_from", pa.timestamp("us"), nullable=False))
+    .append(pa.field("__floe_valid_to", pa.timestamp("us")))
+)
 T0, T_HIST, T = dt.datetime(2026, 1, 1), dt.datetime(2025, 12, 1), "T"
-SCD2_TARGET = [(*r, True, T0, None) for r in TARGET] + [(1, "a-old", 1.0, D(2025, 12, 1), "eu", False, T_HIST, T0)]  # fmt: skip
-SCD2_EXPECTED = sorted([
-    (1, "a-old", 1.0, D(2025, 12, 1), "eu", False, T_HIST, T0, None),
-    (1, "a", 10.0, D(2026, 1, 1), "eu", True, T0, None, None),
-    (3, "c", 30.0, D(2026, 1, 3), "us", True, T0, None, None),
-    (6, "f", None, D(2026, 1, 6), "eu", True, T0, None, None),
-    (2, "b", 20.0, D(2026, 1, 2), "eu", False, T0, T, None),
-    (4, "d", 40.0, D(2026, 1, 4), "us", False, T0, T, None),
-    (7, "g", None, D(2026, 1, 7), "us", False, T0, T, None),
-    (2, "b2", 20.0, D(2026, 1, 2), "us", True, T, None, None),
-    (4, "d", 40.0, D(2026, 1, 4), "us", True, T, None, "gold"),
-    (5, "e", 50.0, D(2026, 1, 5), "eu", True, T, None, "silver"),
-    (7, "g", 70.0, D(2026, 1, 7), "us", True, T, None, None),
-], key=repr)  # fmt: skip
+SCD2_TARGET = [(*r, True, T0, None) for r in TARGET] + [(1, "a-old", 1.0, D(2025, 12, 1), "eu", False, T_HIST, T0)]
+SCD2_EXPECTED = sorted(
+    [
+        (1, "a-old", 1.0, D(2025, 12, 1), "eu", False, T_HIST, T0, None),
+        (1, "a", 10.0, D(2026, 1, 1), "eu", True, T0, None, None),
+        (3, "c", 30.0, D(2026, 1, 3), "us", True, T0, None, None),
+        (6, "f", None, D(2026, 1, 6), "eu", True, T0, None, None),
+        (2, "b", 20.0, D(2026, 1, 2), "eu", False, T0, T, None),
+        (4, "d", 40.0, D(2026, 1, 4), "us", False, T0, T, None),
+        (7, "g", None, D(2026, 1, 7), "us", False, T0, T, None),
+        (2, "b2", 20.0, D(2026, 1, 2), "us", True, T, None, None),
+        (4, "d", 40.0, D(2026, 1, 4), "us", True, T, None, "gold"),
+        (5, "e", 50.0, D(2026, 1, 5), "eu", True, T, None, "silver"),
+        (7, "g", 70.0, D(2026, 1, 7), "us", True, T, None, None),
+    ],
+    key=repr,
+)
 
 
 @pytest.fixture(params=list(LAYOUTS))
 def scd2_table(request: pytest.FixtureRequest, catalog: Catalog) -> Iterator[Table]:
-    yield from create(
-        catalog, request.param, SCD2_SCHEMA, arrow(SCD2_ARROW, SCD2_TARGET)
-    )
+    yield from create(catalog, request.param, SCD2_SCHEMA, arrow(SCD2_ARROW, SCD2_TARGET))
 
 
 def read_scd2(table: Table) -> list[tuple[Any, ...]]:
@@ -267,17 +265,12 @@ def read_scd2(table: Table) -> list[tuple[Any, ...]]:
     stamps = {v for r in rows for v in r[6:8] if v not in (None, T0, T_HIST)}
     assert len(stamps) <= 1 and all(s > T0 for s in stamps)
     return sorted(
-        (
-            tuple(T if i in (6, 7) and v in stamps else v for i, v in enumerate(r))
-            for r in rows
-        ),
+        (tuple(T if i in (6, 7) and v in stamps else v for i, v in enumerate(r)) for r in rows),
         key=repr,
     )
 
 
-def test_scd2_golden_then_rerun_changes_nothing(
-    catalog: Catalog, scd2_table: Table
-) -> None:
+def test_scd2_golden_then_rerun_changes_nothing(catalog: Catalog, scd2_table: Table) -> None:
     con = open_duckdb(CATALOG, STORAGE)
     table, _ = ensure_table(
         catalog,
@@ -293,13 +286,11 @@ def test_scd2_golden_then_rerun_changes_nothing(
     result = merge_scd2(con, table, batch.to_reader(), ["id"])
 
     assert read_scd2(table) == SCD2_EXPECTED
-    assert (
-        len(table.metadata.metadata_log) == commits + 1
-    )  # one catalog commit, per-bucket too
+    assert len(table.metadata.metadata_log) == commits + 1  # one catalog commit, per-bucket too
     current = table.current_snapshot()
     assert current is not None and result.write.snapshot_id == current.snapshot_id
     assert result.write.files_written >= 1
-    counts = (result.inserted_count, result.updated_count, result.closed_count, result.unchanged_count)  # fmt: skip
+    counts = (result.inserted_count, result.updated_count, result.closed_count, result.unchanged_count)
     assert counts == (4, 3, 3, 2)
     assert_files_hold_their_partition(table)
 

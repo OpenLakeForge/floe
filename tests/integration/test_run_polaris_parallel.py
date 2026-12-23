@@ -67,9 +67,7 @@ def project(tmp_path: Path, tag: str, plan: dict[str, str]) -> tuple[Path, RootC
     for k, (name, table) in enumerate(plan.items()):
         (tmp_path / "in" / name).mkdir(parents=True)
         ids = range(k * ROWS, (k + 1) * ROWS)
-        (tmp_path / "in" / name / "a.csv").write_text(
-            "id\n" + "".join(f"{i}\n" for i in ids)
-        )
+        (tmp_path / "in" / name / "a.csv").write_text("id\n" + "".join(f"{i}\n" for i in ids))
         text += ENTITY.format(name=name, table=table, tag=tag)
     path = tmp_path / "config.yml"
     path.write_text(text + "report: {path: ./report}\n")
@@ -82,18 +80,22 @@ def test_entities_on_different_tables_and_on_one_table_all_commit_exact_rows(
     monkeypatch.setenv("AWS_ACCESS_KEY_ID", "spike")
     monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "spike-s3-secret")
     tag = f"par{uuid.uuid4().hex[:8]}"
-    plan = {f"e{k}": f"{tag}_t{k}" for k in range(6)} | {"s1": f"{tag}_shared", "s2": f"{tag}_shared", "s3": f"{tag}_shared"}  # fmt: skip
+    plan = {f"e{k}": f"{tag}_t{k}" for k in range(6)} | {
+        "s1": f"{tag}_shared",
+        "s2": f"{tag}_shared",
+        "s3": f"{tag}_shared",
+    }
     path, root = project(tmp_path, tag, plan)
     try:
         out = run(path, root, workers=4)
-        assert [r["entity"]["name"] for r in out.entity_reports] == [f"{tag}.{n}" for n in plan]  # fmt: skip
+        assert [r["entity"]["name"] for r in out.entity_reports] == [f"{tag}.{n}" for n in plan]
         assert {r["files"][0]["status"] for r in out.entity_reports} == {"success"}
         assert out.summary["run"]["status"] == "success"
         catalog = open_catalog(root.catalogs.definitions[0], None)  # pyright: ignore[reportOptionalMemberAccess] -- the config declares a catalog
         for table in set(plan.values()):
             want = ROWS * list(plan.values()).count(table)
-            assert catalog.load_table((tag, table)).scan().to_arrow().num_rows == want  # fmt: skip
-            assert len(catalog.load_table((tag, table)).scan().to_arrow().column("id").unique()) == want  # fmt: skip
+            assert catalog.load_table((tag, table)).scan().to_arrow().num_rows == want
+            assert len(catalog.load_table((tag, table)).scan().to_arrow().column("id").unique()) == want
     finally:
         catalog = open_catalog(root.catalogs.definitions[0], None)  # pyright: ignore[reportOptionalMemberAccess] -- as above
         for table in set(plan.values()):

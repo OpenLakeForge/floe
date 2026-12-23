@@ -62,17 +62,11 @@ CATALOG = (
         ),
         (
             "{columns: [{name: id, type: string}], normalize_columns: {strategy: ' lower'}}",
-            (
-                "schema.normalize_columns.strategy= lower is unsupported "
-                "(allowed: snake_case, lower, camel_case, none)"
-            ),
+            ("schema.normalize_columns.strategy= lower is unsupported (allowed: snake_case, lower, camel_case, none)"),
         ),
         (
             f"{{{COLS}, mismatch: {{extra_columns: fill_nulls}}}}",
-            (
-                "schema.mismatch.extra_columns=fill_nulls is unsupported "
-                "(allowed: reject_file, ignore)"
-            ),
+            ("schema.mismatch.extra_columns=fill_nulls is unsupported (allowed: reject_file, ignore)"),
         ),
         (f"{{{COLS}, primary_key: []}}", "schema.primary_key must not be empty"),
         (
@@ -206,10 +200,7 @@ def test_output_column_name_collision_fails_validation(tmp_path: Path) -> None:
     schema = f"{{columns: {columns}, normalize_columns: {{enabled: true}}}}"
     with pytest.raises(FloeConfigError) as err:
         check(tmp_path, schema)
-    assert (
-        str(err.value)
-        == "entity.name=orders output column name collision: a and A -> a"
-    )
+    assert str(err.value) == "entity.name=orders output column name collision: a and A -> a"
     assert err.value.code == "config_duplicate"
 
 
@@ -350,12 +341,12 @@ UNITY = (
 )
 
 
-def unity_sink(delta: str = "{catalog: u, schema: s, table: t}", fmt: str = "delta", storage: str = "s") -> str:  # fmt: skip
+def unity_sink(delta: str = "{catalog: u, schema: s, table: t}", fmt: str = "delta", storage: str = "s") -> str:
     return f"{{accepted: {{format: {fmt}, path: out, storage: {storage}, delta: {delta}}}}}"
 
 
 def test_delta_unity_accepted(tmp_path: Path) -> None:
-    check(tmp_path, f"{{{COLS}}}", sink=unity_sink("{schema: s, table: t}"), catalogs=UNITY)  # fmt: skip
+    check(tmp_path, f"{{{COLS}}}", sink=unity_sink("{schema: s, table: t}"), catalogs=UNITY)
 
 
 @pytest.mark.parametrize(
@@ -408,7 +399,7 @@ def test_delta_unity_accepted(tmp_path: Path) -> None:
         ),
     ],
 )
-def test_delta_unity_errors(tmp_path: Path, sink: str, message: str, code: str) -> None:  # fmt: skip
+def test_delta_unity_errors(tmp_path: Path, sink: str, message: str, code: str) -> None:
     with pytest.raises(FloeConfigError) as err:
         check(tmp_path, f"{{{COLS}}}", sink=sink, catalogs=UNITY)
     assert str(err.value) == f"entity.name=orders {message}"
@@ -418,19 +409,26 @@ def test_delta_unity_errors(tmp_path: Path, sink: str, message: str, code: str) 
 def test_delta_unity_needs_a_catalog_or_a_default(tmp_path: Path) -> None:
     catalogs = UNITY.replace("default: u, ", "")
     with pytest.raises(FloeConfigError) as err:
-        check(tmp_path, f"{{{COLS}}}", sink=unity_sink("{schema: s, table: t}"), catalogs=catalogs)  # fmt: skip
-    assert str(err.value) == "entity.name=orders sink.accepted.delta.catalog is required when no catalogs.default is set"  # fmt: skip
+        check(tmp_path, f"{{{COLS}}}", sink=unity_sink("{schema: s, table: t}"), catalogs=catalogs)
+    assert (
+        str(err.value) == "entity.name=orders sink.accepted.delta.catalog is required when no catalogs.default is set"
+    )
 
 
 def test_delta_rejects_add_columns(tmp_path: Path) -> None:
     schema = f"{{{COLS}, schema_evolution: {{mode: add_columns}}}}"
     with pytest.raises(FloeConfigError) as err:
         check(tmp_path, schema, sink="{accepted: {format: delta, path: out}}")
-    assert str(err.value) == "entity.name=orders schema.schema_evolution.mode=add_columns requires sink.accepted.format=iceberg"  # fmt: skip
+    assert (
+        str(err.value)
+        == "entity.name=orders schema.schema_evolution.mode=add_columns requires sink.accepted.format=iceberg"
+    )
 
 
 def test_scd2_column_collides_with_normalised_schema_name(tmp_path: Path) -> None:
-    sink = "{write_mode: merge_scd2, accepted: {format: iceberg, path: out, merge: {scd2: {valid_to_column: valid_to}}}}"
+    sink = (
+        "{write_mode: merge_scd2, accepted: {format: iceberg, path: out, merge: {scd2: {valid_to_column: valid_to}}}}"
+    )
     schema = "{columns: [{name: Valid To, type: string}], normalize_columns: {enabled: true}, primary_key: [Valid To]}"
     with pytest.raises(FloeConfigError, match="valid_to_column=valid_to collides"):
         check(tmp_path, schema, sink=sink)
@@ -445,15 +443,11 @@ def test_d26_iceberg_requires_catalog(tmp_path: Path) -> None:
     with pytest.raises(FloeConfigError) as err:
         check(tmp_path, f"{{{COLS}}}", sink="{accepted: {format: iceberg, path: out}}")
     assert str(err.value) == (
-        "entity.name=orders sink.accepted.format=iceberg requires "
-        "sink.accepted.iceberg with a catalog in 0.8"
+        "entity.name=orders sink.accepted.format=iceberg requires sink.accepted.iceberg with a catalog in 0.8"
     )
 
 
-PART = (
-    ", partitioning: {pattern: 'raw/{yyyy}/{MM}/{dd}/{batch}',"
-    " date_column: ingest_date, batch_column: batch_id}"
-)
+PART = ", partitioning: {pattern: 'raw/{yyyy}/{MM}/{dd}/{batch}', date_column: ingest_date, batch_column: batch_id}"
 
 
 def test_d28_derived_columns_are_schema_columns(tmp_path: Path) -> None:
@@ -472,7 +466,9 @@ def test_d28_derived_columns_are_not_json_selectors(tmp_path: Path) -> None:
 
 
 def test_d28_derived_columns_need_partitioning(tmp_path: Path) -> None:
-    sink = "{accepted: {format: iceberg, path: out, iceberg: {}, partition_spec: [{column: ingest_date, transform: day}]}}"
+    sink = (
+        "{accepted: {format: iceberg, path: out, iceberg: {}, partition_spec: [{column: ingest_date, transform: day}]}}"
+    )
     with pytest.raises(FloeConfigError, match="column=ingest_date references unknown"):
         check(tmp_path, f"{{{COLS}}}", sink=sink, catalogs=CATALOG)
 
@@ -531,15 +527,16 @@ def test_d28_partitioning_errors(tmp_path: Path, block: str, message: str) -> No
     assert str(err.value) == f"entity.name=orders {message}"
 
 
-def test_d28_a_derived_column_clashes_with_a_normalised_schema_column(tmp_path: Path) -> None:  # fmt: skip
+def test_d28_a_derived_column_clashes_with_a_normalised_schema_column(tmp_path: Path) -> None:
     """`Ingest Date` normalises to `ingest_date`, the derived column's name."""
-    schema = "{columns: [{name: id, type: string}, {name: Ingest Date, type: string}], normalize_columns: {enabled: true}}"  # fmt: skip
+    schema = (
+        "{columns: [{name: id, type: string}, {name: Ingest Date, type: string}], normalize_columns: {enabled: true}}"
+    )
     part = ", partitioning: {pattern: '{yyyy}/{MM}/{dd}', date_column: ingest_date}"
     with pytest.raises(FloeConfigError) as err:
         check(tmp_path, schema, partitioning=part)
     assert str(err.value) == (
-        "entity.name=orders source.partitioning.date_column=ingest_date "
-        "is already a column in schema.columns"
+        "entity.name=orders source.partitioning.date_column=ingest_date is already a column in schema.columns"
     )
 
 
@@ -562,9 +559,7 @@ def test_decimal_with_precision_and_scale_is_accepted(tmp_path: Path) -> None:
         ("decimal(-4,2)", "is unsupported"),
     ],
 )
-def test_bare_or_invalid_decimal_is_rejected(
-    tmp_path: Path, kind: str, message: str
-) -> None:
+def test_bare_or_invalid_decimal_is_rejected(tmp_path: Path, kind: str, message: str) -> None:
     with pytest.raises(FloeConfigError, match=message.replace("(", r"\(")):
         check(tmp_path, f"{{columns: [{{name: amt, type: '{kind}'}}]}}")
 
@@ -585,9 +580,7 @@ def test_1153_rejected_parquet_validates(tmp_path: Path) -> None:
         ),
     ],
 )
-def test_1153_rejected_errors(
-    tmp_path: Path, fmt: str, schema: str, message: str
-) -> None:
+def test_1153_rejected_errors(tmp_path: Path, fmt: str, schema: str, message: str) -> None:
     sink = f"{{accepted: {{format: parquet, path: out}}, rejected: {{format: {fmt}, path: rej}}}}"
     with pytest.raises(FloeConfigError) as err:
         check(tmp_path, f"{{{schema}}}", sink=sink)
@@ -598,10 +591,13 @@ def test_1166_reserved_prefix_applies_to_the_normalized_output_name(
     tmp_path: Path,
 ) -> None:
     sink = "{accepted: {format: parquet, path: out}, rejected: {format: parquet, path: rej}}"
-    schema = "normalize_columns: {enabled: true, strategy: lower}, columns: [{name: __FLOE_RUN_ID, type: string}]"  # fmt: skip
+    schema = "normalize_columns: {enabled: true, strategy: lower}, columns: [{name: __FLOE_RUN_ID, type: string}]"
     with pytest.raises(FloeConfigError) as err:
         check(tmp_path, f"{{{schema}}}", sink=sink)
-    assert str(err.value) == "entity.name=orders schema.columns[0].name=__FLOE_RUN_ID normalizes to __floe_run_id, which is reserved (names starting with __floe_ are reserved when sink.rejected is set)"  # fmt: skip
+    assert (
+        str(err.value)
+        == "entity.name=orders schema.columns[0].name=__FLOE_RUN_ID normalizes to __floe_run_id, which is reserved (names starting with __floe_ are reserved when sink.rejected is set)"
+    )
 
 
 ICEBERG_ACCEPTED = "accepted: {format: iceberg, path: out, iceberg: {catalog: c}}"
@@ -635,11 +631,9 @@ def test_1158_rejected_iceberg_validates(tmp_path: Path) -> None:
         ),
     ],
 )
-def test_1158_rejected_iceberg_errors(
-    tmp_path: Path, catalogs: str, extra: str, message: str
-) -> None:
+def test_1158_rejected_iceberg_errors(tmp_path: Path, catalogs: str, extra: str, message: str) -> None:
     with pytest.raises(FloeConfigError) as err:
-        check(tmp_path, f"{{{COLS}}}", sink=rejected_sink(extra), catalogs=catalogs + "\n")  # fmt: skip
+        check(tmp_path, f"{{{COLS}}}", sink=rejected_sink(extra), catalogs=catalogs + "\n")
     assert str(err.value) == f"entity.name=orders {message}"
 
 
@@ -672,18 +666,26 @@ WAREHOUSE = (
 )
 
 
-def test_rejected_location_and_path_are_compared_in_the_same_storage(tmp_path: Path) -> None:  # fmt: skip
+def test_rejected_location_and_path_are_compared_in_the_same_storage(tmp_path: Path) -> None:
     """The same string names two places when the warehouse storage (S3) is not the rejected one (local)."""
     same = ", iceberg: {table: dlq, location: rej}"
-    check(tmp_path, f"{{{COLS}}}", sink=rejected_sink(", storage: loc" + same), catalogs=WAREHOUSE + "\n")  # fmt: skip
+    check(tmp_path, f"{{{COLS}}}", sink=rejected_sink(", storage: loc" + same), catalogs=WAREHOUSE + "\n")
     with pytest.raises(FloeConfigError) as err:
-        check(tmp_path, f"{{{COLS}}}", sink=rejected_sink(", storage: s" + same), catalogs=WAREHOUSE + "\n")  # fmt: skip
-    assert str(err.value) == "entity.name=orders sink.rejected.iceberg.location must differ from sink.rejected.path (raw file copies are written to the path)"  # fmt: skip
+        check(tmp_path, f"{{{COLS}}}", sink=rejected_sink(", storage: s" + same), catalogs=WAREHOUSE + "\n")
+    assert (
+        str(err.value)
+        == "entity.name=orders sink.rejected.iceberg.location must differ from sink.rejected.path (raw file copies are written to the path)"
+    )
 
 
 def test_compare_columns_is_refused_for_merge_scd1(tmp_path: Path) -> None:
-    sink = "{write_mode: merge_scd1, accepted: {format: iceberg, path: out, iceberg: {}, merge: {compare_columns: [amt]}}}"  # fmt: skip
-    with pytest.raises(FloeConfigError, match=r"entity.name=orders sink.accepted.merge.compare_columns with sink.write_mode=merge_scd1 is not supported \(see CHANGELOG\)"):  # fmt: skip
+    sink = (
+        "{write_mode: merge_scd1, accepted: {format: iceberg, path: out, iceberg: {}, merge: {compare_columns: [amt]}}}"
+    )
+    with pytest.raises(
+        FloeConfigError,
+        match=r"entity.name=orders sink.accepted.merge.compare_columns with sink.write_mode=merge_scd1 is not supported \(see CHANGELOG\)",
+    ):
         check(tmp_path, f"{{{COLS}, primary_key: [id]}}", sink=sink, catalogs=CATALOG)
 
 
@@ -724,21 +726,26 @@ ADLS = "storages: {{default: s, definitions: [{{name: s, type: adls{fields}}}]}}
         ),
     ],
 )
-def test_an_adls_storage_requires_account_and_container(tmp_path: Path, fields: str, message: str) -> None:  # fmt: skip
+def test_an_adls_storage_requires_account_and_container(tmp_path: Path, fields: str, message: str) -> None:
     with pytest.raises(FloeConfigError) as err:
         check(tmp_path, f"{{{COLS}}}", catalogs=ADLS.format(fields=fields))
     assert str(err.value) == message and err.value.code == "config_missing_key"
 
 
-def test_adls_is_accepted_for_parquet_and_iceberg_and_refused_for_delta(tmp_path: Path) -> None:  # fmt: skip
+def test_adls_is_accepted_for_parquet_and_iceberg_and_refused_for_delta(tmp_path: Path) -> None:
     adls = ADLS.format(fields=", account: a, container: c")
     sink = "{accepted: {format: parquet, path: out, storage: s}}"
     check(tmp_path, f"{{{COLS}}}", sink=sink, catalogs=adls)
     with pytest.raises(FloeConfigError) as err:
-        check(tmp_path, f"{{{COLS}}}", sink=sink.replace("parquet", "delta"), catalogs=adls)  # fmt: skip
-    assert str(err.value) == "entity.name=orders sink.accepted.format=delta is not supported on adls storage yet"  # fmt: skip
-    catalogs = adls + "catalogs: {default: c, definitions: [{name: c, type: rest, uri: u}]}\n"  # fmt: skip
-    check(tmp_path, f"{{{COLS}}}", sink=sink.replace("parquet", "iceberg").replace("}}", ", iceberg: {}}}"), catalogs=catalogs)  # fmt: skip
+        check(tmp_path, f"{{{COLS}}}", sink=sink.replace("parquet", "delta"), catalogs=adls)
+    assert str(err.value) == "entity.name=orders sink.accepted.format=delta is not supported on adls storage yet"
+    catalogs = adls + "catalogs: {default: c, definitions: [{name: c, type: rest, uri: u}]}\n"
+    check(
+        tmp_path,
+        f"{{{COLS}}}",
+        sink=sink.replace("parquet", "iceberg").replace("}}", ", iceberg: {}}}"),
+        catalogs=catalogs,
+    )
 
 
 GCS = "storages: {{default: s, definitions: [{{name: s, type: gcs{fields}}}]}}\n"
@@ -751,25 +758,33 @@ def test_a_gcs_storage_requires_a_bucket(tmp_path: Path) -> None:
     assert err.value.code == "config_missing_key"
 
 
-def test_gcs_is_accepted_for_parquet_and_iceberg_and_refused_for_delta(tmp_path: Path) -> None:  # fmt: skip
+def test_gcs_is_accepted_for_parquet_and_iceberg_and_refused_for_delta(tmp_path: Path) -> None:
     gcs = GCS.format(fields=", bucket: b")
     sink = "{accepted: {format: parquet, path: out, storage: s}}"
     check(tmp_path, f"{{{COLS}}}", sink=sink, catalogs=gcs)
     with pytest.raises(FloeConfigError) as err:
-        check(tmp_path, f"{{{COLS}}}", sink=sink.replace("parquet", "delta"), catalogs=gcs)  # fmt: skip
-    assert str(err.value) == "entity.name=orders sink.accepted.format=delta is not supported on gcs storage yet"  # fmt: skip
-    catalogs = gcs + "catalogs: {default: c, definitions: [{name: c, type: rest, uri: u}]}\n"  # fmt: skip
-    check(tmp_path, f"{{{COLS}}}", sink=sink.replace("parquet", "iceberg").replace("}}", ", iceberg: {}}}"), catalogs=catalogs)  # fmt: skip
+        check(tmp_path, f"{{{COLS}}}", sink=sink.replace("parquet", "delta"), catalogs=gcs)
+    assert str(err.value) == "entity.name=orders sink.accepted.format=delta is not supported on gcs storage yet"
+    catalogs = gcs + "catalogs: {default: c, definitions: [{name: c, type: rest, uri: u}]}\n"
+    check(
+        tmp_path,
+        f"{{{COLS}}}",
+        sink=sink.replace("parquet", "iceberg").replace("}}", ", iceberg: {}}}"),
+        catalogs=catalogs,
+    )
 
 
 def test_rule_severity_scope(tmp_path: Path) -> None:
-    ok = "{primary_key: [id], columns: [{name: id, type: int64, rule_severity: {not_null: warn, cast_error: warn}}]}"  # fmt: skip
+    ok = "{primary_key: [id], columns: [{name: id, type: int64, rule_severity: {not_null: warn, cast_error: warn}}]}"
     check(tmp_path, ok)
     bad = ok.replace("primary_key: [id], ", "").replace("int64", "string")
     with pytest.raises(FloeConfigError) as err:
         check(tmp_path, bad)
     assert err.value.code == "config_conflict"
-    assert str(err.value) == "entity.name=orders schema.columns[name=id].rule_severity.cast_error is not applicable: a string column has no cast check"  # fmt: skip
+    assert (
+        str(err.value)
+        == "entity.name=orders schema.columns[name=id].rule_severity.cast_error is not applicable: a string column has no cast check"
+    )
 
 
 PREDICATE_COLUMNS = (
@@ -915,7 +930,7 @@ W = "schema.checks[name=x]"
         ),
     ],
 )
-def test_schema_checks_errors(tmp_path: Path, checks: str, code: str, message: str) -> None:  # fmt: skip
+def test_schema_checks_errors(tmp_path: Path, checks: str, code: str, message: str) -> None:
     with pytest.raises(FloeConfigError) as err:
         check(tmp_path, predicates(checks))
     assert (err.value.code, str(err.value)) == (code, f"entity.name=orders {message}")
@@ -925,16 +940,22 @@ def test_schema_checks_errors(tmp_path: Path, checks: str, code: str, message: s
 def test_schema_checks_refuse_builtin_names(tmp_path: Path, name: str) -> None:
     with pytest.raises(FloeConfigError) as err:
         check(tmp_path, predicates(f"{{name: {name}, left: amount, op: not_null}}"))
-    assert (err.value.code, str(err.value)) == ("config_conflict", f"entity.name=orders schema.checks[name={name}].name is reserved for a built-in rule")  # fmt: skip
+    assert (err.value.code, str(err.value)) == (
+        "config_conflict",
+        f"entity.name=orders schema.checks[name={name}].name is reserved for a built-in rule",
+    )
 
 
 def test_schema_checks_abort_needs_rejected_sink(tmp_path: Path) -> None:
     with pytest.raises(FloeConfigError) as err:
-        check(tmp_path, predicates("{name: x, left: amount, op: not_null, severity: abort}"))  # fmt: skip
-    assert (err.value.code, str(err.value)) == ("config_missing_key", "entity.name=orders sink.rejected is required when schema.checks[name=x].severity=abort")  # fmt: skip
+        check(tmp_path, predicates("{name: x, left: amount, op: not_null, severity: abort}"))
+    assert (err.value.code, str(err.value)) == (
+        "config_missing_key",
+        "entity.name=orders sink.rejected is required when schema.checks[name=x].severity=abort",
+    )
 
 
-def test_a_min_rows_abort_needs_no_rejected_sink_and_passes_the_pii_check(tmp_path: Path) -> None:  # fmt: skip
+def test_a_min_rows_abort_needs_no_rejected_sink_and_passes_the_pii_check(tmp_path: Path) -> None:
     policy = "{severity: warn, min_rows: 5, rule_severity: {min_rows: abort}}"
     pii = "  pii: {columns: [{name: id, strategy: hash}]}\n"
     check(tmp_path, f"{{{COLS}}}", policy=policy, extra=pii)
@@ -944,7 +965,7 @@ def test_min_rows_is_never_named_as_the_level_source(tmp_path: Path) -> None:
     policy = "{severity: warn, rule_severity: {min_rows: abort, unique: reject}}"
     with pytest.raises(FloeConfigError) as err:
         check(tmp_path, f"{{{COLS}}}", policy=policy)
-    assert str(err.value) == "entity.name=orders sink.rejected is required when policy.rule_severity.unique=reject"  # fmt: skip
+    assert str(err.value) == "entity.name=orders sink.rejected is required when policy.rule_severity.unique=reject"
 
 
 def _column_error(tmp_path: Path, column: str) -> FloeConfigError:
@@ -1064,7 +1085,7 @@ def test_value_checks_accepted(tmp_path: Path) -> None:
         ),
     ],
 )
-def test_value_check_errors(tmp_path: Path, column: str, code: str, message: str) -> None:  # fmt: skip
+def test_value_check_errors(tmp_path: Path, column: str, code: str, message: str) -> None:
     err = _column_error(tmp_path, column)
     assert (err.code, str(err)) == (code, f"entity.name=orders {message}")
 
@@ -1072,7 +1093,7 @@ def test_value_check_errors(tmp_path: Path, column: str, code: str, message: str
 def test_invalid_pattern_shows_the_polars_error(tmp_path: Path) -> None:
     err = _column_error(tmp_path, "{name: x, type: string, pattern: '('}")
     assert err.code == "config_invalid_value"
-    assert str(err).startswith("entity.name=orders schema.columns[name=x].pattern is invalid: ")  # fmt: skip
+    assert str(err).startswith("entity.name=orders schema.columns[name=x].pattern is invalid: ")
     assert "regex" in str(err)
 
 
@@ -1103,7 +1124,7 @@ UNFILLED = "has unfilled placeholder {{%s}} ({{VAR}} is filled only in the field
             "entity.name=orders state.path " + UNFILLED % "X",
         ),
     ],
-)  # fmt: skip
+)
 def test_1668_an_unfilled_placeholder_in_an_untemplated_field_fails(
     tmp_path: Path, sink: str, catalogs: str, message: str
 ) -> None:
@@ -1162,22 +1183,26 @@ def test_1668_data_literals_may_hold_double_braces(tmp_path: Path) -> None:
 def test_1668_an_unfilled_secret_is_named_never_quoted(tmp_path: Path) -> None:
     secret = "client_credentials:my-id:s3cr3t-{{TAIL}}"
     catalogs = CATALOG.replace("uri: u}", f"uri: u, credential: '{secret}'}}")
-    (tmp_path / "config.yml").write_text(catalogs + textwrap.dedent(f"""
+    (tmp_path / "config.yml").write_text(
+        catalogs
+        + textwrap.dedent(f"""
         version: "0.8"
         entities:
         - {{name: orders, source: {{format: csv, path: in.csv}}, sink: {{accepted: {{format: parquet, path: out}}}}, policy: {{severity: warn}}, schema: {{{COLS}}}}}
-        """))  # fmt: skip
+        """)
+    )
     with pytest.raises(FloeConfigError) as e:
         validate_config(parse_config(tmp_path / "config.yml"))
-    assert str(e.value) == "catalogs.definitions[name=c].credential has an unfilled placeholder ({{VAR}} is filled only in the fields listed in docs/guides/variables.md)"  # fmt: skip
+    assert (
+        str(e.value)
+        == "catalogs.definitions[name=c].credential has an unfilled placeholder ({{VAR}} is filled only in the fields listed in docs/guides/variables.md)"
+    )
     assert "s3cr3t" not in str(e.value) and "TAIL" not in str(e.value)
 
 
 def test_1668_a_local_storage_prefix_fails(tmp_path: Path) -> None:
-    storages = (
-        "storages: {default: w, definitions: [{name: w, type: local, prefix: p}]}"
-    )
+    storages = "storages: {default: w, definitions: [{name: w, type: local, prefix: p}]}"
     with pytest.raises(FloeConfigError) as e:
         check(tmp_path, f"{{{COLS}}}", catalogs=storages)
-    assert str(e.value) == "storages.definitions name=w prefix is not supported on local storage; put it in the path"  # fmt: skip
+    assert str(e.value) == "storages.definitions name=w prefix is not supported on local storage; put it in the path"
     assert e.value.code == "config_invalid_value"

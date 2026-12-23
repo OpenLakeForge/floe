@@ -101,7 +101,15 @@ def test_build_asset_check_results_maps_rule_schema_and_file_statuses() -> None:
     assert by_name["floe_unique"].passed is True
     assert by_name["floe_schema_mismatch"].passed is False
     assert by_name["floe_file_status"].passed is False
-    new_checks = ("floe_out_of_range", "floe_not_allowed", "floe_pattern_mismatch", "floe_length", "floe_min_rows_per_file", "floe_min_rows", "floe_row_predicates")  # fmt: skip
+    new_checks = (
+        "floe_out_of_range",
+        "floe_not_allowed",
+        "floe_pattern_mismatch",
+        "floe_length",
+        "floe_min_rows_per_file",
+        "floe_min_rows",
+        "floe_row_predicates",
+    )
     assert all(by_name[name].passed for name in new_checks)
 
     cast_meta = by_name["floe_cast_error"].metadata or {}
@@ -328,12 +336,19 @@ def _meta_value(value: Any) -> Any:
 
 
 def test_file_status_check_carries_the_rejection_threshold() -> None:
-    policy = {"severity": "reject", "max_rejection_rate": 0.25, "rejection_rate": 0.5, "max_rejection_rate_exceeded": True}  # fmt: skip
+    policy = {
+        "severity": "reject",
+        "max_rejection_rate": 0.25,
+        "rejection_rate": 0.5,
+        "max_rejection_rate_exceeded": True,
+    }
     finished = FloeRunFinished(run_id="run-4", status="aborted", exit_code=2, summary_uri=None)
     files = [{"status": "aborted", "mismatch": {"mismatch_action": "none"}, "validation": {"rules": []}}]
 
     def file_status(report: dict[str, Any]) -> Any:
-        checks = build_asset_check_results(asset_key=["sales", "orders"], entity_name="orders", finished=finished, entity_report=report)  # fmt: skip
+        checks = build_asset_check_results(
+            asset_key=["sales", "orders"], entity_name="orders", finished=finished, entity_report=report
+        )
         return next(c for c in checks if c.check_name == "floe_file_status")
 
     check = file_status({"files": files, "policy": policy})
@@ -374,7 +389,12 @@ def _checks_for(rules: list[dict[str, Any]], policy: dict[str, Any] | None = Non
 
 
 def test_out_of_range_rule_fails_its_own_check() -> None:
-    rule = {"rule": "out_of_range", "severity": "reject", "violations": 3, "columns": [{"column": "amount", "violations": 3}]}  # fmt: skip
+    rule = {
+        "rule": "out_of_range",
+        "severity": "reject",
+        "violations": 3,
+        "columns": [{"column": "amount", "violations": 3}],
+    }
     check = _checks_for([rule])["floe_out_of_range"]
     assert check.passed is False
     assert check.severity == AssetCheckSeverity.ERROR
@@ -461,9 +481,14 @@ def test_business_contract_manifest_checks() -> None:
     assets, _, _ = build_floe_asset_defs(manifest_path=str(fixture), runner=LocalRunner())
     check_keys = {k for a in assets for k in a.check_keys}
     business_rules = {
-        "floe_cast_error", "floe_not_null", "floe_unique", "floe_out_of_range",
-        "floe_not_allowed", "floe_pattern_mismatch", "floe_length",
-    }  # fmt: skip
+        "floe_cast_error",
+        "floe_not_null",
+        "floe_unique",
+        "floe_out_of_range",
+        "floe_not_allowed",
+        "floe_pattern_mismatch",
+        "floe_length",
+    }
     names = {e["name"] for e in manifest["entities"]}
     assert names == {"sales.customers", "sales.order_lines", "sales.orders"}
     for name in names:

@@ -53,9 +53,7 @@ SUMMARY = {
 
 
 def outcome() -> RunOutcome:
-    return RunOutcome(
-        "run-123", SUMMARY, None, "/tmp/reports", "/tmp/reports/run_run-123", [REPORT]
-    )
+    return RunOutcome("run-123", SUMMARY, None, "/tmp/reports", "/tmp/reports/run_run-123", [REPORT])
 
 
 def test_format_run_output_default_mode() -> None:
@@ -86,7 +84,7 @@ def test_format_run_output_quiet_mode_keeps_only_the_summary() -> None:
 
 
 def test_run_summary_line_keeps_the_s3_uri_intact() -> None:
-    s3 = RunOutcome("r1", SUMMARY, None, "s3://bucket/reports", "s3://bucket/reports/run_r1", [REPORT])  # fmt: skip
+    s3 = RunOutcome("r1", SUMMARY, None, "s3://bucket/reports", "s3://bucket/reports/run_r1", [REPORT])
     last = run_output(s3, [], "quiet", {}).splitlines()[-1]
     assert last == "Run summary: s3://bucket/reports/run_r1/run.summary.json"
 
@@ -108,9 +106,7 @@ def standalone(tmp_path: Path) -> Path:
     return tmp_path / "config.yml"
 
 
-def floe(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], *args: str
-) -> tuple[int, str, str]:
+def floe(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], *args: str) -> tuple[int, str, str]:
     monkeypatch.setattr(sys, "argv", ["floe", *args])
     code = main()
     out, err = capsys.readouterr()
@@ -156,7 +152,7 @@ def test_log_format_json_stdout_is_ndjson_only_and_summary_is_stderr(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     config = str(standalone(tmp_path))
-    code, out, err = floe(monkeypatch, capsys, "run", "-c", config, "--log-format", "json")  # fmt: skip
+    code, out, err = floe(monkeypatch, capsys, "run", "-c", config, "--log-format", "json")
     assert code == 0
     assert "Run summary:" in err
     events = [json.loads(line) for line in out.splitlines()]
@@ -230,9 +226,7 @@ def test_event_json_matches_the_rust_envelope() -> None:
 def test_console_keeps_the_timings_of_interleaved_entities_apart() -> None:
     console = Console("off", "r")
     for entity, name in (("a", "x.csv"), ("b", "y.csv"), ("a", "z.csv")):
-        console(
-            {"event": "file_finished", "entity": entity, "input": name, "elapsed_ms": 5}
-        )
+        console({"event": "file_finished", "entity": entity, "input": name, "elapsed_ms": 5})
     assert console.timings == {"a": {"x.csv": 5, "z.csv": 5}, "b": {"y.csv": 5}}
 
 

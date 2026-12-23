@@ -66,9 +66,7 @@ def test_readers(reader: Reader, good: object, bad: object, message: str) -> Non
     assert str(err.value) == message
 
 
-@pytest.mark.parametrize(
-    "reader", [opt_string, opt_bool, opt_u64, opt_vec_string, opt_vec_vec_string]
-)
+@pytest.mark.parametrize("reader", [opt_string, opt_bool, opt_u64, opt_vec_string, opt_vec_vec_string])
 def test_optional_readers_treat_absent_and_null_as_none(reader: Reader) -> None:
     assert reader({}, "k", "c") is None
     assert reader({"k": None}, "k", "c") is None

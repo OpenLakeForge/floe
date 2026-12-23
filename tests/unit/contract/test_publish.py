@@ -57,9 +57,7 @@ def test_created_file_that_now_exists_is_stale(tmp_path: Path) -> None:
     assert preflight(str(tmp_path), plan) == ["a.yml: changed since planning"]
 
 
-def test_staged_name_is_not_yml(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_staged_name_is_not_yml(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     (tmp_path / "b.yml").write_text("old")
     seen: list[str] = []
     link, replace = os.link, os.replace
@@ -113,10 +111,7 @@ def test_render_status_is_deterministic() -> None:
         _plan("c.yml", None, None, "blocked", "no"),
     ]
     assert render_status(plan) == (
-        "1 created, 0 updated, 1 unchanged, 1 blocked\n"
-        "unchanged a.yml\n"
-        "created   b.yml\n"
-        "blocked   c.yml: no"
+        "1 created, 0 updated, 1 unchanged, 1 blocked\nunchanged a.yml\ncreated   b.yml\nblocked   c.yml: no"
     )
 
 
@@ -150,9 +145,7 @@ def test_update_keeps_file_mode(tmp_path: Path) -> None:
     assert f.stat().st_mode & 0o777 == original_mode
 
 
-def test_staged_update_is_created_private(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_staged_update_is_created_private(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     f = tmp_path / "a.yml"
     f.write_text("old")
     f.chmod(0o600)
@@ -186,9 +179,7 @@ def test_unencodable_text_writes_nothing(tmp_path: Path) -> None:
     assert list(tmp_path.iterdir()) == []
 
 
-def test_update_works_without_fchmod(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_update_works_without_fchmod(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     f = tmp_path / "a.yml"
     f.write_text("old")
     f.chmod(0o640)

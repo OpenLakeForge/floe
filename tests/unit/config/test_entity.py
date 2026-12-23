@@ -50,13 +50,7 @@ def test_minimal_entity() -> None:
     assert parsed.sink.accepted.path == "out/accepted"
     assert parsed.policy.severity == "warn"
     assert [c.column_type for c in parsed.schema_.columns] == ["string", "number"]
-    assert (
-        parsed.metadata
-        is parsed.state
-        is parsed.pii
-        is parsed.schema_.schema_evolution
-        is None
-    )
+    assert parsed.metadata is parsed.state is parsed.pii is parsed.schema_.schema_evolution is None
 
 
 def test_full_entity() -> None:
@@ -74,11 +68,7 @@ def test_full_entity() -> None:
                 "unique_keys": [["id", "amt"]],
                 "columns": [{"name": "id", "source": "$.id", "type": "uint8"}],
             },
-            pii={
-                "columns": [
-                    {"name": "id", "strategy": " Mask ", "mask_pattern": "{first2}"}
-                ]
-            },
+            pii={"columns": [{"name": "id", "strategy": " Mask ", "mask_pattern": "{first2}"}]},
         )
     )
     assert parsed.incremental_mode == "file"
@@ -101,10 +91,7 @@ def test_full_entity() -> None:
 
 
 def test_choice_trims_rust_white_space_only() -> None:
-    assert (
-        parse_entity(entity(incremental_mode="\u00a0file\u3000")).incremental_mode
-        == "file"
-    )
+    assert parse_entity(entity(incremental_mode="\u00a0file\u3000")).incremental_mode == "file"
     # U+001C is not White_Space in Rust, so `trim()` keeps it and the value is rejected
     assert message(entity(incremental_mode="\x1cfile")) == (
         "unsupported value at entity.incremental_mode: \x1cfile (allowed: none, archive, file)"
@@ -236,11 +223,7 @@ def test_entity_errors(value: object, expected: str) -> None:
         ),
         # parse_schema_column_wrapper
         (
-            {
-                "schema": {
-                    "columns": [{"name": "id", "type": "string"}, {"name": "amt"}]
-                }
-            },
+            {"schema": {"columns": [{"name": "id", "type": "string"}, {"name": "amt"}]}},
             "schema.columns[1]: missing required field schema.columns.type",
         ),
         (  # accepted but never applied, now refused
@@ -295,9 +278,7 @@ def test_block_errors(overrides: dict[str, object], expected: str) -> None:
 
 
 def test_tokenize_is_parsed_and_left_to_validation() -> None:
-    parsed = parse_entity(
-        entity(pii={"columns": [{"name": "id", "strategy": "tokenize"}]})
-    )
+    parsed = parse_entity(entity(pii={"columns": [{"name": "id", "strategy": "tokenize"}]}))
     assert parsed.pii is not None
     assert parsed.pii.columns[0].strategy == "tokenize"
 
@@ -310,12 +291,7 @@ def test_schema_evolution_defaults() -> None:  # parse_schema_evolution_strict_f
     evolution = parse_entity(entity(schema=schema)).schema_.schema_evolution
     assert evolution is not None
     assert (evolution.mode, evolution.on_incompatible) == ("strict", "fail")
-    assert (
-        parse_entity(
-            entity(schema={"columns": [], "schema_evolution": {}})
-        ).schema_.schema_evolution
-        is not None
-    )
+    assert parse_entity(entity(schema={"columns": [], "schema_evolution": {}})).schema_.schema_evolution is not None
 
 
 def test_source_defaults_and_options_overlay() -> None:
@@ -326,9 +302,7 @@ def test_source_defaults_and_options_overlay() -> None:
         1,
     )
     assert (source.options.header, source.options.null_values) == (True, [""])
-    tsv = parse_entity(
-        entity(source={"format": "tsv", "path": "p", "options": {"header": False}})
-    ).source
+    tsv = parse_entity(entity(source={"format": "tsv", "path": "p", "options": {"header": False}})).source
     assert (tsv.options.separator, tsv.options.header, tsv.options.encoding) == (
         "\t",
         False,
@@ -362,9 +336,7 @@ def test_sink_target_blocks_and_defaults() -> None:
         "partition_by": ["id"],
         "partition_spec": [{"column": "id"}, {"column": "d", "transform": "day"}],
     }
-    sink = parse_entity(
-        entity(sink={"write_mode": " Merge_SCD2 ", "accepted": accepted, "archive": {}})
-    ).sink
+    sink = parse_entity(entity(sink={"write_mode": " Merge_SCD2 ", "accepted": accepted, "archive": {}})).sink
     target = sink.accepted
     assert (sink.write_mode, target.write_mode) == ("merge_scd2", "merge_scd2")
     assert target.options is not None and target.options.compression == "zstd"
@@ -553,12 +525,34 @@ def _checks(*checks: object) -> dict[str, object]:
 
 def test_schema_checks_parse() -> None:
     when = {"left": "id", "op": "eq", "value": "cancelled"}
-    parsed = parse_entity(entity(schema=_checks(_PREDICATE, {"name": "zero_when_cancelled", "left": "amt", "op": "eq", "value": 0, "when": when, "severity": "warn"})))  # fmt: skip
+    parsed = parse_entity(
+        entity(
+            schema=_checks(
+                _PREDICATE,
+                {
+                    "name": "zero_when_cancelled",
+                    "left": "amt",
+                    "op": "eq",
+                    "value": 0,
+                    "when": when,
+                    "severity": "warn",
+                },
+            )
+        )
+    )
     first, second = parsed.schema_.checks or []
-    assert (first.name, first.left, first.op, first.right, first.value, first.when, first.severity) == ("end_after_start", "amt", "ge", "id", None, None, None)  # fmt: skip
+    assert (first.name, first.left, first.op, first.right, first.value, first.when, first.severity) == (
+        "end_after_start",
+        "amt",
+        "ge",
+        "id",
+        None,
+        None,
+        None,
+    )
     assert (second.value, second.severity) == (0, "warn")
     assert second.when is not None
-    assert (second.when.left, second.when.op, second.when.value) == ("id", "eq", "cancelled")  # fmt: skip
+    assert (second.when.left, second.when.op, second.when.value) == ("id", "eq", "cancelled")
     assert parse_entity(entity()).schema_.checks is None
 
 
@@ -626,9 +620,7 @@ def test_schema_checks_errors(check: object, expected: str) -> None:
         ({"severity": "warn", "rule_severity": {"min_rows": "abort"}}, "abort"),
     ],
 )
-def test_min_rows_parses_and_resolves_its_level(
-    policy: dict[str, object], level: str
-) -> None:
+def test_min_rows_parses_and_resolves_its_level(policy: dict[str, object], level: str) -> None:
     parsed = parse_entity(entity(policy={**policy, "min_rows": 5})).policy
     assert parsed.min_rows == 5
     assert min_rows_level(parsed.severity, parsed.rule_severity) == level
@@ -646,29 +638,27 @@ def test_max_level_ignores_min_rows() -> None:
 
 
 def test_value_check_keys_parse() -> None:
-    column = {"name": "id", "type": "string", "min": 0, "max": "9.5", "allowed_values": ["a", "b"]}  # fmt: skip
+    column = {"name": "id", "type": "string", "min": 0, "max": "9.5", "allowed_values": ["a", "b"]}
     column |= {"pattern": "[a-z]+", "min_length": 1, "max_length": 2}
     parsed = parse_entity(entity(schema={"columns": [column]})).schema_.columns[0]
     assert (parsed.min, parsed.max, parsed.allowed_values) == (0, "9.5", ["a", "b"])
     assert (parsed.pattern, parsed.min_length, parsed.max_length) == ("[a-z]+", 1, 2)
     ints = parse_entity(entity(schema=_col(allowed_values=[1, 2], min=1.5)))
-    assert (ints.schema_.columns[0].allowed_values, ints.schema_.columns[0].min) == ([1, 2], 1.5)  # fmt: skip
+    assert (ints.schema_.columns[0].allowed_values, ints.schema_.columns[0].min) == ([1, 2], 1.5)
 
 
 def test_value_check_rules_are_rule_severity_keys() -> None:
-    rules = dict.fromkeys(("out_of_range", "not_allowed", "pattern_mismatch", "length"), "warn")  # fmt: skip
+    rules = dict.fromkeys(("out_of_range", "not_allowed", "pattern_mismatch", "length"), "warn")
     parsed = parse_entity(
         entity(
             policy={"severity": "reject", "rule_severity": rules},
             schema=_col(rule_severity=rules),
         )
     )
-    assert (
-        parsed.policy.rule_severity == parsed.schema_.columns[0].rule_severity == rules
-    )
+    assert parsed.policy.rule_severity == parsed.schema_.columns[0].rule_severity == rules
 
 
-_NOT_VALUES = "expected non-empty array of all strings or all integers at schema.columns.allowed_values"  # fmt: skip
+_NOT_VALUES = "expected non-empty array of all strings or all integers at schema.columns.allowed_values"
 
 
 @pytest.mark.parametrize(
@@ -724,9 +714,7 @@ def test_min_rows_per_file_errors(value: object, expected: str) -> None:
 
 @pytest.mark.parametrize("policy", ["skip", "fail", "reprocess"])
 def test_on_changed_file_values(policy: str) -> None:
-    parsed = parse_entity(
-        entity(incremental={"on_changed_file": f" {policy.title()} "})
-    )
+    parsed = parse_entity(entity(incremental={"on_changed_file": f" {policy.title()} "}))
     assert parsed.incremental.on_changed_file == policy
 
 

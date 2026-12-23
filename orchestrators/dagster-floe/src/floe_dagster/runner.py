@@ -325,9 +325,16 @@ class InProcessRunner(LocalRunner):
             or args[args.index("--entities") + 1 :][:1] != [entity]  # it selects only `entity`
         ):
             return super().run_floe_entity(
-                config_uri, run_id, entity, log_format, execution,
-                runner_definition, manifest_uri, dagster_run_id, dagster_job_name,
-            )  # fmt: skip
+                config_uri,
+                run_id,
+                entity,
+                log_format,
+                execution,
+                runner_definition,
+                manifest_uri,
+                dagster_run_id,
+                dagster_job_name,
+            )
         import floe
 
         events: list[Mapping[str, object]] = []
@@ -347,10 +354,13 @@ class InProcessRunner(LocalRunner):
                     floe.run_manifest(args[2], entities=[entity], run_id=run_id, full_refresh=full_refresh)
                     if args[1] == "--manifest"
                     else floe.run(
-                        args[2], entities=[entity], run_id=run_id,
-                        full_refresh=full_refresh, profile_path=profile,
+                        args[2],
+                        entities=[entity],
+                        run_id=run_id,
+                        full_refresh=full_refresh,
+                        profile_path=profile,
                     )
-                )  # fmt: skip
+                )
                 stderr, exit_code = "", outcome.summary["run"]["exit_code"]
             except floe.FloeError as exc:  # as the CLI: the message on stderr, exit code 1
                 stderr, exit_code = str(exc), 1

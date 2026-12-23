@@ -41,16 +41,11 @@ def test_config_version(raw: str, version: tuple[int, int]) -> None:
     assert config_version(raw) == version
 
 
-@pytest.mark.parametrize(
-    "raw", ["", "1", "1.2.3", "a.1", "1.-1", "1. 2", "1.٣", "18446744073709551616.0"]
-)
+@pytest.mark.parametrize("raw", ["", "1", "1.2.3", "a.1", "1.-1", "1. 2", "1.٣", "18446744073709551616.0"])
 def test_config_version_invalid(raw: str) -> None:
     with pytest.raises(FloeConfigError) as err:
         config_version(raw)
-    assert (
-        str(err.value)
-        == f'root.version={raw} is invalid; expected numeric major.minor format like "0.1"'
-    )
+    assert str(err.value) == f'root.version={raw} is invalid; expected numeric major.minor format like "0.1"'
 
 
 def test_root_fields(tmp_path: Path) -> None:
@@ -185,10 +180,10 @@ def test_source_ref_overlays_the_named_source_and_substitutes_the_resource(
         - {{name: x, source: {{ref: lake, resource: items, path: "{{{{ resource }}}}/{{{{entity.name}}}}"}}, {REST}}}
         """,
     )
-    assert [
-        (e.source.path, e.source.options.header, e.source.options.separator)
-        for e in config.entities
-    ] == [("in/orders.csv", True, "|"), ("items/x", True, ";")]
+    assert [(e.source.path, e.source.options.header, e.source.options.separator) for e in config.entities] == [
+        ("in/orders.csv", True, "|"),
+        ("items/x", True, ";"),
+    ]
     assert [(e.source.source_ref, e.source.resource) for e in config.entities] == [
         ("lake", "orders"),
         ("lake", "items"),
@@ -284,9 +279,7 @@ def test_domain_defaults_are_merged_under_the_entity(tmp_path: Path) -> None:
     }
 
 
-def test_merge_yaml_neither_modifies_its_inputs_nor_keeps_a_replaced_key_in_place() -> (
-    None
-):
+def test_merge_yaml_neither_modifies_its_inputs_nor_keeps_a_replaced_key_in_place() -> None:
     base: dict[object, object] = {"a": {"x": 1}, "b": 2}
     overlay: dict[object, object] = {"a": {"y": 3}, "c": [1]}
     merged = merge_yaml(base, overlay)
@@ -300,14 +293,11 @@ def test_merge_yaml_neither_modifies_its_inputs_nor_keeps_a_replaced_key_in_plac
 
 @pytest.mark.parametrize("name", ["sales.eu", "a/b", "a\\b", ""])
 def test_d7_domain_name_is_checked_even_when_unused(tmp_path: Path, name: str) -> None:
-    config = load(
-        tmp_path, f"version: '0.3'\ndomains: [{{name: '{name}'}}]\nentities: [{ENTITY}]"
-    )
+    config = load(tmp_path, f"version: '0.3'\ndomains: [{{name: '{name}'}}]\nentities: [{ENTITY}]")
     with pytest.raises(FloeConfigError) as err:
         validate_domains(config)
     assert (
-        str(err.value)
-        == f"domain.name={name} must be non-empty without '.', '/' or '\\' when root.version >= \"0.3\""
+        str(err.value) == f"domain.name={name} must be non-empty without '.', '/' or '\\' when root.version >= \"0.3\""
     )
 
 
@@ -328,9 +318,7 @@ def test_d7_domain_name_rule_applies_from_0_3_only(tmp_path: Path) -> None:
         ("{schema: {primary_key: [a]}}", "schema.primary_key"),
     ],
 )
-def test_d7_domain_defaults_reject_entity_only_fields(
-    tmp_path: Path, defaults: str, field: str
-) -> None:
+def test_d7_domain_defaults_reject_entity_only_fields(tmp_path: Path, defaults: str, field: str) -> None:
     config = load(
         tmp_path,
         f'version: "0.3"\ndomains: [{{name: a, defaults: {defaults}}}]\nentities: [{ENTITY}]',
@@ -349,9 +337,7 @@ def test_d7_accepts_domain_defaults_with_other_schema_keys(tmp_path: Path) -> No
     )
 
 
-def test_cli_validate(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_cli_validate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     (tmp_path / "p.yml").write_text(
         "apiVersion: floe/v1\nkind: EnvironmentProfile\nmetadata: {name: p}\nvariables: {A: b}\n"
     )
@@ -401,9 +387,7 @@ def test_at_file_keeps_the_code_of_the_inner_error(tmp_path: Path) -> None:
         ("schema: {columns: [{name: id, bogus: 1}]}", "config_unknown_key"),
     ],
 )
-def test_a_nested_entity_error_keeps_its_code_through_parse_config(
-    tmp_path: Path, entity: str, code: str
-) -> None:
+def test_a_nested_entity_error_keeps_its_code_through_parse_config(tmp_path: Path, entity: str, code: str) -> None:
     text = f'version: "0.3"\nentities: [{{name: orders, source: {{format: csv, path: in.csv}}, sink: {{accepted: {{format: parquet, path: o}}}}, policy: {{severity: warn}}, {entity}}}]'
     with pytest.raises(FloeConfigError) as err:
         load(tmp_path, text)

@@ -29,9 +29,7 @@ from scale_project import (
 
 pytestmark = [
     pytest.mark.scale,
-    pytest.mark.skipif(
-        sys.platform != "linux", reason="VmHWM is read from /proc, Linux only"
-    ),
+    pytest.mark.skipif(sys.platform != "linux", reason="VmHWM is read from /proc, Linux only"),
 ]
 
 N = int(os.environ.get("FLOE_SCALE_ENTITIES", "200"))
@@ -70,7 +68,7 @@ class Result(NamedTuple):
 
 def floe(cwd: Path, *args: str) -> Result:
     started = time.monotonic()
-    done = subprocess.run([sys.executable, "-c", CHILD, *args], check=False, cwd=cwd, capture_output=True, text=True)  # fmt: skip
+    done = subprocess.run([sys.executable, "-c", CHILD, *args], check=False, cwd=cwd, capture_output=True, text=True)
     seconds = time.monotonic() - started
     *lines, peak = done.stderr.rstrip().splitlines() or ["PEAK_RSS_KIB 0"]
     return Result(
@@ -88,14 +86,9 @@ def timings(request: pytest.FixtureRequest) -> Iterator[dict[str, Result]]:
     steps: dict[str, Result] = {}
     yield steps
     reporter = request.config.pluginmanager.get_plugin("terminalreporter")
-    lines = [
-        f"{label:<34}{r.seconds:8.2f} s{r.peak_mib:9.0f} MiB peak RSS"
-        for label, r in steps.items()
-    ]
+    lines = [f"{label:<34}{r.seconds:8.2f} s{r.peak_mib:9.0f} MiB peak RSS" for label, r in steps.items()]
     if reporter is not None:
-        reporter.write_line(
-            f"\nscale run summary, {N} entities in {len(DOMAINS)} domains, {WORKERS} workers"
-        )
+        reporter.write_line(f"\nscale run summary, {N} entities in {len(DOMAINS)} domains, {WORKERS} workers")
         for line in lines:
             reporter.write_line(line)
 
@@ -109,9 +102,7 @@ def project(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, list[str]]:
 
 
 def summary_of(root: Path, run_id: str) -> dict[str, Any]:
-    return json.loads(
-        (root / "report" / f"run_{run_id}" / "run.summary.json").read_text()
-    )
+    return json.loads((root / "report" / f"run_{run_id}" / "run.summary.json").read_text())
 
 
 def manifest(root: Path, *args: str) -> dict[str, Any]:
@@ -131,9 +122,7 @@ def manifest(root: Path, *args: str) -> dict[str, Any]:
 
 
 @pytest.fixture(scope="module")
-def first_run(
-    project: tuple[Path, list[str]], timings: dict[str, Result]
-) -> dict[str, Any]:
+def first_run(project: tuple[Path, list[str]], timings: dict[str, Result]) -> dict[str, Any]:
     root, _ = project
     done = floe(
         root,
@@ -156,25 +145,17 @@ def test_the_config_digest_is_the_same_for_the_same_project(tmp_path: Path) -> N
     generate(a, N)
     generate(b, N)
     files = sorted(p.relative_to(a) for p in a.rglob("*") if p.is_file())
-    assert (
-        len(files) > 2 * N
-    )  # a root, sources, domain and entity files, and the inputs
+    assert len(files) > 2 * N  # a root, sources, domain and entity files, and the inputs
     assert files == sorted(p.relative_to(b) for p in b.rglob("*") if p.is_file())
-    assert [p for p in files if p.suffix in (".yml", ".json") and (a / p).read_bytes() != (b / p).read_bytes()] == []  # fmt: skip
+    assert [p for p in files if p.suffix in (".yml", ".json") and (a / p).read_bytes() != (b / p).read_bytes()] == []
     first, second = manifest(a), manifest(b)
     assert first["config_checksum"] == second["config_checksum"]
     assert first["config_files"] == second["config_files"]
-    assert (
-        len(first["config_files"]) == 2 + len(DOMAINS) + N
-    )  # config, sources, domains, entities
-    assert first == manifest(
-        a
-    )  # same project, same checkout: the whole manifest repeats
+    assert len(first["config_files"]) == 2 + len(DOMAINS) + N  # config, sources, domains, entities
+    assert first == manifest(a)  # same project, same checkout: the whole manifest repeats
 
 
-def test_validate_accepts_the_project_and_a_slice(
-    project: tuple[Path, list[str]], timings: dict[str, Result]
-) -> None:
+def test_validate_accepts_the_project_and_a_slice(project: tuple[Path, list[str]], timings: dict[str, Result]) -> None:
     root, ids = project
     timings[f"validate all {N}"] = done = floe(root, "validate", "-c", "config.yml")
     assert done.code == 0, done.err
@@ -184,17 +165,17 @@ def test_validate_accepts_the_project_and_a_slice(
     assert bad.code != 0 and "sales.nope" in bad.err + bad.out
 
 
-def test_manifest_generate_for_all_entities_and_for_slices(project: tuple[Path, list[str]], timings: dict[str, Result]) -> None:  # fmt: skip
+def test_manifest_generate_for_all_entities_and_for_slices(
+    project: tuple[Path, list[str]], timings: dict[str, Result]
+) -> None:
     root, ids = project
     full = manifest(root)
-    timings[f"manifest generate all {N}"] = floe(
-        root, "manifest", "generate", "-c", "config.yml", "-o", "-"
-    )
+    timings[f"manifest generate all {N}"] = floe(root, "manifest", "generate", "-c", "config.yml", "-o", "-")
     assert [e["name"] for e in full["entities"]] == ids
     assert [d["name"] for d in full["domains"]] == sorted(DOMAINS)
     # a slice by entity: the three entities, in config order
     picked = [ids[100], ids[0], ids[7]]
-    assert [e["name"] for e in manifest(root, "--entities", ",".join(picked))["entities"]] == [ids[0], ids[7], ids[100]]  # fmt: skip
+    assert [e["name"] for e in manifest(root, "--entities", ",".join(picked))["entities"]] == [ids[0], ids[7], ids[100]]
     # a slice by domain: every entity of `hr`
     hr = [i for i in ids if i.startswith("hr.")]
     sliced = manifest(root, "--entities", ",".join(hr))
@@ -203,41 +184,34 @@ def test_manifest_generate_for_all_entities_and_for_slices(project: tuple[Path, 
     assert len(hr) == N // len(DOMAINS)
 
 
-def test_a_parallel_run_reports_every_entity(
-    project: tuple[Path, list[str]], first_run: dict[str, Any]
-) -> None:
+def test_a_parallel_run_reports_every_entity(project: tuple[Path, list[str]], first_run: dict[str, Any]) -> None:
     root, ids = project
-    assert (
-        first_run["run"]["status"] == "rejected"
-    )  # every entity has rejects, none fails
+    assert first_run["run"]["status"] == "rejected"  # every entity has rejects, none fails
     assert first_run["run"]["exit_code"] == 0
-    assert [
-        e["name"] for e in first_run["entities"]
-    ] == ids  # config order, whatever the threads did
+    assert [e["name"] for e in first_run["entities"]] == ids  # config order, whatever the threads did
     for entity in first_run["entities"]:
         assert entity["results"] == {
-            "files_total": FILES, "files_skipped": 0, "rows_total": FILES * ROWS,
-            "accepted_total": ACCEPTED, "rejected_total": REJECTED, "warnings_total": 0, "errors_total": REJECTED,
-        }, entity["name"]  # fmt: skip
+            "files_total": FILES,
+            "files_skipped": 0,
+            "rows_total": FILES * ROWS,
+            "accepted_total": ACCEPTED,
+            "rejected_total": REJECTED,
+            "warnings_total": 0,
+            "errors_total": REJECTED,
+        }, entity["name"]
     total = first_run["results"]
     assert (total["files_total"], total["rows_total"]) == (N * FILES, N * FILES * ROWS)
     assert (total["accepted_total"], total["rejected_total"]) == (
         N * ACCEPTED,
         N * REJECTED,
     )
-    accepted = sum(
-        pl.read_parquet(p).height for p in (root / "out/accepted").rglob("*.parquet")
-    )
+    accepted = sum(pl.read_parquet(p).height for p in (root / "out/accepted").rglob("*.parquet"))
     assert accepted == N * ACCEPTED
-    rejected = sum(
-        pl.read_csv(p).height for p in (root / "out/rejected").rglob("*.csv")
-    )
+    rejected = sum(pl.read_csv(p).height for p in (root / "out/rejected").rglob("*.csv"))
     assert rejected == N * REJECTED
 
 
-def test_the_run_stays_under_the_memory_ceiling(
-    first_run: dict[str, Any], timings: dict[str, Result]
-) -> None:
+def test_the_run_stays_under_the_memory_ceiling(first_run: dict[str, Any], timings: dict[str, Result]) -> None:
     assert first_run["run"]["status"] == "rejected"
     assert timings[f"run all {N} (workers={WORKERS})"].peak_mib < MAX_RSS_MIB
 
@@ -272,7 +246,11 @@ def test_a_restart_skips_ingested_files_and_takes_only_new_ones(
     # a retry after three new drops: only those files are read, and nothing else is appended twice
     fresh = {0: "csv", 1: "json", 2: "parquet"}
     for k, fmt in fresh.items():
-        write_input(root / "in" / fmt / f"{fmt}_{k:03d}" / f"part-{FILES}.{fmt}", fmt, list(range(9000 + k * 10, 9000 + k * 10 + ROWS)))  # fmt: skip
+        write_input(
+            root / "in" / fmt / f"{fmt}_{k:03d}" / f"part-{FILES}.{fmt}",
+            fmt,
+            list(range(9000 + k * 10, 9000 + k * 10 + ROWS)),
+        )
     done = floe(
         root,
         "run",
@@ -293,26 +271,22 @@ def test_a_restart_skips_ingested_files_and_takes_only_new_ones(
         3 * ROWS,
     )
     touched = {e["name"] for e in retry["entities"] if e["results"]["rows_total"]}
-    assert touched == {
-        i for i in ids if i.split(".")[1] in {"csv_000", "json_001", "parquet_002"}
-    }
-    accepted = sum(
-        pl.read_parquet(p).height for p in (root / "out/accepted").rglob("*.parquet")
-    )
+    assert touched == {i for i in ids if i.split(".")[1] in {"csv_000", "json_001", "parquet_002"}}
+    accepted = sum(pl.read_parquet(p).height for p in (root / "out/accepted").rglob("*.parquet"))
     assert accepted == N * ACCEPTED + 3 * ROWS
 
 
-def test_start_up_costs_what_a_one_entity_run_costs(project: tuple[Path, list[str]], timings: dict[str, Result]) -> None:  # fmt: skip
+def test_start_up_costs_what_a_one_entity_run_costs(
+    project: tuple[Path, list[str]], timings: dict[str, Result]
+) -> None:
     root, ids = project
-    timings["floe validate -c 1-entity"] = floe(
-        root, "validate", "-c", "config.yml", "--entities", ids[0]
-    )
+    timings["floe validate -c 1-entity"] = floe(root, "validate", "-c", "config.yml", "--entities", ids[0])
     timings["floe --version (cold start)"] = version = floe(root, "--version")
     assert version.code == 0
     scratch = root.parent / "slice"
     shutil.rmtree(scratch, ignore_errors=True)
-    shutil.copytree(
-        root, scratch, ignore=shutil.ignore_patterns("out", "report", ".floe")
+    shutil.copytree(root, scratch, ignore=shutil.ignore_patterns("out", "report", ".floe"))
+    timings["run 1 entity, project of N"] = one = floe(
+        scratch, "run", "-c", "config.yml", "--entities", ids[3], "--quiet"
     )
-    timings["run 1 entity, project of N"] = one = floe(scratch, "run", "-c", "config.yml", "--entities", ids[3], "--quiet")  # fmt: skip
     assert one.code == 0, one.err

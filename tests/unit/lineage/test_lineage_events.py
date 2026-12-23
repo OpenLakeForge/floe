@@ -21,8 +21,11 @@ def no_orchestrator(monkeypatch: pytest.MonkeyPatch) -> None:
 def config(**kw: Any) -> LineageConfig:
     fields: dict[str, Any] = {
         **dict.fromkeys(("endpoint", "api_key", "dataset_namespace", "producer", "job_name")),
-        "url": "http://x", "timeout_secs": 2, "namespace": "test-ns", "max_failures": None,
-    }  # fmt: skip
+        "url": "http://x",
+        "timeout_secs": 2,
+        "namespace": "test-ns",
+        "max_failures": None,
+    }
     return LineageConfig(**(fields | kw))
 
 
@@ -51,21 +54,22 @@ def entity(
     columns: str = "",
 ) -> EntityConfig:
     text = ENTITY.format(
-        name=name, source=source, accepted=accepted, columns=columns,
+        name=name,
+        source=source,
+        accepted=accepted,
+        columns=columns,
         domain=f"domain: {domain}" if domain else "",
         fmt="iceberg" if iceberg else "parquet",
         iceberg=f", iceberg: {iceberg}" if iceberg else "",
         rejected=f'rejected: {{format: csv, path: "{rejected}"}}' if rejected else "",
-    )  # fmt: skip
+    )
     domains = f"domains:\n  - name: {domain}\n" if domain else ""
     path = tmp_path / f"{name}-{domain}.yml"
-    path.write_text(
-        f'version: "0.3"\n{domains}entities:\n{text}report: {{path: ./r}}\n'
-    )
+    path.write_text(f'version: "0.3"\n{domains}entities:\n{text}report: {{path: ./r}}\n')
     return parse_config(path, {}).entities[0]
 
 
-STATS = {"files": 2, "rows": 100, "accepted": 90, "rejected": 10, "warnings": 1, "errors": 0}  # fmt: skip
+STATS = {"files": 2, "rows": 100, "accepted": 90, "rejected": 10, "warnings": 1, "errors": 0}
 
 
 def datasets(
@@ -127,17 +131,25 @@ def test_unknown_entity_has_no_datasets() -> None:
 def test_rejected_output_and_data_quality_metrics(tmp_path: Path) -> None:
     _, (accepted, rejected) = datasets([entity(tmp_path, rejected="/data/rejected/")])
     assert accepted["facets"]["dataQualityMetrics"] == {
-        "rowCount": 90, "validCount": 90, "invalidCount": 0,
-        "_producer": events.DEFAULT_PRODUCER, "_schemaURL": events.DQ_SCHEMA,
-    }  # fmt: skip
+        "rowCount": 90,
+        "validCount": 90,
+        "invalidCount": 0,
+        "_producer": events.DEFAULT_PRODUCER,
+        "_schemaURL": events.DQ_SCHEMA,
+    }
     assert rejected == {
         "namespace": "file",
         "name": "/data/rejected/",
-        "facets": {"dataQualityMetrics": {
-            "rowCount": 10, "validCount": 0, "invalidCount": 10,
-            "_producer": events.DEFAULT_PRODUCER, "_schemaURL": events.DQ_SCHEMA,
-        }},
-    }  # fmt: skip
+        "facets": {
+            "dataQualityMetrics": {
+                "rowCount": 10,
+                "validCount": 0,
+                "invalidCount": 10,
+                "_producer": events.DEFAULT_PRODUCER,
+                "_schemaURL": events.DQ_SCHEMA,
+            }
+        },
+    }
 
 
 def test_schema_and_floe_quality_run_facets(tmp_path: Path) -> None:
@@ -146,17 +158,22 @@ def test_schema_and_floe_quality_run_facets(tmp_path: Path) -> None:
     assert facets["schema"]["fields"] == []
     assert "columnLineage" not in facets  # no columns, no column lineage
     assert {k: v for k, v in facets["floeQualityRun"].items() if k[0] != "_"} == {
-        "entity": "orders", "rejectionRate": 0.1, "files": 2, "rows": 100,
-        "warnings": 1, "errors": 0,
-    }  # fmt: skip
+        "entity": "orders",
+        "rejectionRate": 0.1,
+        "files": 2,
+        "rows": 100,
+        "warnings": 1,
+        "errors": 0,
+    }
 
 
 def test_column_lineage_maps_to_source_field(tmp_path: Path) -> None:
-    cols = "{name: order_id, type: string}, {name: amount, type: float64, source: raw_amt}"  # fmt: skip
+    cols = "{name: order_id, type: string}, {name: amount, type: float64, source: raw_amt}"
     facets = datasets([entity(tmp_path, columns=cols)])[1][0]["facets"]
     assert facets["schema"]["fields"] == [
-        {"name": "order_id", "type": "string"}, {"name": "amount", "type": "float64"},
-    ]  # fmt: skip
+        {"name": "order_id", "type": "string"},
+        {"name": "amount", "type": "float64"},
+    ]
     src = {"namespace": "file", "name": "/data/in/"}
     assert facets["columnLineage"]["fields"] == {
         "order_id": {"inputFields": [src | {"field": "order_id"}]},
@@ -171,26 +188,27 @@ def test_column_lineage_maps_to_source_field(tmp_path: Path) -> None:
         ("abfss://container@acct.dfs.core.windows.net/raw/", "abfss://container@acct.dfs.core.windows.net", "raw/"),
         ("abfs://container@acct.dfs.core.windows.net/raw/", "abfs://container@acct.dfs.core.windows.net", "raw/"),
     ],
-)  # fmt: skip
-def test_cloud_uris_split_into_namespace_and_name(
-    tmp_path: Path, source: str, namespace: str, name: str
-) -> None:
+)
+def test_cloud_uris_split_into_namespace_and_name(tmp_path: Path, source: str, namespace: str, name: str) -> None:
     inputs, outputs = datasets([entity(tmp_path, source, "s3://my-bucket/data/out/")])
     assert inputs == [{"namespace": namespace, "name": name}]
-    assert (outputs[0]["namespace"], outputs[0]["name"]) == ("s3://my-bucket", "data/out/")  # fmt: skip
+    assert (outputs[0]["namespace"], outputs[0]["name"]) == ("s3://my-bucket", "data/out/")
 
 
-@pytest.mark.parametrize(("dataset_namespace", "expected"), [("iceberg.prod", "iceberg.prod"), (None, "test-ns")])  # fmt: skip
+@pytest.mark.parametrize(("dataset_namespace", "expected"), [("iceberg.prod", "iceberg.prod"), (None, "test-ns")])
 def test_iceberg_accepted_uses_dataset_namespace_and_table_name(
     tmp_path: Path, dataset_namespace: str | None, expected: str
 ) -> None:
     e = entity(
-        tmp_path, "s3://iceberg-data/bronze/sales/customers", "s3://warehouse/silver/customers",
-        name="customers", iceberg="{namespace: sales_dev, table: customers}",
-    )  # fmt: skip
+        tmp_path,
+        "s3://iceberg-data/bronze/sales/customers",
+        "s3://warehouse/silver/customers",
+        name="customers",
+        iceberg="{namespace: sales_dev, table: customers}",
+    )
     inputs, outputs = datasets([e], "customers", dataset_namespace=dataset_namespace)
-    assert inputs == [{"namespace": "s3://iceberg-data", "name": "bronze/sales/customers"}]  # fmt: skip
-    assert (outputs[0]["namespace"], outputs[0]["name"]) == (expected, "sales_dev.customers")  # fmt: skip
+    assert inputs == [{"namespace": "s3://iceberg-data", "name": "bronze/sales/customers"}]
+    assert (outputs[0]["namespace"], outputs[0]["name"]) == (expected, "sales_dev.customers")
 
 
 def test_qualified_and_bare_entity_ids_resolve_their_own_datasets(
@@ -199,7 +217,7 @@ def test_qualified_and_bare_entity_ids_resolve_their_own_datasets(
     bare = entity(tmp_path)
     qualified = entity(tmp_path, "/data/sales/in/", "/data/sales/out/", domain="sales")
     assert datasets([bare, qualified], "orders")[0][0]["name"] == "/data/in/"
-    assert datasets([bare, qualified], "sales.orders")[0][0]["name"] == "/data/sales/in/"  # fmt: skip
+    assert datasets([bare, qualified], "sales.orders")[0][0]["name"] == "/data/sales/in/"
 
 
 def test_parent_run_facet_from_airflow_then_dagster(
@@ -210,16 +228,20 @@ def test_parent_run_facet_from_airflow_then_dagster(
     monkeypatch.setenv("DAGSTER_RUN_ID", "dg-1")
     monkeypatch.setenv("DAGSTER_JOB_NAME", "job")
     assert b.body("START", 0, "r", "j")["run"]["facets"]["parent"] == {
-        "run": {"runId": "dg-1"}, "job": {"namespace": "test-ns", "name": "job"},
-        "_producer": "p", "_schemaURL": schema,
-    }  # fmt: skip
+        "run": {"runId": "dg-1"},
+        "job": {"namespace": "test-ns", "name": "job"},
+        "_producer": "p",
+        "_schemaURL": schema,
+    }
     monkeypatch.setenv("AIRFLOW_CTX_DAG_RUN_ID", "af-1")
     monkeypatch.setenv("AIRFLOW_CTX_DAG_ID", "dag")
     monkeypatch.setenv("AIRFLOW_CTX_TASK_ID", "task")
     assert b.parent() == {
-        "run": {"runId": "af-1"}, "job": {"namespace": "test-ns", "name": "dag.task"},
-        "_producer": "p", "_schemaURL": schema,
-    }  # fmt: skip
+        "run": {"runId": "af-1"},
+        "job": {"namespace": "test-ns", "name": "dag.task"},
+        "_producer": "p",
+        "_schemaURL": schema,
+    }
 
 
 @pytest.mark.parametrize(
@@ -233,7 +255,5 @@ def test_parent_run_facet_from_airflow_then_dagster(
         ("   ", "   ", None),
     ],
 )
-def test_resolve_api_key(
-    configured: str | None, ambient: str | None, expected: str | None
-) -> None:
+def test_resolve_api_key(configured: str | None, ambient: str | None, expected: str | None) -> None:
     assert resolve_api_key(configured, ambient) == expected

@@ -26,8 +26,7 @@ def _sites(path: Path) -> list[tuple[int, str, ast.Call]]:
     forwarded = {
         id(inner)
         for fn in ast.walk(tree)
-        if isinstance(fn, ast.FunctionDef)
-        and any(a.arg == "code" for a in fn.args.kwonlyargs)
+        if isinstance(fn, ast.FunctionDef) and any(a.arg == "code" for a in fn.args.kwonlyargs)
         for inner in ast.walk(fn)
     }
     for node in ast.walk(tree):
@@ -48,9 +47,7 @@ def _code(call: ast.Call) -> ast.expr | None:
 
 def test_the_errors_page_lists_exactly_the_error_codes() -> None:
     page = (REPO / "docs" / "reference" / "errors.md").read_text(encoding="utf-8")
-    assert re.findall(r"^\| `(\w+)` \|", page, re.MULTILINE) == list(
-        get_args(ErrorCode)
-    )
+    assert re.findall(r"^\| `(\w+)` \|", page, re.MULTILINE) == list(get_args(ErrorCode))
 
 
 def test_every_raise_site_passes_a_code_whose_prefix_matches_its_class() -> None:
@@ -60,17 +57,11 @@ def test_every_raise_site_passes_a_code_whose_prefix_matches_its_class() -> None
         for line, cls, call in _sites(path):
             code = _code(call)
             assert code is not None, f"{rel}:{line} {cls} has no code="
-            if (
-                isinstance(code, ast.Attribute)
-                and code.attr == "code"
-                and isinstance(code.value, ast.Name)
-            ):
+            if isinstance(code, ast.Attribute) and code.attr == "code" and isinstance(code.value, ast.Name):
                 # A wrapper that re-raises a caught error keeps its code (`code=e.code`); the
                 # prefix of a code that is not known statically is not checked.
                 continue
             assert isinstance(code, ast.Constant), f"{rel}:{line} code is not a literal"
             assert code.value in codes, f"{rel}:{line} unknown code {code.value!r}"
             if cls in PREFIX:
-                assert str(code.value).startswith(PREFIX[cls]), (
-                    f"{rel}:{line} {cls} with {code.value}"
-                )
+                assert str(code.value).startswith(PREFIX[cls]), f"{rel}:{line} {cls} with {code.value}"

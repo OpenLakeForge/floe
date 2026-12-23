@@ -18,9 +18,7 @@ from floe.checks.cast import cast_column
 Typed = list[object]
 
 
-def run(
-    values: Sequence[str | None], column_type: str, cast_mode: str = "strict"
-) -> tuple[Typed, list[bool]]:
+def run(values: Sequence[str | None], column_type: str, cast_mode: str = "strict") -> tuple[Typed, list[bool]]:
     df = pl.DataFrame({"v": values}, schema={"v": pl.String})
     typed, mask = cast_column("v", column_type, cast_mode)
     out = df.select(typed, mask)
@@ -58,23 +56,47 @@ DATE_OK = [
 ]
 
 DATE_REJECTED = [
-    "2023-02-29", "10000-01-01", "12024-01-01", "99999-01-01", "2024-02-30", "2024-01-00",
-    "2024-00-10", "2024-13-01", "2024-04-31", "2024-01-32", "   ", "2024-01-01x", "x2024-01-01",
-    "20240101", "05/01/2024", "2024/01/01", "2024-01-01T10:00:00", "2024-01-01 10:00:00", "abc",
-    "-", "2024-01", "2024-01-01-01", "2024-001-01", "2024-01-001", "1700000000",
+    "2023-02-29",
+    "10000-01-01",
+    "12024-01-01",
+    "99999-01-01",
+    "2024-02-30",
+    "2024-01-00",
+    "2024-00-10",
+    "2024-13-01",
+    "2024-04-31",
+    "2024-01-32",
+    "   ",
+    "2024-01-01x",
+    "x2024-01-01",
+    "20240101",
+    "05/01/2024",
+    "2024/01/01",
+    "2024-01-01T10:00:00",
+    "2024-01-01 10:00:00",
+    "abc",
+    "-",
+    "2024-01",
+    "2024-01-01-01",
+    "2024-001-01",
+    "2024-01-001",
+    "1700000000",
     "２０２４-01-01",
-]  # fmt: skip
+]
 
 # Rust accepts these (years <= 0 stored one day late, spaces inside the value).
 D9_DATE_REJECTED = [
-    "2024- 01-01", "2024-01- 01", "2024 -01-01", "-2024-01-01", "-0001-01-01", "0000-01-01",
+    "2024- 01-01",
+    "2024-01- 01",
+    "2024 -01-01",
+    "-2024-01-01",
+    "-0001-01-01",
+    "0000-01-01",
     "+10000-01-01",
-]  # fmt: skip
+]
 
 
-def at(
-    h: int, mi: int = 0, s: int = 0, ms: int = 0, d: tuple[int, int, int] = (2024, 1, 1)
-):
+def at(h: int, mi: int = 0, s: int = 0, ms: int = 0, d: tuple[int, int, int] = (2024, 1, 1)):
     return datetime(*d, h, mi, s, ms * 1000)
 
 
@@ -128,26 +150,58 @@ D9_DATETIME_OFFSETS = [
 ]
 
 DATETIME_REJECTED = [
-    "2024-01-01 10:00:00", "2024-01-01 10:00", "2024-01-01T10", "2024-01-01 10:00:00.5",
-    "2024-01-01 10:00:00Z", "2024-01-01T24:00:00", "2024-01-01T24:00", "2024-01-01T23:60:00",
-    "2024-01-01T10:60", "2024-01-01T25:00:00", "2024-01-01", "2024-01-01T", "2024-01-01 ",
-    "2024-01-01t10:00:00", "2024-01-01  10:00:00", "10000-01-01T00:00:00",
-    "12024-01-01T10:00:00", "2024-02-30T10:00:00", "2024-13-01T10:00:00", "2024-01-00T10:00:00",
-    "1700000000", "abc", "2024-01-01T10:00:٣", "2024-01-01T10-00-00", "2024/01/01 10:00:00", "20240101T100000",
-]  # fmt: skip
+    "2024-01-01 10:00:00",
+    "2024-01-01 10:00",
+    "2024-01-01T10",
+    "2024-01-01 10:00:00.5",
+    "2024-01-01 10:00:00Z",
+    "2024-01-01T24:00:00",
+    "2024-01-01T24:00",
+    "2024-01-01T23:60:00",
+    "2024-01-01T10:60",
+    "2024-01-01T25:00:00",
+    "2024-01-01",
+    "2024-01-01T",
+    "2024-01-01 ",
+    "2024-01-01t10:00:00",
+    "2024-01-01  10:00:00",
+    "10000-01-01T00:00:00",
+    "12024-01-01T10:00:00",
+    "2024-02-30T10:00:00",
+    "2024-13-01T10:00:00",
+    "2024-01-00T10:00:00",
+    "1700000000",
+    "abc",
+    "2024-01-01T10:00:٣",
+    "2024-01-01T10-00-00",
+    "2024/01/01 10:00:00",
+    "20240101T100000",
+]
 
 # Rust accepts these (second 61 dropped, trailing characters ignored, space accepted
 # before an offset or after the T, years <= 0 one day late, offset ignored).
 D9_DATETIME_REJECTED = [
-    "2024-01-01T10:00:61", "2024-01-01T10:00:00garbage", "2024-01-01T10:00:00.5garbage",
-    "2024-01-01T10:00:00,123", "2024-01-01T10:00:00:00", "2024-01-01T10:00:00.123.456",
-    "2024-01-01T10:00:00 +02:00", "2024-01-01T10:00:00 Z", "2024-01-01T 10:00:00",
-    "2024- 01-01T10:00:00", "-2024-01-01T10:00:00", "0000-01-01T00:00:00",
+    "2024-01-01T10:00:61",
+    "2024-01-01T10:00:00garbage",
+    "2024-01-01T10:00:00.5garbage",
+    "2024-01-01T10:00:00,123",
+    "2024-01-01T10:00:00:00",
+    "2024-01-01T10:00:00.123.456",
+    "2024-01-01T10:00:00 +02:00",
+    "2024-01-01T10:00:00 Z",
+    "2024-01-01T 10:00:00",
+    "2024- 01-01T10:00:00",
+    "-2024-01-01T10:00:00",
+    "0000-01-01T00:00:00",
     "+10000-01-01T00:00:00",
     # offsets outside hh:mm, hhmm, hh, Z (Rust ignores them; not in the case READMEs)
-    "2024-01-01T10:00:00+25:00", "2024-01-01T10:00:00+02:60", "2024-01-01T10:00:00+2:00",
-    "2024-01-01T10:00:00+02:0", "2024-01-01T10:00:00+020", "2024-01-01T10:00:00+",
-]  # fmt: skip
+    "2024-01-01T10:00:00+25:00",
+    "2024-01-01T10:00:00+02:60",
+    "2024-01-01T10:00:00+2:00",
+    "2024-01-01T10:00:00+02:0",
+    "2024-01-01T10:00:00+020",
+    "2024-01-01T10:00:00+",
+]
 
 
 @pytest.mark.parametrize("column_type", ["date"])
@@ -160,9 +214,7 @@ def test_date_d9_rejected() -> None:
     check_rejected("date", D9_DATE_REJECTED)
 
 
-@pytest.mark.parametrize(
-    "column_type", ["datetime", "timestamp", "DateTime", "date_time"]
-)
+@pytest.mark.parametrize("column_type", ["datetime", "timestamp", "DateTime", "date_time"])
 def test_datetime(column_type: str) -> None:
     check_ok(column_type, DATETIME_OK)
     check_rejected(column_type, DATETIME_REJECTED)
@@ -197,9 +249,7 @@ def test_date_dtype() -> None:
     assert df.select(cast_column("v", "date")[0]).schema["v"] == pl.Date
 
 
-@pytest.mark.parametrize(
-    "column_type", ["int64", "int", "integer", "long", "Int-64", "INT_64"]
-)
+@pytest.mark.parametrize("column_type", ["int64", "int", "integer", "long", "Int-64", "INT_64"])
 def test_int64(column_type: str) -> None:
     check_ok(
         column_type,
@@ -239,10 +289,16 @@ def test_float64(column_type: str) -> None:
     check_ok(
         column_type,
         [
-            ("1.5", 1.5), ("2", 2.0), ("1e3", 1000.0), ("-0.5", -0.5), ("+3", 3.0), (".5", 0.5),
-            ("inf", math.inf), ("1.7976931348623157e309", math.inf),
+            ("1.5", 1.5),
+            ("2", 2.0),
+            ("1e3", 1000.0),
+            ("-0.5", -0.5),
+            ("+3", 3.0),
+            (".5", 0.5),
+            ("inf", math.inf),
+            ("1.7976931348623157e309", math.inf),
         ],
-    )  # fmt: skip
+    )
     check_rejected(column_type, ["abc", " 1_000", "1_000", "0x10"])
 
 
@@ -262,10 +318,18 @@ def test_boolean(column_type: str) -> None:
     check_ok(
         column_type,
         [
-            ("true", True), ("TRUE", True), ("True", True), ("1", True), (" TRUE", True),
-            ("false", False), ("False", False), ("0", False), ("0 ", False), (" false ", False),
+            ("true", True),
+            ("TRUE", True),
+            ("True", True),
+            ("1", True),
+            (" TRUE", True),
+            ("false", False),
+            ("False", False),
+            ("0", False),
+            ("0 ", False),
+            (" false ", False),
         ],
-    )  # fmt: skip
+    )
     check_rejected(column_type, ["yes", "t", "2", "", "no", "truee"])
 
 
@@ -276,9 +340,7 @@ def test_string_is_untouched(column_type: str) -> None:
     assert errors == [False] * 4
 
 
-@pytest.mark.parametrize(
-    "column_type", ["int64", "number", "boolean", "date", "datetime"]
-)
+@pytest.mark.parametrize("column_type", ["int64", "number", "boolean", "date", "datetime"])
 def test_null_raw_is_null_without_error(column_type: str) -> None:
     assert run([None], column_type) == ([None], [False])
 
@@ -322,9 +384,7 @@ def test_decimal_high_scale() -> None:
 
 def test_decimal_digits_beyond_scale_or_precision_are_cast_errors() -> None:
     typed, errors = run(["1.239", "1.230", "123.45", "abc"], "decimal(4,2)")
-    assert typed[1] == Decimal(
-        "1.23"
-    )  # the flagged rows are rejected, their value is moot
+    assert typed[1] == Decimal("1.23")  # the flagged rows are rejected, their value is moot
     assert errors == [True, False, True, True]
 
 

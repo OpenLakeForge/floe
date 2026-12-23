@@ -65,9 +65,7 @@ def test_same_size_writes_in_one_tick_get_distinct_versions(tmp_path: Path) -> N
     assert path.read_bytes() == b"bb"
 
 
-def test_concurrent_stale_lock_breakers_have_one_winner(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_concurrent_stale_lock_breakers_have_one_winner(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     base = tmp_path / "state.json"
     Path(f"{base}.lock").write_text("0:12345")
     seen = threading.local()
@@ -104,9 +102,7 @@ def test_concurrent_stale_lock_breakers_have_one_winner(
     assert peak == 1
 
 
-def test_crash_during_replace_keeps_old_content(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_crash_during_replace_keeps_old_content(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     path, client = tmp_path / "state.json", LocalClient()
     version = client.write_conditional(str(path), None, b"old")
 
@@ -120,9 +116,7 @@ def test_crash_during_replace_keeps_old_content(
     assert sorted(p.name for p in tmp_path.iterdir()) == ["state.json"]
 
 
-def test_orphaned_claim_times_out_instead_of_spinning(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_orphaned_claim_times_out_instead_of_spinning(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     lock = tmp_path / "state.json.lock"
     lock.write_text("0:12345")
     os.link(lock, f"{lock}.{lock.stat().st_ino}.742.claim")
@@ -146,9 +140,7 @@ def test_fresh_lock_blocks_until_released(tmp_path: Path) -> None:
     out: list[str | None] = []
 
     def writer() -> None:
-        out.append(
-            LocalClient().write_conditional(str(tmp_path / "state.json"), None, b"x")
-        )
+        out.append(LocalClient().write_conditional(str(tmp_path / "state.json"), None, b"x"))
         done.set()
 
     threading.Thread(target=writer).start()
@@ -198,12 +190,8 @@ def test_archive_delete_failure_is_run_error(tmp_path: Path) -> None:
         def delete(self, uri: str) -> None:
             raise FloeStorageError("boom")
 
-    with pytest.raises(
-        FloeRunError, match=r"entity\.name=orders archive delete failed for .*boom"
-    ) as e:
-        archive_input_file(
-            Failing(), "r", "orders", lambda rel: str(tmp_path / rel), _input(src)
-        )
+    with pytest.raises(FloeRunError, match=r"entity\.name=orders archive delete failed for .*boom") as e:
+        archive_input_file(Failing(), "r", "orders", lambda rel: str(tmp_path / rel), _input(src))
     assert e.value.code == "run_archive_failed"
 
 
@@ -236,7 +224,7 @@ def test_copy_over_an_existing_file_keeps_restrictive_mode(tmp_path: Path) -> No
     assert dst.read_text() == "secret"
 
 
-def test_a_failed_copy_leaves_the_destination_as_it_was(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+def test_a_failed_copy_leaves_the_destination_as_it_was(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A published part is never seen half written, nor lost when the copy fails."""
     src, dst = tmp_path / "s", tmp_path / "out" / "part-00000.parquet"
     src.write_bytes(b"new" * 1000)
@@ -254,7 +242,9 @@ def test_a_failed_copy_leaves_the_destination_as_it_was(tmp_path: Path, monkeypa
     assert [p.name for p in dst.parent.iterdir()] == [dst.name]
 
 
-def test_a_failed_copy_whose_cleanup_fails_too_raises_the_copy_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+def test_a_failed_copy_whose_cleanup_fails_too_raises_the_copy_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     src, dst = tmp_path / "s", tmp_path / "out" / "part-00000.parquet"
     src.write_bytes(b"new")
     unlink = Path.unlink

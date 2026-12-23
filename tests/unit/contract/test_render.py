@@ -28,10 +28,7 @@ def _doc(text: str) -> dict[str, Any]:
 
 def _cells(sheet: str, row: int, record: type, **values: str) -> dict[str, Cell]:
     names = [f.name for f in fields(record)][1:]
-    return {
-        n: Cell(values.get(n), f"{sheet}!{LETTERS[i]}{row}")
-        for i, n in enumerate(names)
-    }
+    return {n: Cell(values.get(n), f"{sheet}!{LETTERS[i]}{row}") for i, n in enumerate(names)}
 
 
 def _orders() -> tuple[dict[str, object], TableRow, tuple[ColumnRow, ...]]:
@@ -48,14 +45,30 @@ def _orders() -> tuple[dict[str, object], TableRow, tuple[ColumnRow, ...]]:
         default_severity="reject",
     )
     columns = [
-        _cells("Columns", 2, ColumnRow, target_table="orders", target_column="id",
-               target_type="string", primary_key="X"),
-        _cells("Columns", 3, ColumnRow, target_table="orders", target_column="amount",
-               target_type="int64", min="0", value_severity="warn"),
-        _cells("Columns", 4, ColumnRow, target_table="orders", target_column="customer_id",
-               target_type="string", fk_target_table="customers",
-               fk_target_column="customer_id"),
-    ]  # fmt: skip
+        _cells(
+            "Columns", 2, ColumnRow, target_table="orders", target_column="id", target_type="string", primary_key="X"
+        ),
+        _cells(
+            "Columns",
+            3,
+            ColumnRow,
+            target_table="orders",
+            target_column="amount",
+            target_type="int64",
+            min="0",
+            value_severity="warn",
+        ),
+        _cells(
+            "Columns",
+            4,
+            ColumnRow,
+            target_table="orders",
+            target_column="customer_id",
+            target_type="string",
+            fk_target_table="customers",
+            fk_target_column="customer_id",
+        ),
+    ]
     errors: list[str] = []
     tables, rows, _ = build_rows([table], columns, errors)
     assert errors == []
@@ -108,9 +121,7 @@ def _project(tmp_path: Path, domain_yml: str) -> Path:
     entity, table, rows = _orders()
     (domain / "orders.yml").write_text(render_entity(entity, table, rows))
     (domain / "_domain.yml").write_text(domain_yml)
-    (tmp_path / "config.yml").write_text(
-        'version: "0.8"\ninclude:\n  domains:\n    - "domains/*/_domain.yml"\n'
-    )
+    (tmp_path / "config.yml").write_text('version: "0.8"\ninclude:\n  domains:\n    - "domains/*/_domain.yml"\n')
     return tmp_path / "config.yml"
 
 
@@ -167,9 +178,7 @@ defaults:
     code, out = _floe(monkeypatch, capsys, "validate", "-c", str(config))
     assert code == 0, out
     (tmp_path / "in").mkdir()
-    (tmp_path / "in" / "orders_2024.csv").write_text(
-        "id,amount,customer_id\n1,5,c1\n2,7,c2\n"
-    )
+    (tmp_path / "in" / "orders_2024.csv").write_text("id,amount,customer_id\n1,5,c1\n2,7,c2\n")
     monkeypatch.chdir(tmp_path)
     code, out = _floe(monkeypatch, capsys, "run", "-c", str(config))
     assert code == 0, out
@@ -180,9 +189,7 @@ defaults:
 def test_plan_first_import_only_creates_absent_files(tmp_path: Path) -> None:
     (tmp_path / "orders.yml").write_text("name: orders\n")
     (tmp_path / "_domain.yml").write_text("name: sales\n")
-    plan = plan_first_import(
-        str(tmp_path), "sales", {"orders": "a\n", "customers": "b\n"}
-    )
+    plan = plan_first_import(str(tmp_path), "sales", {"orders": "a\n", "customers": "b\n"})
     assert [(p.path, p.status) for p in plan] == [("customers.yml", "created")]
     fresh = tmp_path / "new"
     plan = plan_first_import(str(fresh), "sales", {"orders": "a\n"})
@@ -193,9 +200,17 @@ def test_plan_first_import_only_creates_absent_files(tmp_path: Path) -> None:
 
 def test_fk_comment_cannot_break_the_yaml() -> None:
     columns = [
-        _cells("Columns", 2, ColumnRow, target_table="orders", target_column="a\nb: c",
-               target_type="string", fk_target_table="x", fk_target_column="y"),
-    ]  # fmt: skip
+        _cells(
+            "Columns",
+            2,
+            ColumnRow,
+            target_table="orders",
+            target_column="a\nb: c",
+            target_type="string",
+            fk_target_table="x",
+            fk_target_column="y",
+        ),
+    ]
     table = _cells("Tables", 2, TableRow, target_table="orders")
     errors: list[str] = []
     tables, rows, _ = build_rows([table], columns, errors)
@@ -210,9 +225,8 @@ def test_scaffold_name_round_trips_as_a_string(domain: str) -> None:
 
 def _uint64(**kw: str) -> dict[str, Any]:
     columns = [
-        _cells("Columns", 2, ColumnRow, target_table="orders", target_column="n",
-               target_type="uint64", **kw),
-    ]  # fmt: skip
+        _cells("Columns", 2, ColumnRow, target_table="orders", target_column="n", target_type="uint64", **kw),
+    ]
     table = _cells("Tables", 2, TableRow, target_table="orders")
     errors: list[str] = []
     tables, rows, _ = build_rows([table], columns, errors)

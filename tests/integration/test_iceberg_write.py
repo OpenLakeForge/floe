@@ -82,16 +82,12 @@ def rows(start: int, count: int) -> pa.RecordBatchReader:  # pyright: ignore[rep
     params=[None, [("ts", "day")], [("id", "bucket[4]")]],
     ids=["unpartitioned", "day", "bucket"],
 )
-def table(
-    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
-) -> Iterator[Table]:
+def table(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> Iterator[Table]:
     monkeypatch.setenv("AWS_ACCESS_KEY_ID", "spike")
     monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "spike-s3-secret")
     catalog: Catalog = open_catalog(CATALOG, STORAGE)
     name = f"w{uuid.uuid4().hex[:8]}"
-    created, _ = ensure_table(
-        catalog, "write_tests", name, SCHEMA, "e", partition_fields=request.param
-    )
+    created, _ = ensure_table(catalog, "write_tests", name, SCHEMA, "e", partition_fields=request.param)
     yield created
     catalog.drop_table(("write_tests", name))
 
@@ -99,9 +95,7 @@ def table(
 def run(table: Table, mode: WriteMode, start: int, count: int) -> list[int]:
     ids: list[int]
     before = {s.snapshot_id for s in table.snapshots()}
-    result = write_table(
-        table, rows(start, count), mode, f"run-{start}", "hash", chunk_rows=10
-    )
+    result = write_table(table, rows(start, count), mode, f"run-{start}", "hash", chunk_rows=10)
     table.refresh()
     added = [s for s in table.snapshots() if s.snapshot_id not in before]
     assert len(added) == 1

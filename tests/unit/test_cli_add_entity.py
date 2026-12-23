@@ -61,7 +61,9 @@ def included_sales_project(tmp: Path) -> tuple[Path, Path]:
 
 
 BASE_CONFIG = 'version: "0.2"\ndomains:\n  - name: "sales"\n    incoming_dir: "./in/sales"\nentities: []\n'
-SOURCES_CONFIG = 'version: "0.3"\nsources:\n  - name: crm\n    format: csv\n    path: ./bronze/{{resource}}.csv\nentities: []\n'
+SOURCES_CONFIG = (
+    'version: "0.3"\nsources:\n  - name: crm\n    format: csv\n    path: ./bronze/{{resource}}.csv\nentities: []\n'
+)
 
 
 # crates/floe-cli/tests/add_entity.rs
@@ -79,9 +81,7 @@ def test_add_entity_writes_config_that_validates(floe: Run, tmp_path: Path) -> N
     assert "Config valid:" in out
 
 
-def test_add_entity_dry_run_does_not_write_config_file(
-    floe: Run, tmp_path: Path
-) -> None:
+def test_add_entity_dry_run_does_not_write_config_file(floe: Run, tmp_path: Path) -> None:
     config, input = tmp_path / "new-config.yml", tmp_path / "employees.csv"
     input.write_text("id,name\n1,Alice\n")
     code, out, _ = add(floe, config, input, "--dry-run")
@@ -96,9 +96,7 @@ def test_add_entity_can_reference_a_declared_source(floe: Run, tmp_path: Path) -
     config, input = tmp_path / "config.yml", tmp_path / "orders.csv"
     config.write_text(SOURCES_CONFIG)
     input.write_text("id,total\n1,10.0\n")
-    code, out, _ = add(
-        floe, config, input, "--source", "crm", "--resource", "crm_orders"
-    )
+    code, out, _ = add(floe, config, input, "--source", "crm", "--resource", "crm_orders")
     assert code == 0
     assert "Entity added: orders" in out
     entity = config.read_text().split("entities:")[1]
@@ -110,15 +108,11 @@ def test_add_entity_can_reference_a_declared_source(floe: Run, tmp_path: Path) -
     assert floe("validate", "-c", config)[0] == 0
 
 
-def test_add_entity_unknown_source_lists_declared_sources(
-    floe: Run, tmp_path: Path
-) -> None:
+def test_add_entity_unknown_source_lists_declared_sources(floe: Run, tmp_path: Path) -> None:
     config, input = tmp_path / "config.yml", tmp_path / "orders.csv"
     config.write_text(SOURCES_CONFIG)
     input.write_text("id\n1\n")
-    code, _, err = add(
-        floe, config, input, "--source", "missing", "--resource", "orders"
-    )
+    code, _, err = add(floe, config, input, "--source", "missing", "--resource", "orders")
     assert code == 1
     assert "source.ref=missing" in err
     assert "available: crm" in err
@@ -127,9 +121,7 @@ def test_add_entity_unknown_source_lists_declared_sources(
 # crates/floe-core/tests/unit/config/add_entity.rs
 
 
-def test_add_entity_writes_included_domain_sibling_and_omits_defaults(
-    floe: Run, tmp_path: Path
-) -> None:
+def test_add_entity_writes_included_domain_sibling_and_omits_defaults(floe: Run, tmp_path: Path) -> None:
     config, domain_dir = included_sales_project(tmp_path)
     input = tmp_path / "orders.csv"
     input.write_text("id,total\n1,10\n")
@@ -156,9 +148,7 @@ def test_add_entity_writes_included_domain_sibling_and_omits_defaults(
 
 
 @pytest.mark.skipif(os.name != "posix", reason="unix permissions")
-def test_add_entity_sibling_uses_normal_file_permissions(
-    floe: Run, tmp_path: Path
-) -> None:
+def test_add_entity_sibling_uses_normal_file_permissions(floe: Run, tmp_path: Path) -> None:
     config, domain_dir = included_sales_project(tmp_path)
     input, control = tmp_path / "orders.csv", tmp_path / "normal.yml"
     input.write_text("id\n1\n")
@@ -211,9 +201,7 @@ def test_add_entity_removes_a_staging_file_that_failed_to_write(
     assert sorted(p.name for p in domain_dir.iterdir()) == ["_domain.yml"]
 
 
-def test_add_entity_refuses_to_overwrite_included_domain_sibling(
-    floe: Run, tmp_path: Path
-) -> None:
+def test_add_entity_refuses_to_overwrite_included_domain_sibling(floe: Run, tmp_path: Path) -> None:
     config, domain_dir = included_sales_project(tmp_path)
     input, entity_path = tmp_path / "orders.csv", domain_dir / "orders.yml"
     input.write_text("id\n1\n")
@@ -226,23 +214,17 @@ def test_add_entity_refuses_to_overwrite_included_domain_sibling(
     assert entity_path.read_text() == "keep this file\n"
 
 
-def test_add_entity_rejects_path_separator_in_included_domain_name(
-    floe: Run, tmp_path: Path
-) -> None:
+def test_add_entity_rejects_path_separator_in_included_domain_name(floe: Run, tmp_path: Path) -> None:
     config, domain_dir = included_sales_project(tmp_path)
     input = tmp_path / "orders.csv"
     input.write_text("id\n1\n")
     code, _, err = add(floe, config, input, "--name", "../outside", "--domain", "sales")
     assert code == 1
-    assert err == (
-        f"Error: entity name cannot contain a path separator for an included domain at {domain_dir}\n"
-    )
+    assert err == (f"Error: entity name cannot contain a path separator for an included domain at {domain_dir}\n")
     assert not (tmp_path / "silver/outside.yml").exists()
 
 
-def test_add_entity_dry_run_in_included_domain_renders_sibling_without_writing(
-    floe: Run, tmp_path: Path
-) -> None:
+def test_add_entity_dry_run_in_included_domain_renders_sibling_without_writing(floe: Run, tmp_path: Path) -> None:
     config, domain_dir = included_sales_project(tmp_path)
     input = tmp_path / "orders.csv"
     input.write_text("id\n1\n")
@@ -254,9 +236,7 @@ def test_add_entity_dry_run_in_included_domain_renders_sibling_without_writing(
 
 
 @pytest.mark.skipif(os.name != "posix" or os.geteuid() == 0, reason="unix permissions")
-def test_add_entity_dry_run_does_not_write_to_read_only_domain_directory(
-    floe: Run, tmp_path: Path
-) -> None:
+def test_add_entity_dry_run_does_not_write_to_read_only_domain_directory(floe: Run, tmp_path: Path) -> None:
     config, domain_dir = included_sales_project(tmp_path)
     input = tmp_path / "orders.csv"
     input.write_text("id\n1\n")
@@ -270,9 +250,7 @@ def test_add_entity_dry_run_does_not_write_to_read_only_domain_directory(
     assert not (domain_dir / "orders.yml").exists()
 
 
-def test_add_entity_matches_domain_files_with_nonstandard_names(
-    floe: Run, tmp_path: Path
-) -> None:
+def test_add_entity_matches_domain_files_with_nonstandard_names(floe: Run, tmp_path: Path) -> None:
     config, domain_dir = included_sales_project(tmp_path)
     (domain_dir / "_domain.yml").rename(domain_dir / "domain.yml")
     config.write_text('version: "0.3"\ninclude:\n  domains: ["silver/*/domain.yml"]\n')
@@ -284,9 +262,7 @@ def test_add_entity_matches_domain_files_with_nonstandard_names(
     assert (domain_dir / "orders.yml").exists()
 
 
-def test_add_entity_refuses_a_domain_that_sets_an_entities_glob(
-    floe: Run, tmp_path: Path
-) -> None:
+def test_add_entity_refuses_a_domain_that_sets_an_entities_glob(floe: Run, tmp_path: Path) -> None:
     config, domain_dir = included_sales_project(tmp_path)
     domain_file = domain_dir / "_domain.yml"
     domain_file.write_text('name: sales\nentities: "contracts/*.yml"\n')
@@ -300,15 +276,11 @@ def test_add_entity_refuses_a_domain_that_sets_an_entities_glob(
     assert sorted(p.name for p in domain_dir.iterdir()) == ["_domain.yml"]
 
 
-def test_add_entity_output_keeps_writing_a_root_config_copy_for_included_domains(
-    floe: Run, tmp_path: Path
-) -> None:
+def test_add_entity_output_keeps_writing_a_root_config_copy_for_included_domains(floe: Run, tmp_path: Path) -> None:
     config, domain_dir = included_sales_project(tmp_path)
     input, output = tmp_path / "orders.csv", tmp_path / "copy.yml"
     input.write_text("id\n1\n")
-    assert (
-        add(floe, config, input, "--domain", "sales", "--output", str(output))[0] == 0
-    )
+    assert add(floe, config, input, "--domain", "sales", "--output", str(output))[0] == 0
     assert not (domain_dir / "orders.yml").exists()
     assert [e.name for e in entities(output)] == ["orders"]
     assert entities(config) == []
@@ -359,9 +331,7 @@ def test_add_entity_infers_csv_and_appends_defaults(floe: Run, tmp_path: Path) -
     assert column(entity, "name").nullable is True
 
 
-def test_add_entity_requires_source_and_resource_together(
-    floe: Run, tmp_path: Path
-) -> None:
+def test_add_entity_requires_source_and_resource_together(floe: Run, tmp_path: Path) -> None:
     code, _, err = add(
         floe,
         tmp_path / "config.yml",
@@ -376,16 +346,11 @@ def test_add_entity_requires_source_and_resource_together(
     )
 
 
-def test_add_entity_normalizes_file_uri_before_persisting_source_path(
-    floe: Run, tmp_path: Path
-) -> None:
+def test_add_entity_normalizes_file_uri_before_persisting_source_path(floe: Run, tmp_path: Path) -> None:
     config, input = tmp_path / "config.yml", tmp_path / "customers.csv"
     config.write_text(BASE_CONFIG)
     input.write_text("id,name\n1,Alice\n")
-    assert (
-        add(floe, config, input.as_uri(), "--format", "csv", "--name", "customers")[0]
-        == 0
-    )
+    assert add(floe, config, input.as_uri(), "--format", "csv", "--name", "customers")[0] == 0
     assert entities(config)[0].source.path == str(input)
 
 
@@ -401,9 +366,7 @@ def test_add_entity_bootstraps_missing_config_file(floe: Run, tmp_path: Path) ->
     assert floe("validate", "-c", config)[0] == 0
 
 
-def test_add_entity_infers_name_from_file_uri_stem_by_default(
-    floe: Run, tmp_path: Path
-) -> None:
+def test_add_entity_infers_name_from_file_uri_stem_by_default(floe: Run, tmp_path: Path) -> None:
     config, input = tmp_path / "config.yml", tmp_path / "order_events.json"
     config.write_text('version: "0.2"\nentities: []\n')
     input.write_text('[{"id":1}]')
@@ -415,14 +378,10 @@ def test_add_entity_infers_name_from_file_uri_stem_by_default(
     assert entities(config)[0].name == "order_events"
 
 
-def test_add_entity_infers_format_from_extension_csv_json_and_parquet(
-    floe: Run, tmp_path: Path
-) -> None:
+def test_add_entity_infers_format_from_extension_csv_json_and_parquet(floe: Run, tmp_path: Path) -> None:
     (tmp_path / "orders.csv").write_text("id\n1\n")
     (tmp_path / "events.json").write_text('[{"id":1}]')
-    pl.DataFrame({"employee_id": [1, 2], "active": [True, False]}).write_parquet(
-        tmp_path / "employees.parquet"
-    )
+    pl.DataFrame({"employee_id": [1, 2], "active": [True, False]}).write_parquet(tmp_path / "employees.parquet")
     for name, fmt in (
         ("orders.csv", "csv"),
         ("events.json", "json"),
@@ -434,23 +393,19 @@ def test_add_entity_infers_format_from_extension_csv_json_and_parquet(
 
 
 @pytest.mark.parametrize("args", [(), ("--format", "xlsx")])
-def test_add_entity_xlsx_creates_a_valid_config(
-    floe: Run, tmp_path: Path, args: tuple[str, ...]
-) -> None:
+def test_add_entity_xlsx_creates_a_valid_config(floe: Run, tmp_path: Path, args: tuple[str, ...]) -> None:
     book = Path(__file__).parents[2] / "conformance/xlsx/in/orders.xlsx"
     config = tmp_path / "config.yml"
     assert add(floe, config, book, *args)[0] == 0
     assert floe("validate", "-c", config)[0] == 0
     [entity] = entities(config)
     assert entity.source.format == "xlsx"
-    assert [
-        (col.name, col.column_type, col.nullable) for col in entity.schema_.columns
-    ] == [("ignored", "string", True)]
+    assert [(col.name, col.column_type, col.nullable) for col in entity.schema_.columns] == [
+        ("ignored", "string", True)
+    ]
 
 
-def test_add_entity_empty_xlsx_leaves_the_config_untouched(
-    floe: Run, tmp_path: Path
-) -> None:
+def test_add_entity_empty_xlsx_leaves_the_config_untouched(floe: Run, tmp_path: Path) -> None:
     book, config = tmp_path / "empty.xlsx", tmp_path / "config.yml"
     write_first_sheet(book, "")
     config.write_text(BASE_CONFIG)
@@ -460,14 +415,10 @@ def test_add_entity_empty_xlsx_leaves_the_config_untouched(
     assert config.read_text() == BASE_CONFIG
 
 
-def test_add_entity_explicit_name_and_format_override_inferred_values(
-    floe: Run, tmp_path: Path
-) -> None:
+def test_add_entity_explicit_name_and_format_override_inferred_values(floe: Run, tmp_path: Path) -> None:
     config, input = tmp_path / "config.yml", tmp_path / "strange_name.data"
     input.write_text("id,name\n1,Alice\n")
-    code, out, _ = add(
-        floe, config, input, "--format", "csv", "--name", "customers_override"
-    )
+    code, out, _ = add(floe, config, input, "--format", "csv", "--name", "customers_override")
     assert (code, out.splitlines()[0]) == (
         0,
         "Entity added: customers_override (format=csv, columns=2)",
@@ -476,9 +427,7 @@ def test_add_entity_explicit_name_and_format_override_inferred_values(
     assert (entity.name, entity.source.format) == ("customers_override", "csv")
 
 
-def test_add_entity_unknown_extension_requires_explicit_format(
-    floe: Run, tmp_path: Path
-) -> None:
+def test_add_entity_unknown_extension_requires_explicit_format(floe: Run, tmp_path: Path) -> None:
     config, input = tmp_path / "config.yml", tmp_path / "payload.unknown"
     input.write_text("some,data\n")
     code, _, err = add(floe, config, input)
@@ -501,9 +450,7 @@ def test_add_entity_rejects_multi_document_config(floe: Run, tmp_path: Path) -> 
     assert config.read_text() == original
 
 
-def test_add_entity_v03_allows_same_name_in_another_domain(
-    floe: Run, tmp_path: Path
-) -> None:
+def test_add_entity_v03_allows_same_name_in_another_domain(floe: Run, tmp_path: Path) -> None:
     config, input = tmp_path / "config.yml", tmp_path / "accounts.csv"
     config.write_text(
         'version: "0.3"\ndomains:\n  - name: "sales"\n    incoming_dir: "./in/sales"\n'
@@ -511,9 +458,7 @@ def test_add_entity_v03_allows_same_name_in_another_domain(
     )
     input.write_text("id\n1\n")
     for domain in ("sales", "finance"):
-        assert (
-            add(floe, config, input, "--name", "accounts", "--domain", domain)[0] == 0
-        )
+        assert add(floe, config, input, "--name", "accounts", "--domain", domain)[0] == 0
     code, _, err = add(floe, config, input, "--name", "accounts", "--domain", "sales")
     assert (code, err) == (1, "Error: entity already exists: accounts\n")
     assert [e.id for e in entities(config)] == ["sales.accounts", "finance.accounts"]
@@ -628,19 +573,13 @@ def test_add_entity_re_emits_the_config_as_rust_does(
     monkeypatch.chdir(tmp_path)
     Path("cfg.yml").write_text(RICH_CONFIG)
     Path("My Orders-2024.csv").write_text("Id,Price\n1,2.5\n")
-    code, out, _ = add(
-        floe, Path("cfg.yml"), "My Orders-2024.csv", "--domain", "sales", "--dry-run"
-    )
+    code, out, _ = add(floe, Path("cfg.yml"), "My Orders-2024.csv", "--domain", "sales", "--dry-run")
     assert (code, out) == (0, RICH_EXPECTED)
 
 
-def test_add_entity_sniffs_the_csv_separator(
-    floe: Run, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_add_entity_sniffs_the_csv_separator(floe: Run, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(tmp_path)
-    Path("cust.csv").write_text(
-        "id;name;active;amt;d\n1;Alice;true;1.5;2024-01-01\n2;;false;2;2024-01-02\n"
-    )
+    Path("cust.csv").write_text("id;name;active;amt;d\n1;Alice;true;1.5;2024-01-01\n2;;false;2;2024-01-02\n")
     assert add(floe, Path("cfg.yml"), "cust.csv")[0] == 0
     columns = "".join(
         f"        - name: {n}\n          source: {n}\n          type: {t}\n          nullable: {u}\n"
@@ -661,9 +600,7 @@ def test_add_entity_sniffs_the_csv_separator(
     )
 
 
-def test_add_entity_maps_parquet_types_as_rust_does(
-    floe: Run, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_add_entity_maps_parquet_types_as_rust_does(floe: Run, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(tmp_path)
     pl.DataFrame(
         {
@@ -704,9 +641,7 @@ def test_add_entity_maps_parquet_types_as_rust_does(
         "    source:\n      format: parquet\n      path: emp.parquet\n    sink:\n      accepted:\n"
         "        format: parquet\n        path: out/accepted/emp/\n      rejected:\n        format: csv\n"
         "        path: out/rejected/emp/\n    policy:\n      severity: reject\n    schema:\n      mismatch:\n"
-        "        missing_columns: reject_file\n        extra_columns: ignore\n      columns:\n"
-        + columns
-        + "\n"
+        "        missing_columns: reject_file\n        extra_columns: ignore\n      columns:\n" + columns + "\n"
     )
 
 
@@ -732,7 +667,7 @@ def test_add_entity_infers_json_top_level_keys_only(floe: Run, tmp_path: Path) -
     code, out, _ = add(floe, config, input, "--format", "json")
     assert code == 0
     assert out.splitlines()[0] == "Entity added: orders (format=json, columns=4)"
-    assert "Note: nested JSON values inferred as string for top-level key(s): meta, tags" in out  # fmt: skip
+    assert "Note: nested JSON values inferred as string for top-level key(s): meta, tags" in out
     assert floe("validate", "-c", config)[0] == 0
     [entity] = entities(config)
     assert (entity.name, entity.source.format) == ("orders", "json")
@@ -746,8 +681,7 @@ def test_add_entity_infers_json_top_level_keys_only(floe: Run, tmp_path: Path) -
 
 def json_columns(*cols: tuple[str, str, bool]) -> str:
     return "".join(
-        f"        - name: {n}\n          source: {n}\n          type: {t}\n"
-        f"          nullable: {str(u).lower()}\n"
+        f"        - name: {n}\n          source: {n}\n          type: {t}\n          nullable: {str(u).lower()}\n"
         for n, t, u in cols
     )
 
@@ -765,9 +699,7 @@ def json_entity(name: str, mode: str, notes: str, columns: str) -> str:
     )
 
 
-def test_add_entity_json_array_matches_rust(
-    floe: Run, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_add_entity_json_array_matches_rust(floe: Run, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(tmp_path)
     Path("orders.json").write_text(
         '[\n  {"id": 1, "meta": {"source": "api"}, "tags": ["new"], "created_at": "2026-01-01T10:00:00Z",'
@@ -829,18 +761,14 @@ def test_add_entity_json_ndjson_mixed_kinds_become_string(
         ("   ", "json input {path} is empty"),
     ],
 )
-def test_add_entity_json_errors_match_rust(
-    floe: Run, tmp_path: Path, text: str, error: str
-) -> None:
+def test_add_entity_json_errors_match_rust(floe: Run, tmp_path: Path, text: str, error: str) -> None:
     input = tmp_path / "e.json"
     input.write_text(text)
     code, _, err = add(floe, tmp_path / "c.yml", input)
     assert (code, err) == (1, f"Error: {error.format(path=input)}\n")
 
 
-def test_add_entity_refuses_a_sibling_that_matches_a_domain_include(
-    floe: Run, tmp_path: Path
-) -> None:
+def test_add_entity_refuses_a_sibling_that_matches_a_domain_include(floe: Run, tmp_path: Path) -> None:
     config, domain_dir = included_sales_project(tmp_path)
     config.write_text('version: "0.3"\ninclude:\n  domains: ["silver/sales/*.yml"]\n')
     input = tmp_path / "orders.csv"
@@ -866,14 +794,10 @@ def test_add_entity_resolves_a_symlinked_config(floe: Run, tmp_path: Path) -> No
     assert [e.name for e in entities(real)] == ["orders"]
 
 
-def test_add_entity_allows_a_sibling_that_only_a_deeper_domain_pattern_could_match(
-    floe: Run, tmp_path: Path
-) -> None:
+def test_add_entity_allows_a_sibling_that_only_a_deeper_domain_pattern_could_match(floe: Run, tmp_path: Path) -> None:
     config, domain_dir = included_sales_project(tmp_path)
     (tmp_path / "silver/other.yml").write_text("name: other\nincoming_dir: ./in\n")
-    config.write_text(
-        'version: "0.3"\ninclude:\n  domains: ["silver/*.yml", "silver/sales/_domain.yml"]\n'
-    )
+    config.write_text('version: "0.3"\ninclude:\n  domains: ["silver/*.yml", "silver/sales/_domain.yml"]\n')
     input = tmp_path / "orders.csv"
     input.write_text("id\n1\n")
     code, _, err = add(floe, config, input, "--domain", "sales")

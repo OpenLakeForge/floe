@@ -13,11 +13,18 @@ from floe.storage.resolve import clear_storage_clients, resolve_path, storage_cl
 from floe.storage.s3 import S3Client
 
 
-def definition(name: str, kind: str, bucket: str | None = None, prefix: str | None = None) -> StorageDefinition:  # fmt: skip
+def definition(name: str, kind: str, bucket: str | None = None, prefix: str | None = None) -> StorageDefinition:
     return StorageDefinition(
-        name=name, type=kind, bucket=bucket, region=None, account=None,
-        container=None, prefix=prefix, endpoint=None, path_style_access=None,
-    )  # fmt: skip
+        name=name,
+        type=kind,
+        bucket=bucket,
+        region=None,
+        account=None,
+        container=None,
+        prefix=prefix,
+        endpoint=None,
+        path_style_access=None,
+    )
 
 
 def test_unknown_names_raise() -> None:
@@ -29,16 +36,16 @@ def test_unknown_names_raise() -> None:
     with pytest.raises(FloeRunError, match="f=ghost references unknown storage"):
         resolve_path(None, Path("/c"), "ghost", "x", "f")
     with pytest.raises(FloeRunError, match="f=a references unknown storage"):
-        resolve_path(StoragesConfig(default="a", definitions=[]), Path("/c"), None, "x", "f")  # fmt: skip
+        resolve_path(StoragesConfig(default="a", definitions=[]), Path("/c"), None, "x", "f")
 
 
 def test_local_and_s3_uris() -> None:
     config = StoragesConfig(
         default="local",
         definitions=[definition("local", "local"), definition("lake", "s3", "b", "/p/")],
-    )  # fmt: skip
-    assert resolve_path(config, Path("/c"), None, "./in/../a.csv", "f")[0] == "local:///c/a.csv"  # fmt: skip
-    assert resolve_path(config, Path("/c"), "lake", "in/*.csv", "f")[0] == "s3://b/p/in/*.csv"  # fmt: skip
+    )
+    assert resolve_path(config, Path("/c"), None, "./in/../a.csv", "f")[0] == "local:///c/a.csv"
+    assert resolve_path(config, Path("/c"), "lake", "in/*.csv", "f")[0] == "s3://b/p/in/*.csv"
     assert resolve_path(config, Path("/c"), "lake", "s3://b/k", "f")[0] == "s3://b/k"
     with pytest.raises(FloeConfigError, match="storage lake bucket mismatch: x"):
         resolve_path(config, Path("/c"), "lake", "s3://x/k", "f")
@@ -46,15 +53,22 @@ def test_local_and_s3_uris() -> None:
 
 def adls(prefix: str | None = None, endpoint: str | None = None) -> StorageDefinition:
     return StorageDefinition(
-        name="az", type="adls", bucket=None, region=None, account="acc",
-        container="c", prefix=prefix, endpoint=endpoint, path_style_access=None,
-    )  # fmt: skip
+        name="az",
+        type="adls",
+        bucket=None,
+        region=None,
+        account="acc",
+        container="c",
+        prefix=prefix,
+        endpoint=endpoint,
+        path_style_access=None,
+    )
 
 
 def test_resolve_adls_path() -> None:
     config = StoragesConfig(default="az", definitions=[adls("/p/")])
     root = "abfss://c@acc.dfs.core.windows.net"
-    assert resolve_path(config, Path("/c"), None, "in/*.csv", "f")[0] == f"{root}/p/in/*.csv"  # fmt: skip
+    assert resolve_path(config, Path("/c"), None, "in/*.csv", "f")[0] == f"{root}/p/in/*.csv"
     assert resolve_path(config, Path("/c"), None, f"{root}/k", "f")[0] == f"{root}/k"
     assert resolve_path(config, Path("/c"), None, "", "f")[0] == f"{root}/p"
     for raw, message in (
@@ -73,7 +87,7 @@ def test_resolve_adls_path() -> None:
         assert str(err.value) == message and err.value.code == "config_invalid_value"
 
 
-def test_adls_clients_are_cached_per_storage(monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+def test_adls_clients_are_cached_per_storage(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("AZURE_STORAGE_ACCOUNT_KEY", "a2V5")
     clear_storage_clients()
     http = adls(endpoint="http://127.0.0.1:10000/acc")
@@ -113,7 +127,7 @@ def test_1100_one_s3_client_per_distinct_definition(built: list[S3Client]) -> No
     assert isinstance(storage_client(definition("l", "local")), LocalClient)
 
 
-def test_1100_a_cleared_cache_rebuilds_with_the_new_env(built: list[S3Client], monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+def test_1100_a_cleared_cache_rebuilds_with_the_new_env(built: list[S3Client], monkeypatch: pytest.MonkeyPatch) -> None:
     lake = definition("lake", "s3", "b")
     monkeypatch.setenv("AWS_ENDPOINT_URL", "http://one:9000")
     assert s3_client(lake).endpoint == "http://one:9000"
@@ -135,14 +149,21 @@ def test_1100_threads_share_one_client(built: list[S3Client]) -> None:
 
 def gcs(prefix: str | None = None, endpoint: str | None = None) -> StorageDefinition:
     return StorageDefinition(
-        name="g", type="gcs", bucket="b", region=None, account=None,
-        container=None, prefix=prefix, endpoint=endpoint, path_style_access=None,
-    )  # fmt: skip
+        name="g",
+        type="gcs",
+        bucket="b",
+        region=None,
+        account=None,
+        container=None,
+        prefix=prefix,
+        endpoint=endpoint,
+        path_style_access=None,
+    )
 
 
 def test_resolve_gcs_path() -> None:
     config = StoragesConfig(default="g", definitions=[gcs("/p/")])
-    assert resolve_path(config, Path("/c"), None, "in/*.csv", "f")[0] == "gs://b/p/in/*.csv"  # fmt: skip
+    assert resolve_path(config, Path("/c"), None, "in/*.csv", "f")[0] == "gs://b/p/in/*.csv"
     assert resolve_path(config, Path("/c"), None, "gs://b/k", "f")[0] == "gs://b/k"
     assert resolve_path(config, Path("/c"), None, "", "f")[0] == "gs://b/p"
     for raw, message in (
@@ -164,7 +185,7 @@ def test_gcs_clients_are_cached_per_storage() -> None:
     clear_storage_clients()
 
 
-PROFILE = "apiVersion: floe/v1\nkind: EnvironmentProfile\nmetadata: {name: prod}\nvariables: {ZONE: bronze}\n"  # fmt: skip
+PROFILE = "apiVersion: floe/v1\nkind: EnvironmentProfile\nmetadata: {name: prod}\nvariables: {ZONE: bronze}\n"
 
 
 @pytest.mark.parametrize(
@@ -174,7 +195,7 @@ PROFILE = "apiVersion: floe/v1\nkind: EnvironmentProfile\nmetadata: {name: prod}
         ("AzureStore", "abfss://c@a.dfs.core.windows.net/p/prod.yml"),
     ],
 )
-def test_a_profile_is_read_from_gcs_and_adls(monkeypatch: pytest.MonkeyPatch, store_class: str, uri: str) -> None:  # fmt: skip
+def test_a_profile_is_read_from_gcs_and_adls(monkeypatch: pytest.MonkeyPatch, store_class: str, uri: str) -> None:
     from obstore.store import MemoryStore
 
     from floe.config.profile import parse_profile
@@ -188,7 +209,7 @@ def test_a_profile_is_read_from_gcs_and_adls(monkeypatch: pytest.MonkeyPatch, st
         parse_profile(uri.replace("prod", "absent"))
 
 
-def test_a_bare_abfss_uri_takes_its_endpoint_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+def test_a_bare_abfss_uri_takes_its_endpoint_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     from obstore.store import MemoryStore
 
     seen: dict[str, object] = {}
@@ -202,11 +223,19 @@ def test_a_bare_abfss_uri_takes_its_endpoint_from_the_environment(monkeypatch: p
     monkeypatch.setenv("AZURE_STORAGE_ENDPOINT", "http://127.0.0.1:10000/acct")
     resolve_module.write_object("abfss://c@acct.dfs.core.windows.net/k", b"x")
     # no explicit endpoint: obstore reads AZURE_STORAGE_ENDPOINT itself
-    assert seen == {"container": "c", "account_name": "acct", "config": None, "client_options": None}  # fmt: skip
-    assert resolve_module.read_object("abfss://c@acct.dfs.core.windows.net/k", "x") == b"x"  # fmt: skip
+    assert seen == {"container": "c", "account_name": "acct", "config": None, "client_options": None}
+    assert resolve_module.read_object("abfss://c@acct.dfs.core.windows.net/k", "x") == b"x"
 
 
-@pytest.mark.parametrize("uri", ["abfss://c.dfs.core.windows.net/k", "abfss://c@a.blob.core.windows.net/k", "abfs://c@a.dfs.core.windows.net/k", "gcs://b/k"])  # fmt: skip
+@pytest.mark.parametrize(
+    "uri",
+    [
+        "abfss://c.dfs.core.windows.net/k",
+        "abfss://c@a.blob.core.windows.net/k",
+        "abfs://c@a.dfs.core.windows.net/k",
+        "gcs://b/k",
+    ],
+)
 def test_other_remote_spellings_are_refused(uri: str) -> None:
     with pytest.raises(FloeConfigError) as e:
         resolve_module.read_object(uri, "manifest")

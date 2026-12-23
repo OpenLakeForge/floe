@@ -13,9 +13,7 @@ CONFIG = REPO / "example/standalone/config.yml"
 PROFILE = REPO / "example/profiles/dev.yml"
 
 
-def floe(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], *args: str
-) -> tuple[int, str, str]:
+def floe(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], *args: str) -> tuple[int, str, str]:
     monkeypatch.setattr(sys, "argv", ["floe", *args])
     code = main()
     out, err = capsys.readouterr()
@@ -96,9 +94,7 @@ def test_manifest_generate_and_run_manifest_ignore_the_active_profile(
 ) -> None:
     (project / ".floe/active").write_text("gone\n")
     monkeypatch.setenv("FLOE_PROFILE", "gone")
-    code, _, err = floe(
-        monkeypatch, capsys, "manifest", "generate", "-c", str(CONFIG), "-o", "-"
-    )
+    code, _, err = floe(monkeypatch, capsys, "manifest", "generate", "-c", str(CONFIG), "-o", "-")
     assert code == 0
     assert "Using profile" not in err
     code, _, err = floe(monkeypatch, capsys, "run", "--manifest", "missing.json")

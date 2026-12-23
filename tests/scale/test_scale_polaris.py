@@ -68,9 +68,7 @@ def test_a_subset_lands_in_iceberg_with_one_snapshot_per_run_and_the_rejects_cou
     try:
         first = run(path, root, run_id="first", workers=4)
         assert [r["entity"]["name"] for r in first.entity_reports] == ids
-        assert (
-            first.summary["run"]["status"] == "rejected"
-        )  # every entity has rejects, none fails
+        assert first.summary["run"]["status"] == "rejected"  # every entity has rejects, none fails
         results = first.summary["results"]
         assert (results["accepted_total"], results["rejected_total"]) == (
             ENTITIES * ACCEPTED,
@@ -98,9 +96,7 @@ def test_a_subset_lands_in_iceberg_with_one_snapshot_per_run_and_the_rejects_cou
         )
         run(path, root, run_id="retry", workers=4)
         assert [snapshots(t) for t in tables] == [2] + [1] * (ENTITIES - 1)
-        assert (
-            catalog.load_table(tables[0]).scan().to_arrow().num_rows == ACCEPTED + ROWS
-        )
+        assert catalog.load_table(tables[0]).scan().to_arrow().num_rows == ACCEPTED + ROWS
     finally:
         for table in tables:
             if catalog.table_exists(table):

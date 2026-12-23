@@ -57,9 +57,7 @@ report: {{path: ./report}}
 """
 
 
-def test_rejected_rows_land_as_strings_and_a_rerun_adds_none(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_rejected_rows_land_as_strings_and_a_rerun_adds_none(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("AWS_ACCESS_KEY_ID", "spike")
     monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "spike-s3-secret")
     tag = f"rej{uuid.uuid4().hex[:8]}"
@@ -75,10 +73,8 @@ def test_rejected_rows_land_as_strings_and_a_rerun_adds_none(
         (row,) = rejected.scan().to_arrow().to_pylist()
         assert (row["id"], row["amount"], row["__floe_row_index"]) == ("2", "abc", 1)
         assert catalog.load_table((tag, "orders")).scan().to_arrow().num_rows == 1
-        run(
-            path, root
-        )  # the same input again: the rejected table already holds the batch
-        assert catalog.load_table((tag, "orders_rejected")).scan().to_arrow().num_rows == 1  # fmt: skip
+        run(path, root)  # the same input again: the rejected table already holds the batch
+        assert catalog.load_table((tag, "orders_rejected")).scan().to_arrow().num_rows == 1
     finally:
         for table in ("orders", "orders_rejected"):
             if catalog.table_exists((tag, table)):

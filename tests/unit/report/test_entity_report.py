@@ -83,22 +83,15 @@ def run_entity(case: str, entity: EntityConfig, tmp: Path) -> tuple[str, str]:
     for path in paths:
         df = normalize_columns(read(entity, path), strategy)
         # the XML probe (top-level child names) is not ported: the case's are name, addr, price
-        inputs = (
-            ["name", "addr", "price"] if entity.source.format == "xml" else df.columns
-        )
+        inputs = ["name", "addr", "price"] if entity.source.format == "xml" else df.columns
         plan = plan_mismatch(entity, declared_names(entity), inputs)
         uri = root.format(path.relative_to(base).as_posix())
-        if (
-            plan.rejected or plan.aborted
-        ):  # the raw file goes to the rejected dir, no row is read
+        if plan.rejected or plan.aborted:  # the raw file goes to the rejected dir, no row is read
             accepted.append(pl.DataFrame())
             raw = f"<ROOT>/out/rejected/{entity.name}/{path.name}"
             files.append(file_report(entity, uri, 0, 0, [], plan, raw))
             continue
-        df = df.select(
-            pl.col(n) if n in df.columns else pl.lit(None, pl.String).alias(n)
-            for n in names
-        )
+        df = df.select(pl.col(n) if n in df.columns else pl.lit(None, pl.String).alias(n) for n in names)
         casts = {
             n: cast_column(n, c.column_type, entity.source.cast_mode, df.schema[n])
             for n, c in zip(names, columns, strict=True)
@@ -106,32 +99,31 @@ def run_entity(case: str, entity: EntityConfig, tmp: Path) -> tuple[str, str]:
         typed = df.with_columns(c[0] for c in casts.values())
         masks = df.select(c[1] for c in casts.values())
         required = [
-            n for n, c in zip(names, columns, strict=True)
+            n
+            for n, c in zip(names, columns, strict=True)
             if c.nullable is False or n in (entity.schema_.primary_key or [])
-        ]  # fmt: skip
+        ]
         checks = [not_null_check(typed, n, "reject") for n in required]
         checks += [
             RowCheck("cast_error", n, CAST_ERROR_MESSAGE, masks[f"_e_cast_{n}"], "reject")
             for n, c in zip(names, columns, strict=True)
             if c.column_type != "string"
-        ]  # fmt: skip
+        ]
         checks += tracker.check(typed, reject_mask(checks, typed.height))
         good, bad, _ = split_rows(typed, checks)
         accepted.append(good)
         rejected_path = None
         if bad.height:
             mode = "append"
-            written = write_rejected(
-                bad, LocalClient(), f"local://{out}/rejected/{entity.name}", mode
-            )
+            written = write_rejected(bad, LocalClient(), f"local://{out}/rejected/{entity.name}", mode)
             rejected_path = written.removeprefix("local://").replace(str(tmp), "<ROOT>")
             rejected_path = UUID_PART.sub("part-<uuid>", rejected_path)
-        files.append(file_report(entity, uri, df.height, bad.height, checks, plan, rejected_path))  # fmt: skip
+        files.append(file_report(entity, uri, df.height, bad.height, checks, plan, rejected_path))
     # `run_entity` stamps the listed size and mtime
     for f, path in zip(files, paths, strict=True):
         f["input_size"], f["input_mtime"] = path.stat().st_size, "<volatile>"
     # an aborted run that accepted no rows writes nothing
-    if any(f["status"] == "aborted" for f in files) and not any(a.height for a in accepted):  # fmt: skip
+    if any(f["status"] == "aborted" for f in files) and not any(a.height for a in accepted):
         write = AcceptedWrite(0, [], 0, 0.0, 0)
     else:
         write = write_accepted(
@@ -153,9 +145,7 @@ def run_entity(case: str, entity: EntityConfig, tmp: Path) -> tuple[str, str]:
         rejected_uri=root.format(f"out/rejected/{entity.name}"),
         unique=tracker.results(),
     )
-    report["timings_ms"] = (
-        "<volatile>"  # the recorded goldens mask the timings of a real run
-    )
+    report["timings_ms"] = "<volatile>"  # the recorded goldens mask the timings of a real run
     parts = (entity.domain, entity.name, "run.json")
     return serialize(report) + "\n", "/".join(p for p in parts if p)
 
@@ -171,18 +161,28 @@ CASES = [
     ("orc_read", "spike.orc_read"),
     ("xlsx", "orders"),
     ("xml", "spike.items"),
-    *(("casts_typed", f"spike.typed_{k}") for k in (
-        "boolean", "date", "datetime", "float32", "float64", "int8", "int32", "int64",
-        "string", "uint32", "uint64",
-    )),
-]  # fmt: skip
+    *(
+        ("casts_typed", f"spike.typed_{k}")
+        for k in (
+            "boolean",
+            "date",
+            "datetime",
+            "float32",
+            "float64",
+            "int8",
+            "int32",
+            "int64",
+            "string",
+            "uint32",
+            "uint64",
+        )
+    ),
+]
 
 
 @pytest.mark.parametrize(("case", "entity_id"), CASES)
 def test_report_matches_recorded(case: str, entity_id: str, tmp_path: Path) -> None:
-    entity = next(
-        e for e in parse_config(CONFORMANCE / case / "config.yml").entities if e.id == entity_id
-    )  # fmt: skip
+    entity = next(e for e in parse_config(CONFORMANCE / case / "config.yml").entities if e.id == entity_id)
     text, rel = run_entity(case, entity, tmp_path)
     expected = load_expected(CONFORMANCE / case)
     (name,) = [k for k in expected if k.startswith("reports/") and k.endswith(rel)]
@@ -191,17 +191,22 @@ def test_report_matches_recorded(case: str, entity_id: str, tmp_path: Path) -> N
     assert json.dumps(json.loads(text), indent=2, ensure_ascii=False) + "\n" == text
 
 
-def _build(
-    entity: EntityConfig, parts: list[str], **kw: Any
-) -> tuple[dict[str, Any], dict[str, Any]]:
+def _build(entity: EntityConfig, parts: list[str], **kw: Any) -> tuple[dict[str, Any], dict[str, Any]]:
     outcome = plan_mismatch(entity, ["id"], ["id"])
     f = file_report(entity, "a.csv", 2, 0, [], outcome, **kw.pop("file", {}))
     write = AcceptedWrite(len(parts), parts, 0, 0.0, 0)
     inputs = ResolvedInputs([], ["a.csv", "b.csv"], "directory")
     return f, build_report(
-        entity, "0.3", inputs, [f], write,
-        source_uri="s", accepted_uri="acc", rejected_uri=None, **kw,
-    )  # fmt: skip
+        entity,
+        "0.3",
+        inputs,
+        [f],
+        write,
+        source_uri="s",
+        accepted_uri="acc",
+        rejected_uri=None,
+        **kw,
+    )
 
 
 def _entity() -> EntityConfig:
@@ -219,12 +224,28 @@ def test_accepted_path_only_when_parts_were_written() -> None:
 def test_schema_evolution_reports_the_mode_and_the_added_columns() -> None:
     """`schema_evolution` reports the mode and whether columns were added."""
     entity = _entity()
-    assert _build(entity, [])[1]["schema_evolution"] == {"enabled": False, "mode": "strict", "applied": False, "incompatible_changes_detected": False}  # fmt: skip
-    schema = entity.schema_.model_copy(update={"schema_evolution": SchemaEvolutionConfig(mode="add_columns")})  # fmt: skip
+    assert _build(entity, [])[1]["schema_evolution"] == {
+        "enabled": False,
+        "mode": "strict",
+        "applied": False,
+        "incompatible_changes_detected": False,
+    }
+    schema = entity.schema_.model_copy(update={"schema_evolution": SchemaEvolutionConfig(mode="add_columns")})
     evolving = entity.model_copy(update={"schema_": schema})
-    assert _build(evolving, [])[1]["schema_evolution"] == {"enabled": True, "mode": "add_columns", "applied": False, "incompatible_changes_detected": False}  # fmt: skip
+    assert _build(evolving, [])[1]["schema_evolution"] == {
+        "enabled": True,
+        "mode": "add_columns",
+        "applied": False,
+        "incompatible_changes_detected": False,
+    }
     added = _build(evolving, [], added_columns=["email", "country_code"])[1]
-    assert added["schema_evolution"] == {"enabled": True, "mode": "add_columns", "applied": True, "added_columns": ["email", "country_code"], "incompatible_changes_detected": False}  # fmt: skip
+    assert added["schema_evolution"] == {
+        "enabled": True,
+        "mode": "add_columns",
+        "applied": True,
+        "added_columns": ["email", "country_code"],
+        "incompatible_changes_detected": False,
+    }
 
 
 def test_archive_echo_uses_the_resolved_incremental_mode() -> None:
@@ -264,7 +285,7 @@ def test_write_mode_argument_overrides_the_configured_one() -> None:
     assert report["accepted_output"]["write_mode"] == "append"
 
 
-@pytest.mark.parametrize("rule", ["out_of_range", "not_allowed", "pattern_mismatch", "length"])  # fmt: skip
+@pytest.mark.parametrize("rule", ["out_of_range", "not_allowed", "pattern_mismatch", "length"])
 def test_1404_a_value_rule_is_reported_under_its_own_name(rule: str) -> None:
     from floe.report.entity import summarize_rules
 
@@ -285,10 +306,10 @@ def test_1406_a_predicate_is_reported_under_its_own_name_before_schema_error() -
 
     entity = _entity()
     check = PredicateCheck(name="end_after_start", left="id", op="ge", right="id")
-    entity = entity.model_copy(update={"schema_": entity.schema_.model_copy(update={"checks": [check]})})  # fmt: skip
+    entity = entity.model_copy(update={"schema_": entity.schema_.model_copy(update={"checks": [check]})})
     mask = pl.Series([True, False, True])
-    checks = [RowCheck("end_after_start", "id", "m", mask, "reject"), RowCheck("other", "id", "m", mask, "reject")]  # fmt: skip
-    assert [r["rule"] for r in summarize_rules(checks, entity)] == ["end_after_start", "schema_error"]  # fmt: skip
+    checks = [RowCheck("end_after_start", "id", "m", mask, "reject"), RowCheck("other", "id", "m", mask, "reject")]
+    assert [r["rule"] for r in summarize_rules(checks, entity)] == ["end_after_start", "schema_error"]
     assert summarize_rules(checks[:1], entity) == [
         {
             "rule": "end_after_start",

@@ -77,7 +77,7 @@ def merged(definition: CatalogDefinition) -> Table:
     return table
 
 
-def before_commit(monkeypatch: pytest.MonkeyPatch, table: Table, write: Callable[[], object]) -> None:  # fmt: skip
+def before_commit(monkeypatch: pytest.MonkeyPatch, table: Table, write: Callable[[], object]) -> None:
     """Runs `write` once, as another writer, when the compaction reloads the head after its rewrite."""
     refresh = table.refresh
 
@@ -96,12 +96,12 @@ def test_an_append_racing_the_compaction_is_kept(
     _, definition = server
     table = merged(definition)
     other = open_catalog(definition).load_table(("ns", "t"))
-    before_commit(monkeypatch, table, lambda: other.append(pa.Table.from_pylist([{"id": 99, "v": "z"}], ARROW)))  # fmt: skip
+    before_commit(monkeypatch, table, lambda: other.append(pa.Table.from_pylist([{"id": 99, "v": "z"}], ARROW)))
     with open_duckdb(definition) as con:
         compact(table, con)
     table.refresh()
     assert files(table) == (2, 0)
-    assert rows(table) == [(0, "a"), (1, "b"), (2, "b"), *((i, "a") for i in range(3, 10)), (99, "z")]  # fmt: skip
+    assert rows(table) == [(0, "a"), (1, "b"), (2, "b"), *((i, "a") for i in range(3, 10)), (99, "z")]
 
 
 def test_a_merge_racing_the_compaction_fails_it(
@@ -117,7 +117,7 @@ def test_a_merge_racing_the_compaction_fails_it(
             merge_scd1(con, other, reader((3, "m")), ["id"])
 
     before_commit(monkeypatch, table, merge)
-    with open_duckdb(definition) as con, pytest.raises(FloeRunError, match="compaction commit failed"):  # fmt: skip
+    with open_duckdb(definition) as con, pytest.raises(FloeRunError, match="compaction commit failed"):
         compact(table, con)
     table.refresh()
     assert (3, "m") in rows(table) and files(table)[1] > 0
@@ -129,7 +129,7 @@ def test_compaction_of_an_empty_table_commits_nothing(
     catalog, definition = server
     table = new_table(definition)
     with open_duckdb(definition) as con:
-        assert compact(table, con) == {"rewritten_data_files": 0, "removed_delete_files": 0, "added_data_files": 0}  # fmt: skip
+        assert compact(table, con) == {"rewritten_data_files": 0, "removed_delete_files": 0, "added_data_files": 0}
     assert catalog.commits == []
 
 
@@ -155,4 +155,4 @@ def test_compaction_drops_all_deleted_manifests(
 
 def test_pyiceberg_is_the_version_compaction_was_written_against() -> None:
     """`floe.iceberg.compact` subclasses private PyIceberg internals: re-check them before bumping."""
-    assert pyiceberg.__version__ == "0.12.0", "re-verify floe/iceberg/compact.py against the new PyIceberg internals"  # fmt: skip
+    assert pyiceberg.__version__ == "0.12.0", "re-verify floe/iceberg/compact.py against the new PyIceberg internals"

@@ -1,2 +1,0 @@
-extend = "../pyproject.toml"
-line-length = 88  # temporary: #1693 reformats this folder at the root's 120 and deletes this file

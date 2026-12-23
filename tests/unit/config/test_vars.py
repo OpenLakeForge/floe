@@ -14,13 +14,8 @@ from floe.errors import FloeConfigError, FloeIoError
 
 
 def test_replace_placeholders_substitutes_trimmed_keys() -> None:
-    assert (
-        replace_placeholders("a/{{ X }}/{{Y}}/b", {"X": "1", "Y": "2"}, "report.path")
-        == "a/1/2/b"
-    )
-    assert (
-        replace_placeholders("no placeholders", {}, "report.path") == "no placeholders"
-    )
+    assert replace_placeholders("a/{{ X }}/{{Y}}/b", {"X": "1", "Y": "2"}, "report.path") == "a/1/2/b"
+    assert replace_placeholders("no placeholders", {}, "report.path") == "no placeholders"
 
 
 @pytest.mark.parametrize(
@@ -39,9 +34,7 @@ def test_replace_placeholders_substitutes_trimmed_keys() -> None:
         ("{{}}", "e1", "entity.name=e1 report.path empty placeholder"),
     ],
 )
-def test_replace_placeholders_errors(
-    value: str, entity: str | None, message: str
-) -> None:
+def test_replace_placeholders_errors(value: str, entity: str | None, message: str) -> None:
     with pytest.raises(FloeConfigError) as err:
         replace_placeholders(value, {}, "report.path", entity)
     assert str(err.value) == message
@@ -55,9 +48,7 @@ def test_build_env_vars_precedence_is_profile_then_file_then_inline(
     tmp_path: Path,
 ) -> None:
     (tmp_path / "e.yml").write_text("A: file\nB: file\n")
-    got = build_env_vars(
-        tmp_path, "e.yml", {"B": "inline"}, {"A": "profile", "C": "profile"}
-    )
+    got = build_env_vars(tmp_path, "e.yml", {"B": "inline"}, {"A": "profile", "C": "profile"})
     assert got == {"A": "file", "B": "inline", "C": "profile"}
 
 
@@ -99,9 +90,7 @@ def test_env_file_path_is_relative_to_config_dir_and_normalised(tmp_path: Path) 
     (tmp_path / "sub").mkdir()
     (tmp_path / "sub" / "e.yml").write_text("A: x\n")
     assert build_env_vars(tmp_path, "./sub/../sub/e.yml", {}, {}) == {"A": "x"}
-    assert build_env_vars(
-        Path("/elsewhere"), str(tmp_path / "sub" / "e.yml"), {}, {}
-    ) == {"A": "x"}
+    assert build_env_vars(Path("/elsewhere"), str(tmp_path / "sub" / "e.yml"), {}, {}) == {"A": "x"}
 
 
 def test_resolve_vars_precedence_is_config_then_cli_then_profile() -> None:
@@ -159,8 +148,7 @@ def test_resolve_vars_depth_limit() -> None:
     with pytest.raises(FloeConfigError) as err:
         resolve_vars(chain, {}, {})
     assert str(err.value) == (
-        "variable expansion exceeded maximum depth (32); "
-        'check for deeply nested or circular references near "${V33}"'
+        'variable expansion exceeded maximum depth (32); check for deeply nested or circular references near "${V33}"'
     )
 
 
@@ -233,6 +221,4 @@ def test_env_file_path_keeps_parent_dir_after_a_symlink(tmp_path: Path) -> None:
     (tmp_path / "config").mkdir()
     (tmp_path / "config" / "link").symlink_to(tmp_path / "actual" / "sub")
     (tmp_path / "actual" / "e.yml").write_text("A: from-actual\n")
-    assert build_env_vars(tmp_path / "config", "link/../e.yml", {}, {}) == {
-        "A": "from-actual"
-    }
+    assert build_env_vars(tmp_path / "config", "link/../e.yml", {}, {}) == {"A": "from-actual"}

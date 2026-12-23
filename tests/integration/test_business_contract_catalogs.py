@@ -34,9 +34,7 @@ write_book: Callable[..., Path] = importlib.import_module("xlsx_book").write_boo
 URI = os.environ.get("FLOE_POLARIS_URI")
 S3 = os.environ.get("FLOE_S3_ENDPOINT")
 BUCKET = os.environ.get("FLOE_S3_BUCKET", "warehouse")
-needs_polaris = pytest.mark.skipif(
-    URI is None or S3 is None, reason="FLOE_POLARIS_URI or FLOE_S3_ENDPOINT is not set"
-)
+needs_polaris = pytest.mark.skipif(URI is None or S3 is None, reason="FLOE_POLARIS_URI or FLOE_S3_ENDPOINT is not set")
 needs_s3 = pytest.mark.skipif(S3 is None, reason="FLOE_S3_ENDPOINT is not set")
 
 ROOT = """\
@@ -96,9 +94,7 @@ def _cells(headers: tuple[str, ...], **cells: str) -> list[str | None]:
     return [cells.get(h) for h in headers]
 
 
-def workbook(
-    tmp: Path, tag: str, *, line_no_type: str = "int64", discount: bool = False
-) -> Path:
+def workbook(tmp: Path, tag: str, *, line_no_type: str = "int64", discount: bool = False) -> Path:
     """One `orders` table: composite primary key, an allowed-values column, a max-length column."""
 
     def col(name: str, type_: str = "string", **kw: str) -> list[str | None]:
@@ -142,9 +138,7 @@ def workbook(
 class Project:
     """A project directory: the workbook, `config.yml`, the domain folder and the CSV input."""
 
-    def __init__(
-        self, tmp: Path, tag: str, domain: str, prefix: str, catalogs: str = ""
-    ) -> None:
+    def __init__(self, tmp: Path, tag: str, domain: str, prefix: str, catalogs: str = "") -> None:
         self.tmp, self.tag, self.domain = tmp, tag, domain
         self.out = tmp / "domains" / tag
         self.config = tmp / "config.yml"
@@ -158,9 +152,7 @@ class Project:
         )
         (tmp / "in").mkdir()
 
-    def import_book(
-        self, book: Path, *, accept_breaking: bool = False, config: bool = False
-    ) -> int:
+    def import_book(self, book: Path, *, accept_breaking: bool = False, config: bool = False) -> int:
         return run_import(
             str(book),
             str(self.out),
@@ -173,7 +165,7 @@ class Project:
 
     def complete_domain(self, evolution: str = "") -> None:
         """The engineer's one-time edit of the scaffold the first import left."""
-        assert "TODO_source" in (self.out / "_domain.yml").read_text()  # fail closed until completed  # fmt: skip
+        assert "TODO_source" in (self.out / "_domain.yml").read_text()  # fail closed until completed
         self.write_domain(evolution)
 
     def write_domain(self, evolution: str = "") -> None:
@@ -210,7 +202,7 @@ BATCH_RULES = {
 
 def assert_batch_counts(report: dict[str, Any]) -> None:
     results = report["results"]
-    assert (results["rows_total"], results["accepted_total"], results["rejected_total"]) == (6, 3, 3)  # fmt: skip
+    assert (results["rows_total"], results["accepted_total"], results["rejected_total"]) == (6, 3, 3)
     assert rules(report) == BATCH_RULES
 
 
@@ -228,9 +220,8 @@ def tag() -> str:
 @pytest.fixture
 def iceberg(tmp_path: Path, tag: str) -> Iterator[tuple[Project, Catalog]]:
     """The v1 workbook imported and its domain completed, on a real Polaris; drops what the test created."""
-    p = Project(
-        tmp_path, tag, ICEBERG_DOMAIN, f"spike/{tag}", CATALOGS
-    )  # the `spike` warehouse allows tables under spike/<namespace>
+    # the `spike` warehouse allows tables under spike/<namespace>
+    p = Project(tmp_path, tag, ICEBERG_DOMAIN, f"spike/{tag}", CATALOGS)
     assert p.import_book(workbook(tmp_path, tag)) == 0
     p.complete_domain()
     catalog = open_catalog(parse_config(p.config).catalogs.definitions[0], None)  # pyright: ignore[reportOptionalMemberAccess] -- the config declares a catalog
@@ -264,24 +255,26 @@ def test_imported_domain_runs_on_iceberg(iceberg: tuple[Project, Catalog]) -> No
         (1, 2, "ab"),
         (2, 1, "abcd"),
     ]
-    assert catalog.load_table((p.tag, "orders_rejected")).scan().to_arrow().num_rows == 3  # fmt: skip
+    assert catalog.load_table((p.tag, "orders_rejected")).scan().to_arrow().num_rows == 3
 
 
 @pytest.mark.polaris
 @needs_polaris
-def test_additive_reimport_evolves_iceberg_table(iceberg: tuple[Project, Catalog]) -> None:  # fmt: skip
+def test_additive_reimport_evolves_iceberg_table(iceberg: tuple[Project, Catalog]) -> None:
     p, catalog = iceberg
     p.source(CLEAN)
     p.run()
     assert [f.name for f in catalog.load_table((p.tag, "orders")).schema().fields] == [
-        "order_id", "line_no", "status", "code", "note",
-    ]  # fmt: skip
+        "order_id",
+        "line_no",
+        "status",
+        "code",
+        "note",
+    ]
     assert p.import_book(workbook(p.tmp, p.tag, discount=True), config=True) == 0
     assert "name: discount" in p.entity()
     p.write_domain(EVOLUTION)
-    p.source(
-        "order_id,line_no,status,code,note,discount\n4,1,open,abc,x,10\n4,2,closed,ab,y,20\n"
-    )
+    p.source("order_id,line_no,status,code,note,discount\n4,1,open,abc,x,10\n4,2,closed,ab,y,20\n")
     report = p.run().entity_reports[0]
     assert report["schema_evolution"]["added_columns"] == ["discount"]
     assert report["results"]["accepted_total"] == 2
@@ -307,7 +300,7 @@ def test_breaking_reimport_refused_table_untouched(
     before = catalog.load_table((p.tag, "orders"))
     entity = p.entity()
     capsys.readouterr()
-    assert p.import_book(workbook(p.tmp, p.tag, line_no_type="string"), config=True) == 1  # fmt: skip
+    assert p.import_book(workbook(p.tmp, p.tag, line_no_type="string"), config=True) == 1
     stdout = capsys.readouterr().out
     assert "breaking" in stdout and "--accept-breaking" in stdout
     assert p.entity() == entity  # nothing was written
@@ -329,7 +322,7 @@ def test_imported_domain_runs_on_delta(tmp_path: Path, tag: str) -> None:
     storages = parse_config(p.config).storages
     assert storages is not None
     lake = next(s for s in storages.definitions if s.name == "lake")
-    table = DeltaTable(f"s3://{BUCKET}/it/{tag}/tables/orders", storage_options=storage_options(lake))  # fmt: skip
+    table = DeltaTable(f"s3://{BUCKET}/it/{tag}/tables/orders", storage_options=storage_options(lake))
     rows = table.to_pyarrow_table().to_pylist()
     assert sorted((r["order_id"], r["line_no"], r["code"]) for r in rows) == [
         (1, 1, "abc"),

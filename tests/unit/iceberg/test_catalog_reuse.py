@@ -29,20 +29,33 @@ def opened(monkeypatch: pytest.MonkeyPatch) -> list[str]:
 
 
 def storage(**values: object) -> StorageDefinition:
-    fields: dict[str, object] = {"name": "s", "type": "s3", "bucket": None, "region": None, "account": None, "container": None, "prefix": None, "endpoint": None, "path_style_access": None}  # fmt: skip
+    fields: dict[str, object] = {
+        "name": "s",
+        "type": "s3",
+        "bucket": None,
+        "region": None,
+        "account": None,
+        "container": None,
+        "prefix": None,
+        "endpoint": None,
+        "path_style_access": None,
+    }
     return StorageDefinition.model_validate(fields | values)
 
 
-def test_the_same_definition_opens_the_catalog_once(server: tuple[RestCatalog, CatalogDefinition], opened: list[str]) -> None:  # noqa: F811 -- the imported fixture  # fmt: skip
+def test_the_same_definition_opens_the_catalog_once(
+    server: tuple[RestCatalog, CatalogDefinition],  # noqa: F811 -- the imported fixture
+    opened: list[str],
+) -> None:
     _, definition = server
     assert open_catalog(definition) is open_catalog(definition)
     assert open_catalog(definition, storage()) is open_catalog(definition, storage())
     assert len(opened) == 2  # the storage is part of the key
 
 
-def test_concurrent_first_calls_open_it_once(server: tuple[RestCatalog, CatalogDefinition], opened: list[str]) -> None:  # noqa: F811 -- the imported fixture  # fmt: skip
+def test_concurrent_first_calls_open_it_once(server: tuple[RestCatalog, CatalogDefinition], opened: list[str]) -> None:  # noqa: F811 -- the imported fixture
     _, definition = server
-    threads = [threading.Thread(target=open_catalog, args=(definition,)) for _ in range(8)]  # fmt: skip
+    threads = [threading.Thread(target=open_catalog, args=(definition,)) for _ in range(8)]
     for t in threads:
         t.start()
     for t in threads:
@@ -51,7 +64,7 @@ def test_concurrent_first_calls_open_it_once(server: tuple[RestCatalog, CatalogD
 
 
 def test_a_failed_open_is_not_kept(opened: list[str]) -> None:
-    broken = CatalogDefinition(name="fake", uri="http://127.0.0.1:1", warehouse_storage=None, warehouse_prefix=None)  # fmt: skip
+    broken = CatalogDefinition(name="fake", uri="http://127.0.0.1:1", warehouse_storage=None, warehouse_prefix=None)
     for _ in range(2):
         with pytest.raises(FloeRunError, match="rest catalog init failed"):
             open_catalog(broken)

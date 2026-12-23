@@ -32,9 +32,9 @@ report: {{path: ./report}}
 """
 
 
-def run(tmp_path: Path, policy: str, rows: int = 3, mode: str = "none", runs: int = 1) -> dict[str, Any]:  # fmt: skip
+def run(tmp_path: Path, policy: str, rows: int = 3, mode: str = "none", runs: int = 1) -> dict[str, Any]:
     (tmp_path / "in").mkdir()
-    (tmp_path / "in" / "orders.csv").write_text("id\n" + "".join(f"{i}\n" for i in range(rows)))  # fmt: skip
+    (tmp_path / "in" / "orders.csv").write_text("id\n" + "".join(f"{i}\n" for i in range(rows)))
     (tmp_path / "config.yml").write_text(CONFIG.format(mode=mode, policy=policy))
     entity = parse_config(tmp_path / "config.yml").entities[0]
     for _ in range(runs - 1):
@@ -43,7 +43,16 @@ def run(tmp_path: Path, policy: str, rows: int = 3, mode: str = "none", runs: in
 
 
 def summary_status(report: dict[str, Any]) -> tuple[str, int]:
-    s = build_summary("0.3", [("orders", report)], run_id="r", started_at="t", finished_at="t", duration_ms=0, config_path="c", report_path="p")  # fmt: skip
+    s = build_summary(
+        "0.3",
+        [("orders", report)],
+        run_id="r",
+        started_at="t",
+        finished_at="t",
+        duration_ms=0,
+        config_path="c",
+        report_path="p",
+    )
     return s["run"]["status"], s["run"]["exit_code"]
 
 

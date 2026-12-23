@@ -35,9 +35,7 @@ report: {path: ./report}
 """
 
 
-def generate(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *extra: str, config: str = CONFIG
-) -> int:
+def generate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *extra: str, config: str = CONFIG) -> int:
     (tmp_path / "config.yml").write_text(config)
     argv = ["floe", "manifest", "generate", "-c", str(tmp_path / "config.yml")]
     monkeypatch.setattr(sys, "argv", [*argv, *extra])
@@ -56,11 +54,7 @@ def test_deterministic_manifest_is_stable_and_revision_is_the_content_hash(
     manifest: dict[str, Any] = json.loads(first)
     assert manifest["generated_at_ts_ms"] == 0
     assert manifest["manifest_name"] == "sales.prod"
-    body = {
-        k: v
-        for k, v in manifest.items()
-        if k not in ("generated_at_ts_ms", "manifest_revision")
-    }
+    body = {k: v for k, v in manifest.items() if k not in ("generated_at_ts_ms", "manifest_revision")}
     canonical = json.dumps(body, sort_keys=True, separators=(",", ":"))
     digest = hashlib.sha256(canonical.encode()).hexdigest()
     assert manifest["manifest_revision"] == f"sha256:{digest}"
@@ -74,10 +68,7 @@ def test_literal_pii_hash_key_is_refused(
     assert generate(tmp_path, monkeypatch, "-o", "-", config=config) == 1
     out, err = capsys.readouterr()
     assert "literal-secret" not in out + err
-    assert (
-        "entity.name=a pii.columns[name=email].key: a manifest never carries secrets"
-        in err
-    )
+    assert "entity.name=a pii.columns[name=email].key: a manifest never carries secrets" in err
     assert "${ENV_VAR}" in err
 
 
@@ -95,7 +86,9 @@ def test_an_unsupported_remote_output_spelling_is_refused(
         ("AzureStore", "abfss://c@a.dfs.core.windows.net/p/m.json", "p/m.json"),
     ],
 )
-def test_a_gcs_or_adls_output_is_written_with_one_put(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, store_class: str, output: str, name: str) -> None:  # fmt: skip
+def test_a_gcs_or_adls_output_is_written_with_one_put(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, store_class: str, output: str, name: str
+) -> None:
     from obstore.store import MemoryStore
 
     store = MemoryStore()
@@ -114,7 +107,9 @@ GCS = "{name: lake, type: gcs, bucket: b, prefix: base}"
     ("definition", "root"),
     [(ADLS, "abfss://cont@acct.dfs.core.windows.net"), (GCS, "gs://b")],
 )
-def test_manifest_resolves_adls_and_gcs_uris(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, definition: str, root: str) -> None:  # fmt: skip
+def test_manifest_resolves_adls_and_gcs_uris(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, definition: str, root: str
+) -> None:
     config = f"""\
 version: "0.3"
 storages: {{default: lake, definitions: [{definition}]}}
@@ -138,15 +133,12 @@ report: {{path: rep}}
     assert doc["report_base_uri"] == f"{root}/base/rep"
 
 
-def test_manifest_adls_uri_naming_another_container_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:  # fmt: skip
-    config = CONFIG.replace(
-        "./in/a.csv", "abfss://other@acct.dfs.core.windows.net/a.csv"
-    )
-    config = config.replace("domains:", f"storages: {{default: lake, definitions: [{ADLS}]}}\ndomains:")  # fmt: skip
-    assert (
-        generate(tmp_path, monkeypatch, "-o", str(tmp_path / "m.json"), config=config)
-        == 1
-    )
+def test_manifest_adls_uri_naming_another_container_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    config = CONFIG.replace("./in/a.csv", "abfss://other@acct.dfs.core.windows.net/a.csv")
+    config = config.replace("domains:", f"storages: {{default: lake, definitions: [{ADLS}]}}\ndomains:")
+    assert generate(tmp_path, monkeypatch, "-o", str(tmp_path / "m.json"), config=config) == 1
     assert "storage lake container or account mismatch" in capsys.readouterr().err
 
 
@@ -176,9 +168,7 @@ def test_s3_output_is_put_through_the_s3_client_and_baked_into_base_args(
     assert manifest["execution"]["base_args"][:3] == ["run", "--manifest", uri]
 
 
-def manifest_of(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, config: str
-) -> dict[str, Any]:
+def manifest_of(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, config: str) -> dict[str, Any]:
     out = tmp_path / "manifest.json"
     assert generate(tmp_path, monkeypatch, "-o", str(out), config=config) == 0
     return json.loads(out.read_text())
@@ -234,10 +224,7 @@ ENTITY = """\
 """
 TWO_DOMAINS = (
     'version: "0.3"\ndomains: [{name: d1}, {name: d2}]\nentities:\n'
-    + "".join(
-        ENTITY.format(name=n, domain=d)
-        for n, d in (("a", "d1"), ("a", "d2"), ("b", "d1"))
-    )
+    + "".join(ENTITY.format(name=n, domain=d) for n, d in (("a", "d1"), ("a", "d2"), ("b", "d1")))
     + "report: {path: ./report}\n"
 )
 
@@ -261,9 +248,7 @@ def test_entities_select_by_id_then_name_and_fail_like_rust(
     assert "entities not found: x, y" in capsys.readouterr().err
 
 
-def test_default_domain_and_resolved_uri_paths(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_default_domain_and_resolved_uri_paths(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     extra = ("--default-domain", "dd", "--manifest-path-mode", "resolved-uri")
     out = tmp_path / "m.json"
     config = CONFIG.replace("    domain: d\n", "")
@@ -281,9 +266,7 @@ def test_image_runtime_rebases_the_config_uri_under_the_work_root(
     argv = ("-o", str(out), "--runtime", "image")
     monkeypatch.chdir(tmp_path)
     (tmp_path / "config.yml").write_text(CONFIG)
-    monkeypatch.setattr(
-        sys, "argv", ["floe", "manifest", "generate", "-c", "./config.yml", *argv]
-    )
+    monkeypatch.setattr(sys, "argv", ["floe", "manifest", "generate", "-c", "./config.yml", *argv])
     assert main() == 0
     manifest = json.loads(out.read_text())
     assert manifest["runtime_env"] == "image"
@@ -308,9 +291,7 @@ def test_spec_version_is_the_floe_major_minor(
     manifest: dict[str, Any] = json.loads(capsys.readouterr().out)
     assert manifest["spec_version"] == ".".join(__version__.split(".")[:2])
     root = Path(__file__).resolve().parents[2]
-    schema = json.loads(
-        (root / "orchestrators/schemas/floe.manifest.schema.json").read_text()
-    )
+    schema = json.loads((root / "orchestrators/schemas/floe.manifest.schema.json").read_text())
     assert set(manifest) <= set(schema["properties"])
     assert set(schema["required"]) <= set(manifest)
     pattern = schema["properties"]["spec_version"]["pattern"]
@@ -367,9 +348,7 @@ def test_d20_manifest_holds_the_sources_index_metadata_and_no_host_path(
     assert uris["d.orders"] == "local:///work/in/crm/orders.csv"
     assert uris["d.inline"] == "local:///work/in/x.csv"
     root = Path(__file__).resolve().parents[2]
-    schema = json.loads(
-        (root / "orchestrators/schemas/floe.manifest.schema.json").read_text()
-    )
+    schema = json.loads((root / "orchestrators/schemas/floe.manifest.schema.json").read_text())
     assert set(manifest) <= set(schema["properties"])
 
 
@@ -466,9 +445,7 @@ RUST_K8S = {
         "command": "floe",
         "args": ["run", "-c", "/config/config.yml"],
         "timeout_seconds": 3600,
-        "secrets": [
-            {"name": "DB_PASSWORD", "secret_name": "floe-db", "key": "password"}
-        ],
+        "secrets": [{"name": "DB_PASSWORD", "secret_name": "floe-db", "key": "password"}],
         "image": "registry/floe:0.8",
         "namespace": "floe-prod",
         "resources": {"cpu": None, "memory_mb": 512},
@@ -532,7 +509,7 @@ def test_profile_runner_command_may_be_a_list(
     """The manifest and the connectors take a list; the profile took only a string."""
     profile = K8S.replace("    command: floe\n", "    command: [olf-floe-job, --]\n")
     (tmp_path / "prod.yml").write_text(profile)
-    assert generate(tmp_path, monkeypatch, "-o", "-", "-p", str(tmp_path / "prod.yml")) == 0  # fmt: skip
+    assert generate(tmp_path, monkeypatch, "-o", "-", "-p", str(tmp_path / "prod.yml")) == 0
     runner = json.loads(capsys.readouterr().out)["runners"]["definitions"]["default"]
     assert runner["command"] == ["olf-floe-job", "--"]
 
@@ -547,10 +524,7 @@ def test_580_domain_scope_fields_ride_the_k8s_runner_only_when_set(
         "    domain_resources: {sales: {cpu: '2', cpu_limit: '4', memory_mb: 4096}}\n",
     )
     (tmp_path / "prod.yml").write_text(profile)
-    assert (
-        generate(tmp_path, monkeypatch, "-o", "-", "-p", str(tmp_path / "prod.yml"))
-        == 0
-    )
+    assert generate(tmp_path, monkeypatch, "-o", "-", "-p", str(tmp_path / "prod.yml")) == 0
     runner = json.loads(capsys.readouterr().out)["runners"]["definitions"]["default"]
     assert runner["job_scope"] == "domain"
     assert runner["resources"] == {
@@ -558,9 +532,7 @@ def test_580_domain_scope_fields_ride_the_k8s_runner_only_when_set(
         "memory_mb": 512,
         "memory_limit_mb": 1024,
     }
-    assert runner["domain_resources"] == {
-        "sales": {"cpu": "2", "memory_mb": 4096, "cpu_limit": "4"}
-    }
+    assert runner["domain_resources"] == {"sales": {"cpu": "2", "memory_mb": 4096, "cpu_limit": "4"}}
 
 
 def test_580_one_config_compiles_per_environment_domain_resources(
@@ -572,20 +544,11 @@ def test_580_one_config_compiles_per_environment_domain_resources(
             f"    job_scope: domain\n    domain_resources: {{sales: {{memory_mb: {memory_mb}}}}}\n    command",
         )
         (tmp_path / f"{env}.yml").write_text(profile)
-        assert (
-            generate(
-                tmp_path, monkeypatch, "-o", "-", "-p", str(tmp_path / f"{env}.yml")
-            )
-            == 0
-        )
+        assert generate(tmp_path, monkeypatch, "-o", "-", "-p", str(tmp_path / f"{env}.yml")) == 0
         return json.loads(capsys.readouterr().out)["runners"]["definitions"]["default"]
 
-    assert runner_for("dev", 1024)["domain_resources"] == {
-        "sales": {"cpu": None, "memory_mb": 1024}
-    }
-    assert runner_for("prod", 8192)["domain_resources"] == {
-        "sales": {"cpu": None, "memory_mb": 8192}
-    }
+    assert runner_for("dev", 1024)["domain_resources"] == {"sales": {"cpu": None, "memory_mb": 1024}}
+    assert runner_for("prod", 8192)["domain_resources"] == {"sales": {"cpu": None, "memory_mb": 8192}}
 
 
 @pytest.mark.parametrize(
@@ -607,10 +570,7 @@ def test_580_a_zero_memory_limit_is_rejected(
 ) -> None:
     profile = K8S.replace("    resources: {memory_mb: 512}\n", f"    {setting}\n")
     (tmp_path / "prod.yml").write_text(profile)
-    assert (
-        generate(tmp_path, monkeypatch, "-o", "-", "-p", str(tmp_path / "prod.yml"))
-        != 0
-    )
+    assert generate(tmp_path, monkeypatch, "-o", "-", "-p", str(tmp_path / "prod.yml")) != 0
     assert f"{where}.memory_limit_mb: must be >= 1" in capsys.readouterr().err
 
 
@@ -622,31 +582,19 @@ def test_job_resources_ride_the_k8s_runner(
         "    job_resources: {silver_maintenance: {cpu: '4', memory_mb: 8192}}\n    command",
     )
     (tmp_path / "prod.yml").write_text(profile)
-    assert (
-        generate(tmp_path, monkeypatch, "-o", "-", "-p", str(tmp_path / "prod.yml"))
-        == 0
-    )
+    assert generate(tmp_path, monkeypatch, "-o", "-", "-p", str(tmp_path / "prod.yml")) == 0
     runner = json.loads(capsys.readouterr().out)["runners"]["definitions"]["default"]
-    assert runner["job_resources"] == {
-        "silver_maintenance": {"cpu": "4", "memory_mb": 8192}
-    }
+    assert runner["job_resources"] == {"silver_maintenance": {"cpu": "4", "memory_mb": 8192}}
 
 
 def test_job_resources_must_be_an_object(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     (tmp_path / "prod.yml").write_text(
-        K8S.replace(
-            "    command", "    job_resources: [silver_maintenance]\n    command"
-        )
+        K8S.replace("    command", "    job_resources: [silver_maintenance]\n    command")
     )
-    assert (
-        generate(tmp_path, monkeypatch, "-o", "-", "-p", str(tmp_path / "prod.yml"))
-        != 0
-    )
-    assert capsys.readouterr().err == (
-        "Error: expected map at profile.execution.runner.job_resources\n"
-    )
+    assert generate(tmp_path, monkeypatch, "-o", "-", "-p", str(tmp_path / "prod.yml")) != 0
+    assert capsys.readouterr().err == ("Error: expected map at profile.execution.runner.job_resources\n")
 
 
 def test_580_a_zero_per_domain_memory_request_is_rejected(
@@ -657,26 +605,16 @@ def test_580_a_zero_per_domain_memory_request_is_rejected(
         "    domain_resources: {sales: {memory_mb: 0}}\n",
     )
     (tmp_path / "prod.yml").write_text(profile)
-    assert (
-        generate(tmp_path, monkeypatch, "-o", "-", "-p", str(tmp_path / "prod.yml"))
-        != 0
-    )
+    assert generate(tmp_path, monkeypatch, "-o", "-", "-p", str(tmp_path / "prod.yml")) != 0
     assert "domain_resources.sales.memory_mb: must be >= 1" in capsys.readouterr().err
 
 
 def test_580_job_scope_must_be_entity_or_domain(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    (tmp_path / "prod.yml").write_text(
-        K8S.replace("    command", "    job_scope: all\n    command")
-    )
-    assert (
-        generate(tmp_path, monkeypatch, "-o", "-", "-p", str(tmp_path / "prod.yml"))
-        != 0
-    )
-    assert (
-        'job_scope: expected "entity" or "domain", got "all"' in capsys.readouterr().err
-    )
+    (tmp_path / "prod.yml").write_text(K8S.replace("    command", "    job_scope: all\n    command"))
+    assert generate(tmp_path, monkeypatch, "-o", "-", "-p", str(tmp_path / "prod.yml")) != 0
+    assert 'job_scope: expected "entity" or "domain", got "all"' in capsys.readouterr().err
 
 
 K8S_POD_OPTIONS: dict[str, Any] = {
@@ -701,9 +639,7 @@ def k8s_runner(
     capsys: pytest.CaptureFixture[str],
     setting: str,
 ) -> dict[str, Any]:
-    (tmp_path / "prod.yml").write_text(
-        K8S.replace("    command", f"    {setting}\n    command")
-    )
+    (tmp_path / "prod.yml").write_text(K8S.replace("    command", f"    {setting}\n    command"))
     argv = ("-o", "-", "-p", str(tmp_path / "prod.yml"))
     assert generate(tmp_path, monkeypatch, *argv) == 0
     return json.loads(capsys.readouterr().out)["runners"]["definitions"]["default"]
@@ -715,9 +651,7 @@ def test_1023_pod_options_ride_the_k8s_runner_only_when_set(
     unset = k8s_runner(tmp_path, monkeypatch, capsys, "poll_interval_seconds: 5")
     assert not K8S_POD_OPTIONS.keys() & unset.keys()
     # a YAML flow mapping is valid JSON
-    settings = "\n    ".join(
-        f"{k}: {json.dumps(v)}" for k, v in K8S_POD_OPTIONS.items()
-    )
+    settings = "\n    ".join(f"{k}: {json.dumps(v)}" for k, v in K8S_POD_OPTIONS.items())
     runner = k8s_runner(tmp_path, monkeypatch, capsys, settings)
     assert {k: runner[k] for k in K8S_POD_OPTIONS} == K8S_POD_OPTIONS
 
@@ -787,9 +721,7 @@ def test_1065_a_pod_option_json_cannot_carry_is_rejected(
 ) -> None:
     """Only a kubernetes_job passes its other keys through, and only with string mapping keys."""
     profile = K8S.replace("type: kubernetes_job", f"type: {kind}")
-    (tmp_path / "prod.yml").write_text(
-        profile.replace("    command", f"    {setting}\n    command")
-    )
+    (tmp_path / "prod.yml").write_text(profile.replace("    command", f"    {setting}\n    command"))
     argv = ("-o", "-", "-p", str(tmp_path / "prod.yml"))
     assert generate(tmp_path, monkeypatch, *argv) != 0
     assert message in capsys.readouterr().err
@@ -810,28 +742,20 @@ def test_1065_a_non_k8s_runner_still_accepts_and_drops_the_legacy_pod_keys(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """A profile copied from a kubernetes_job keeps loading; the manifest omits its pod options."""
-    settings = "\n    ".join(
-        f"{k}: {json.dumps(v)}" for k, v in K8S_POD_OPTIONS.items()
-    )
-    (tmp_path / "prod.yml").write_text(
-        profile.replace("    image:", f"    {settings}\n    image:", 1)
-    )
+    settings = "\n    ".join(f"{k}: {json.dumps(v)}" for k, v in K8S_POD_OPTIONS.items())
+    (tmp_path / "prod.yml").write_text(profile.replace("    image:", f"    {settings}\n    image:", 1))
     argv = ("-o", "-", "-p", str(tmp_path / "prod.yml"))
     assert generate(tmp_path, monkeypatch, *argv) == 0
     runners = json.loads(capsys.readouterr().out)["runners"]["definitions"]
     assert not any(K8S_POD_OPTIONS.keys() & r.keys() for r in runners.values())
 
 
-def test_d28_the_entity_source_carries_its_partitioning(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_d28_the_entity_source_carries_its_partitioning(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     config = D20_PROJECT.replace(
         "source: {format: csv, path: ./in/x.csv}",
         'source: {format: csv, path: ./in, partitioning: {pattern: "{yyyy}/{MM}/{dd}", date_column: day}}',
     )
-    entities = {
-        e["name"]: e for e in manifest_of(tmp_path, monkeypatch, config)["entities"]
-    }
+    entities = {e["name"]: e for e in manifest_of(tmp_path, monkeypatch, config)["entities"]}
     assert entities["d.inline"]["source"]["partitioning"] == {
         "batch_column": None,
         "date_column": "day",
@@ -840,9 +764,7 @@ def test_d28_the_entity_source_carries_its_partitioning(
     }
     assert "partitioning" not in entities["d.orders"]["source"]
     root = Path(__file__).resolve().parents[2]
-    schema = json.loads(
-        (root / "orchestrators/schemas/floe.manifest.schema.json").read_text()
-    )
+    schema = json.loads((root / "orchestrators/schemas/floe.manifest.schema.json").read_text())
     source = schema["properties"]["entities"]["items"]["properties"]["source"]
     assert set(entities["d.inline"]["source"]) <= set(source["properties"])
 
@@ -857,9 +779,7 @@ def test_build_manifest_returns_what_manifest_generate_writes(
     monkeypatch.chdir(tmp_path)  # `-c`/`-p` as typed, relative, land in the manifest
     argv = ("-o", "-", "-p", "prod.yml", "--deterministic", "--entities", "a")
     (tmp_path / "config.yml").write_text(CONFIG)
-    monkeypatch.setattr(
-        sys, "argv", ["floe", "manifest", "generate", "-c", "config.yml", *argv]
-    )
+    monkeypatch.setattr(sys, "argv", ["floe", "manifest", "generate", "-c", "config.yml", *argv])
     assert main() == 0
     generated = json.loads(capsys.readouterr().out)
     assert floe.build_manifest("config.yml", "prod.yml", entities=["a"]) == generated
@@ -876,9 +796,7 @@ def test_named_runners_inherit_and_entity_overrides_domain(
     from floe.config.profile import parse_profile
 
     assert parse_profile(tmp_path / "prod.yml").name == "prod"
-    config = CONFIG.replace(
-        "domains: [{name: d}]", "domains: [{name: d, runner: large}]"
-    )
+    config = CONFIG.replace("domains: [{name: d}]", "domains: [{name: d, runner: large}]")
     assert (
         generate(
             tmp_path,
@@ -990,9 +908,7 @@ UNITY_CONFIG = CONFIG.replace(
 )
 
 
-def test_1394_unity_catalog_and_delta_round_trip_and_validate(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_1394_unity_catalog_and_delta_round_trip_and_validate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from jsonschema import Draft202012Validator
 
     from floe._cli import _load  # pyright: ignore[reportPrivateUsage] -- the loader `build_manifest` goes through
@@ -1000,8 +916,8 @@ def test_1394_unity_catalog_and_delta_round_trip_and_validate(
 
     monkeypatch.setenv("DATABRICKS_TOKEN", "dapi-expanded-secret")
     manifest = manifest_of(tmp_path, monkeypatch, UNITY_CONFIG)
-    assert manifest["entities"][0]["sinks"]["accepted"]["delta"] == {"schema": "s", "table": "a"}  # fmt: skip
-    schema = Path(__file__).parents[2] / "orchestrators/schemas/floe.manifest.schema.json"  # fmt: skip
+    assert manifest["entities"][0]["sinks"]["accepted"]["delta"] == {"schema": "s", "table": "a"}
+    schema = Path(__file__).parents[2] / "orchestrators/schemas/floe.manifest.schema.json"
     Draft202012Validator(json.loads(schema.read_text())).validate(manifest)  # pyright: ignore[reportUnknownMemberType] -- jsonschema ships no types
     root = _load(tmp_path / "config.yml", None)
     replayed, [back], _ = load_manifest(tmp_path / "manifest.json")
@@ -1014,19 +930,15 @@ def test_1394_unity_catalog_and_delta_round_trip_and_validate(
     assert token is not None and token.get_secret_value() == "${DATABRICKS_TOKEN}"
 
 
-def test_1394_manifest_never_carries_the_expanded_token(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_1394_manifest_never_carries_the_expanded_token(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DATABRICKS_TOKEN", "dapi-expanded-secret")
-    generate(tmp_path, monkeypatch, "-o", str(tmp_path / "m.json"), config=UNITY_CONFIG)  # fmt: skip
+    generate(tmp_path, monkeypatch, "-o", str(tmp_path / "m.json"), config=UNITY_CONFIG)
     text = (tmp_path / "m.json").read_text()
     assert "dapi-expanded-secret" not in text
     assert "${DATABRICKS_TOKEN}" in text
 
 
-def test_1394_manifest_without_unity_carries_no_delta_key(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_1394_manifest_without_unity_carries_no_delta_key(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     manifest = manifest_of(tmp_path, monkeypatch, CONFIG)
     assert "delta" not in manifest["entities"][0]["sinks"]["accepted"]
     assert "catalogs" not in manifest
@@ -1041,18 +953,16 @@ def with_rule_severity(monkeypatch: pytest.MonkeyPatch) -> None:
     def patched(path: Any, profile: Any) -> Any:
         root = load(path, profile)
         entity = root.entities[0]
-        column = entity.schema_.columns[0].model_copy(update={"rule_severity": {"not_null": "warn"}, "nullable": False})  # fmt: skip
+        column = entity.schema_.columns[0].model_copy(update={"rule_severity": {"not_null": "warn"}, "nullable": False})
         schema = entity.schema_.model_copy(update={"columns": [column]})
-        policy = entity.policy.model_copy(update={"rule_severity": {"unique": "warn", "cast_error": "warn"}})  # fmt: skip
+        policy = entity.policy.model_copy(update={"rule_severity": {"unique": "warn", "cast_error": "warn"}})
         entity = entity.model_copy(update={"schema_": schema, "policy": policy})
         return root.model_copy(update={"entities": [entity]})
 
     monkeypatch.setattr(cli, "_load", patched)
 
 
-def test_1358_rule_severity_round_trips_and_validates(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_1358_rule_severity_round_trips_and_validates(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from jsonschema import Draft202012Validator
 
     from floe.manifest_run import load_manifest
@@ -1062,16 +972,14 @@ def test_1358_rule_severity_round_trips_and_validates(
     entity = manifest["entities"][0]
     assert entity["policy_rule_severity"] == {"cast_error": "warn", "unique": "warn"}
     assert entity["schema"]["columns"][0]["rule_severity"] == {"not_null": "warn"}
-    schema = Path(__file__).parents[2] / "orchestrators/schemas/floe.manifest.schema.json"  # fmt: skip
+    schema = Path(__file__).parents[2] / "orchestrators/schemas/floe.manifest.schema.json"
     Draft202012Validator(json.loads(schema.read_text())).validate(manifest)  # pyright: ignore[reportUnknownMemberType] -- jsonschema ships no types
     _, [back], _ = load_manifest(tmp_path / "manifest.json")
     assert back.policy.rule_severity == {"cast_error": "warn", "unique": "warn"}
     assert back.schema_.columns[0].rule_severity == {"not_null": "warn"}
 
 
-def test_1358_manifest_without_overrides_carries_neither_key(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_1358_manifest_without_overrides_carries_neither_key(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     entity = manifest_of(tmp_path, monkeypatch, CONFIG)["entities"][0]
     assert "policy_rule_severity" not in entity
     assert "rule_severity" not in entity["schema"]["columns"][0]
@@ -1097,21 +1005,19 @@ def test_1358_invalid_level_is_refused_on_read_back(
     assert e.value.code == "config_invalid_value"
 
 
-def test_1410_min_rows_per_file_round_trips_and_validates(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_1410_min_rows_per_file_round_trips_and_validates(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from jsonschema import Draft202012Validator
 
     from floe.manifest_run import load_manifest
 
-    config = CONFIG.replace("policy: {severity: warn}", "policy: {severity: warn, min_rows_per_file: 2}")  # fmt: skip
+    config = CONFIG.replace("policy: {severity: warn}", "policy: {severity: warn, min_rows_per_file: 2}")
     manifest = manifest_of(tmp_path, monkeypatch, config)
     assert manifest["entities"][0]["policy_min_rows_per_file"] == 2
-    schema = Path(__file__).parents[2] / "orchestrators/schemas/floe.manifest.schema.json"  # fmt: skip
+    schema = Path(__file__).parents[2] / "orchestrators/schemas/floe.manifest.schema.json"
     Draft202012Validator(json.loads(schema.read_text())).validate(manifest)  # pyright: ignore[reportUnknownMemberType] -- jsonschema ships no types
     _, [back], _ = load_manifest(tmp_path / "manifest.json")
     assert back.policy.min_rows_per_file == 2
-    assert "policy_min_rows_per_file" not in manifest_of(tmp_path, monkeypatch, CONFIG)["entities"][0]  # fmt: skip
+    assert "policy_min_rows_per_file" not in manifest_of(tmp_path, monkeypatch, CONFIG)["entities"][0]
 
 
 @pytest.mark.parametrize("bad", [0, "many"])
@@ -1121,7 +1027,7 @@ def test_1410_invalid_min_rows_per_file_is_refused_on_read_back(
     from floe.errors import FloeConfigError
     from floe.manifest_run import load_manifest
 
-    config = CONFIG.replace("policy: {severity: warn}", "policy: {severity: warn, min_rows_per_file: 2}")  # fmt: skip
+    config = CONFIG.replace("policy: {severity: warn}", "policy: {severity: warn, min_rows_per_file: 2}")
     manifest = manifest_of(tmp_path, monkeypatch, config)
     manifest["entities"][0]["policy_min_rows_per_file"] = bad
     (tmp_path / "bad.json").write_text(json.dumps(manifest))
@@ -1141,14 +1047,12 @@ VALUE_KEYS = (
 )
 
 
-def test_1404_value_checks_round_trip_and_validate(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_1404_value_checks_round_trip_and_validate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from jsonschema import Draft202012Validator
 
     from floe.manifest_run import load_manifest
 
-    columns = "- {name: email, type: string, allowed_values: [a, b], pattern: '[a-z]', min_length: 1, max_length: 2}\n        - {name: score, type: float64, min: 0, max: '99.5'}"  # fmt: skip
+    columns = "- {name: email, type: string, allowed_values: [a, b], pattern: '[a-z]', min_length: 1, max_length: 2}\n        - {name: score, type: float64, min: 0, max: '99.5'}"
     config = CONFIG.replace("- {name: email, type: string}", columns)
     manifest = manifest_of(tmp_path, monkeypatch, config)
     written = manifest["entities"][0]["schema"]["columns"]
@@ -1156,14 +1060,14 @@ def test_1404_value_checks_round_trip_and_validate(
     for i, keys in enumerate(VALUE_KEYS):
         assert {k: written[i][k] for k in keys} == keys
         assert {k: getattr(back.schema_.columns[i], k) for k in keys} == keys
-    schema = Path(__file__).parents[2] / "orchestrators/schemas/floe.manifest.schema.json"  # fmt: skip
+    schema = Path(__file__).parents[2] / "orchestrators/schemas/floe.manifest.schema.json"
     Draft202012Validator(json.loads(schema.read_text())).validate(manifest)  # pyright: ignore[reportUnknownMemberType] -- jsonschema ships no types
 
 
 def test_1404_manifest_without_value_checks_carries_none_of_the_keys(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    column = manifest_of(tmp_path, monkeypatch, CONFIG)["entities"][0]["schema"]["columns"][0]  # fmt: skip
+    column = manifest_of(tmp_path, monkeypatch, CONFIG)["entities"][0]["schema"]["columns"][0]
     assert column.keys() == {"name", "column_type"}
 
 
@@ -1179,24 +1083,22 @@ CHECKS = [
 ]
 
 
-def test_1406_predicates_round_trip_and_validate(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_1406_predicates_round_trip_and_validate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from jsonschema import Draft202012Validator
 
     from floe.errors import FloeConfigError
     from floe.manifest_run import load_manifest
 
     columns = "        - {name: email, type: string}\n"
-    config = CONFIG.replace(columns, f"{columns}        - {{name: id, type: int64}}\n      checks: {json.dumps(CHECKS)}\n")  # fmt: skip
+    config = CONFIG.replace(
+        columns, f"{columns}        - {{name: id, type: int64}}\n      checks: {json.dumps(CHECKS)}\n"
+    )
     manifest = manifest_of(tmp_path, monkeypatch, config)
     assert manifest["entities"][0]["schema"]["checks"] == CHECKS
-    schema = Path(__file__).parents[2] / "orchestrators/schemas/floe.manifest.schema.json"  # fmt: skip
+    schema = Path(__file__).parents[2] / "orchestrators/schemas/floe.manifest.schema.json"
     Draft202012Validator(json.loads(schema.read_text())).validate(manifest)  # pyright: ignore[reportUnknownMemberType] -- jsonschema ships no types
     _, [back], _ = load_manifest(tmp_path / "manifest.json")
-    assert [
-        c.model_dump(exclude_none=True) for c in back.schema_.checks or []
-    ] == CHECKS
+    assert [c.model_dump(exclude_none=True) for c in back.schema_.checks or []] == CHECKS
     manifest["entities"][0]["schema"]["checks"][0]["op"] = ">="
     (tmp_path / "bad.json").write_text(json.dumps(manifest))
     with pytest.raises(FloeConfigError) as e:
@@ -1207,10 +1109,12 @@ def test_1406_predicates_round_trip_and_validate(
 def test_1406_manifest_without_predicates_carries_no_checks_key(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    assert "checks" not in manifest_of(tmp_path, monkeypatch, CONFIG)["entities"][0]["schema"]  # fmt: skip
+    assert "checks" not in manifest_of(tmp_path, monkeypatch, CONFIG)["entities"][0]["schema"]
 
 
-REST_CATALOG = "catalogs: {default: r, definitions: [{name: r, type: rest, uri: 'http://cat', warehouse: wh, credential: '%s'}]}\n"  # fmt: skip
+REST_CATALOG = (
+    "catalogs: {default: r, definitions: [{name: r, type: rest, uri: 'http://cat', warehouse: wh, credential: '%s'}]}\n"
+)
 LINEAGE = "lineage: {url: 'http://ol', namespace: floe, api_key: '%s'}\n"
 
 
@@ -1254,7 +1158,7 @@ LINEAGE = "lineage: {url: 'http://ol', namespace: floe, api_key: '%s'}\n"
             "catalogs.definitions[name=u].token: a manifest never carries secrets, so a literal token cannot be written to it; set it to a ${ENV_VAR} reference",
         ),
     ],
-)  # fmt: skip
+)
 def test_a_literal_secret_never_reaches_the_manifest(
     block: str,
     message: str,
@@ -1289,9 +1193,13 @@ def test_a_literal_secret_never_reaches_the_manifest(
 def test_an_env_reference_secret_is_written_as_typed(
     block: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    manifest = manifest_of(tmp_path, monkeypatch, CONFIG.replace("report:", block + "report:"))  # fmt: skip
+    manifest = manifest_of(tmp_path, monkeypatch, CONFIG.replace("report:", block + "report:"))
     typed = block.split("'")[-2]
-    written = manifest["lineage"]["api_key"] if "lineage" in block else manifest["catalogs"]["definitions"][0]["type_config"]["credential"]  # fmt: skip
+    written = (
+        manifest["lineage"]["api_key"]
+        if "lineage" in block
+        else manifest["catalogs"]["definitions"][0]["type_config"]["credential"]
+    )
     assert written == typed
 
 
@@ -1303,9 +1211,7 @@ def test_a_profile_lineage_value_around_placeholders_is_refused(
     (tmp_path / "p.yml").write_text(profile + LINEAGE % "{{A}}literal-secret{{B}}")
     argv = ("-o", "-", "-p", str(tmp_path / "p.yml"))
     assert generate(tmp_path, monkeypatch, *argv) == 1
-    assert capsys.readouterr().err.startswith(
-        "Error: lineage.api_key: a manifest never carries secrets"
-    )
+    assert capsys.readouterr().err.startswith("Error: lineage.api_key: a manifest never carries secrets")
 
 
 def test_the_plain_http_opt_in_is_written_only_when_set(

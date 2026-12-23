@@ -36,9 +36,7 @@ catalogs:
 """
 
 
-def floe(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], *args: str
-) -> tuple[int, str, str]:
+def floe(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], *args: str) -> tuple[int, str, str]:
     monkeypatch.setattr(sys, "argv", ["floe", *args])
     code = main()
     out, err = capsys.readouterr()
@@ -245,9 +243,7 @@ def test_config_redacts_literals(
     flags: list[str],
 ) -> None:
     (with_config / ".floe/profiles/dev.yml").write_text(PROFILE.split("catalogs:")[0])
-    _, out, err = floe(
-        monkeypatch, capsys, "profile", "show", "-p", "dev", "-c", "floe.yml", *flags
-    )
+    _, out, err = floe(monkeypatch, capsys, "profile", "show", "-p", "dev", "-c", "floe.yml", *flags)
     assert "***" in out
     assert "abc" not in out + err
 
@@ -257,9 +253,7 @@ def test_config_alone_shows_every_source_as_config(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    code, out, _ = floe(
-        monkeypatch, capsys, "profile", "show", "-c", "floe.yml", "--json"
-    )
+    code, out, _ = floe(monkeypatch, capsys, "profile", "show", "-c", "floe.yml", "--json")
     data = json.loads(out)["profile"]
     assert code == 0
     assert data["variables"]["CATALOG"]["wins"] == "config_env_vars"

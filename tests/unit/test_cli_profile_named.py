@@ -14,9 +14,7 @@ CONFIG = REPO / "example/standalone/config.yml"
 PROFILE = REPO / "example/profiles/dev.yml"
 
 
-def floe(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], *args: str
-) -> tuple[int, str, str]:
+def floe(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], *args: str) -> tuple[int, str, str]:
     monkeypatch.setattr(sys, "argv", ["floe", *args])
     code = main()
     out, err = capsys.readouterr()
@@ -115,14 +113,19 @@ def test_manifest_generate_records_the_resolved_file_not_the_name(
 ) -> None:
     resolved = add_profile(project / ".floe/profiles", "dev")
     code, out, _ = floe(
-        monkeypatch, capsys,
-        "manifest", "generate", "-c", str(CONFIG), "-p", "dev", "-o", "-",
-    )  # fmt: skip
-    assert code == 0
-    assert (
-        Path(json.loads(out)["profile_uri"].removeprefix("local://")).resolve()
-        == resolved.resolve()
+        monkeypatch,
+        capsys,
+        "manifest",
+        "generate",
+        "-c",
+        str(CONFIG),
+        "-p",
+        "dev",
+        "-o",
+        "-",
     )
+    assert code == 0
+    assert Path(json.loads(out)["profile_uri"].removeprefix("local://")).resolve() == resolved.resolve()
 
 
 def test_run_env_override_applies_before_the_profile_lookup(
@@ -133,7 +136,7 @@ def test_run_env_override_applies_before_the_profile_lookup(
 ) -> None:
     add_profile(tmp_path / "other/floe/profiles", "dev")
     override = f"XDG_CONFIG_HOME={tmp_path / 'other'}"
-    code, _, err = floe(monkeypatch, capsys, "run", "-c", str(CONFIG), "-p", "dev", "--env", override, "--dry-run")  # fmt: skip
+    code, _, err = floe(monkeypatch, capsys, "run", "-c", str(CONFIG), "-p", "dev", "--env", override, "--dry-run")
     assert "profile not found" not in err
     assert code == 0
 

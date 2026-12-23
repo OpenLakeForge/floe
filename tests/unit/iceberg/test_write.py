@@ -13,10 +13,7 @@ from floe.iceberg.write import (
 
 def reader(batch_sizes: list[int]) -> pa.RecordBatchReader:  # pyright: ignore[reportUnknownParameterType] -- pyarrow ships no stubs
     schema = pa.schema([("id", pa.int64())])
-    batches = [
-        pa.record_batch([pa.array(range(n), pa.int64())], schema=schema)
-        for n in batch_sizes
-    ]
+    batches = [pa.record_batch([pa.array(range(n), pa.int64())], schema=schema) for n in batch_sizes]
     return pa.RecordBatchReader.from_batches(schema, batches)
 
 

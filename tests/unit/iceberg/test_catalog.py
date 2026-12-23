@@ -115,16 +115,11 @@ def test_partition_spec_match() -> None:
     s = schema(ID, NAME, TS)
     day = build_partition_spec(s, [("ts", "day")], "e")
     check_partition_spec_matches(day, None, "e")
-    check_partition_spec_matches(
-        day, build_partition_spec(s, [("ts", "day")], "e"), "e"
-    )
+    check_partition_spec_matches(day, build_partition_spec(s, [("ts", "day")], "e"), "e")
     with pytest.raises(FloeRunError) as e:
-        check_partition_spec_matches(
-            day, build_partition_spec(s, [("id", "identity")], "e"), "e"
-        )
+        check_partition_spec_matches(day, build_partition_spec(s, [("id", "identity")], "e"), "e")
     assert str(e.value) == (
-        "entity.name=e iceberg partition spec evolution is not supported "
-        "(existing=3:ts_day:Day incoming=1:id:Identity)"
+        "entity.name=e iceberg partition spec evolution is not supported (existing=3:ts_day:Day incoming=1:id:Identity)"
     )
     with pytest.raises(FloeRunError) as e:
         check_partition_spec_matches(build_partition_spec(s, [], "e"), day, "e")
@@ -155,9 +150,7 @@ def test_additive_columns_returns_new_columns() -> None:
         ),
     ],
 )
-def test_additive_columns_rejects_incompatible_changes(
-    incoming: Schema, detail: str
-) -> None:
+def test_additive_columns_rejects_incompatible_changes(incoming: Schema, detail: str) -> None:
     with pytest.raises(FloeRunError) as e:
         additive_columns(schema(ID, NAME), incoming, "e")
     assert str(e.value) == (
@@ -170,16 +163,12 @@ def test_credential_routing(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("FLOE_TEST_ID", "client-id")
     monkeypatch.setenv("FLOE_TEST_SECRET", "client-secret")
     monkeypatch.setenv("FLOE_TEST_TOKEN", "pat-token")
-    assert _credential_props(
-        "polaris", "client_credentials:${FLOE_TEST_ID}:${FLOE_TEST_SECRET}"
-    ) == {"credential": "client-id:client-secret"}
+    assert _credential_props("polaris", "client_credentials:${FLOE_TEST_ID}:${FLOE_TEST_SECRET}") == {
+        "credential": "client-id:client-secret"
+    }
     assert _credential_props("polaris", "id:secret") == {"credential": "id:secret"}
-    assert _credential_props("nessie", "token:${FLOE_TEST_TOKEN}") == {
-        "token": "pat-token"
-    }
-    assert _credential_props("nessie", "token:abc${def}ghi") == {
-        "token": "abc${def}ghi"
-    }
+    assert _credential_props("nessie", "token:${FLOE_TEST_TOKEN}") == {"token": "pat-token"}
+    assert _credential_props("nessie", "token:abc${def}ghi") == {"token": "abc${def}ghi"}
 
 
 @pytest.mark.parametrize(
@@ -199,9 +188,7 @@ def test_credential_routing(monkeypatch: pytest.MonkeyPatch) -> None:
         ),
     ],
 )
-def test_credential_errors(
-    monkeypatch: pytest.MonkeyPatch, credential: str, message: str
-) -> None:
+def test_credential_errors(monkeypatch: pytest.MonkeyPatch, credential: str, message: str) -> None:
     monkeypatch.delenv("FLOE_TEST_MISSING", raising=False)
     monkeypatch.setenv("ID", "client-id")
     with pytest.raises(FloeRunError) as e:
@@ -235,10 +222,26 @@ def test_duckdb_without_s3_storage_creates_no_s3_secret() -> None:
 
 
 def storage(kind: str, endpoint: str | None = None) -> StorageDefinition:
-    return StorageDefinition(name="lake", type=kind, bucket="b", region=None, account="acct", container="c", prefix=None, endpoint=endpoint, path_style_access=None)  # fmt: skip
+    return StorageDefinition(
+        name="lake",
+        type=kind,
+        bucket="b",
+        region=None,
+        account="acct",
+        container="c",
+        prefix=None,
+        endpoint=endpoint,
+        path_style_access=None,
+    )
 
 
-ADLS_ENV = ("AZURE_STORAGE_ACCOUNT_KEY", "AZURE_STORAGE_SAS_TOKEN", "AZURE_TENANT_ID", "AZURE_CLIENT_ID", "AZURE_CLIENT_SECRET")  # fmt: skip
+ADLS_ENV = (
+    "AZURE_STORAGE_ACCOUNT_KEY",
+    "AZURE_STORAGE_SAS_TOKEN",
+    "AZURE_TENANT_ID",
+    "AZURE_CLIENT_ID",
+    "AZURE_CLIENT_SECRET",
+)
 
 
 @pytest.fixture
@@ -256,10 +259,7 @@ def azure_secret(kind: str = "adls", endpoint: str | None = None) -> str:
 
 
 def test_duckdb_setup_adls_secret(no_azure_env: pytest.MonkeyPatch) -> None:
-    assert (
-        azure_secret()
-        == "CREATE SECRET (TYPE azure, PROVIDER 'credential_chain', ACCOUNT_NAME 'acct')"
-    )
+    assert azure_secret() == "CREATE SECRET (TYPE azure, PROVIDER 'credential_chain', ACCOUNT_NAME 'acct')"
 
 
 def test_duckdb_adls_secret_uses_the_account_key_from_the_environment(
@@ -293,9 +293,7 @@ def test_duckdb_setup_failures_do_not_echo_the_account_key(
     no_azure_env.setattr("floe.iceberg.catalog._duckdb_setup", broken_statement)
     with pytest.raises(FloeRunError) as e:
         open_duckdb(rest_catalog("id:secret"), storage("adls"))
-    assert "k3y-not-base64" not in str(e.value) and "***" in str(
-        e.value
-    )  # DuckDB echoed the statement
+    assert "k3y-not-base64" not in str(e.value) and "***" in str(e.value)  # DuckDB echoed the statement
     assert e.value.code == "run_catalog_error"
 
 
@@ -309,9 +307,7 @@ def test_duckdb_refuses_gcs_storage() -> None:
     assert e.value.code == "config_not_supported"
 
 
-def fileio_props(
-    monkeypatch: pytest.MonkeyPatch, kind: str, endpoint: str | None = None
-) -> dict[str, str]:
+def fileio_props(monkeypatch: pytest.MonkeyPatch, kind: str, endpoint: str | None = None) -> dict[str, str]:
     seen: dict[str, str] = {}
 
     def fake_load_catalog(_name: str, **props: str) -> object:
@@ -339,16 +335,18 @@ def test_adls_fileio_props_forward_the_service_principal_only_whole(
     no_azure_env: pytest.MonkeyPatch,
 ) -> None:
     no_azure_env.setenv("AZURE_STORAGE_ACCOUNT_KEY", "key")
-    no_azure_env.setenv(
-        "AZURE_CLIENT_ID", "stray"
-    )  # PyIceberg raises on a partial trio
+    no_azure_env.setenv("AZURE_CLIENT_ID", "stray")  # PyIceberg raises on a partial trio
     props = fileio_props(no_azure_env, "adls")
     assert props["adls.account-key"] == "key"
     assert not {"adls.client-id", "adls.client-secret", "adls.tenant-id"} & props.keys()
     no_azure_env.setenv("AZURE_CLIENT_SECRET", "secret")
     no_azure_env.setenv("AZURE_TENANT_ID", "tenant")
     props = fileio_props(no_azure_env, "adls")
-    assert (props["adls.client-id"], props["adls.client-secret"], props["adls.tenant-id"]) == ("stray", "secret", "tenant")  # fmt: skip
+    assert (props["adls.client-id"], props["adls.client-secret"], props["adls.tenant-id"]) == (
+        "stray",
+        "secret",
+        "tenant",
+    )
 
 
 def test_adls_fileio_props_carry_the_endpoint_in_a_connection_string(
@@ -356,7 +354,7 @@ def test_adls_fileio_props_carry_the_endpoint_in_a_connection_string(
 ) -> None:
     no_azure_env.setenv("AZURE_STORAGE_ACCOUNT_KEY", "key")
     props = fileio_props(no_azure_env, "adls", "http://127.0.0.1:10000/acct")
-    assert props["adls.connection-string"] == "AccountName=acct;BlobEndpoint=http://127.0.0.1:10000/acct;AccountKey=key"  # fmt: skip
+    assert props["adls.connection-string"] == "AccountName=acct;BlobEndpoint=http://127.0.0.1:10000/acct;AccountKey=key"
     assert "adls.connection-string" not in fileio_props(no_azure_env, "adls")
 
 
@@ -373,9 +371,7 @@ def test_1431_s3_fileio_reads_without_response_checksums(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """OVHcloud refuses the `x-amz-checksum-mode` header PyArrow's AWS SDK sends on GetObject; the SDK reads this variable per filesystem."""
-    monkeypatch.setenv(
-        "AWS_RESPONSE_CHECKSUM_VALIDATION", ""
-    )  # recorded, so teardown restores it
+    monkeypatch.setenv("AWS_RESPONSE_CHECKSUM_VALIDATION", "")  # recorded, so teardown restores it
     monkeypatch.delenv("AWS_RESPONSE_CHECKSUM_VALIDATION")
     fileio_props(monkeypatch, "s3", "https://s3.gra.io.cloud.ovh.net")
     assert os.environ["AWS_RESPONSE_CHECKSUM_VALIDATION"] == "when_required"
@@ -434,7 +430,7 @@ class Recording:
     """Logs every catalog call; the table exists once `create_table` ran. `missing` is what a missing table raises."""
 
     def __init__(self, missing: type[Exception] = NoSuchTableError) -> None:
-        self.calls, self.tables, self.missing = list[str](), set[tuple[str, str]](), missing  # fmt: skip
+        self.calls, self.tables, self.missing = list[str](), set[tuple[str, str]](), missing
 
     def load_table(self, identifier: tuple[str, str]) -> Table:
         self.calls.append("load_table")
@@ -454,9 +450,7 @@ class Recording:
     def create_namespace(self, _: object) -> None:
         self.calls.append("create_namespace")
 
-    def create_table(
-        self, identifier: tuple[str, str], *_: object, **__: object
-    ) -> str:
+    def create_table(self, identifier: tuple[str, str], *_: object, **__: object) -> str:
         self.calls.append("create_table")
         self.tables.add(identifier)
         return "table"
@@ -464,7 +458,7 @@ class Recording:
 
 def metadata() -> TableMetadataV2:
     # v2 by default
-    return new_table_metadata(schema(ID), PartitionSpec(), UNSORTED_SORT_ORDER, "file:///x", {})  # type: ignore[return-value]  # pyright: ignore[reportReturnType] -- v2 by default  # fmt: skip
+    return new_table_metadata(schema(ID), PartitionSpec(), UNSORTED_SORT_ORDER, "file:///x", {})  # type: ignore[return-value]  # pyright: ignore[reportReturnType] -- v2 by default
 
 
 def test_opening_an_existing_table_is_one_catalog_call() -> None:
@@ -479,7 +473,7 @@ def test_opening_an_existing_table_is_one_catalog_call() -> None:
 def test_a_missing_table_or_namespace_is_created(missing: type[Exception]) -> None:
     catalog = Recording(missing)
     table, _ = ensure_table(catalog, "ns", "t", schema(ID), "e")  # type: ignore[arg-type]  # pyright: ignore[reportArgumentType] -- a double
-    assert catalog.calls == ["load_table", "namespace_exists", "create_namespace", "create_table"]  # fmt: skip
+    assert catalog.calls == ["load_table", "namespace_exists", "create_namespace", "create_table"]
     assert table == "table"  # pyright: ignore[reportUnnecessaryComparison] -- the double returns a str
 
 

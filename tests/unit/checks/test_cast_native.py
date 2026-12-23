@@ -17,10 +17,7 @@ import pytest
 from floe.checks.cast import cast_column
 
 CASE = Path(__file__).resolve().parents[3] / "conformance" / "casts_typed"
-TYPES = [
-    p.stem.removeprefix("typed_")
-    for p in sorted((CASE / "expected" / "accepted").glob("typed_*.parquet"))
-]
+TYPES = [p.stem.removeprefix("typed_") for p in sorted((CASE / "expected" / "accepted").glob("typed_*.parquet"))]
 NATIVE = pl.read_parquet(CASE / "in" / "casts_typed.parquet")
 
 
@@ -30,16 +27,10 @@ def rust_rejected(declared: str) -> set[tuple[str, str]]:
     if not path.exists():
         return set()
     with path.open(newline="") as f:
-        return {
-            (row["id"], e["column"])
-            for row in csv.DictReader(f)
-            for e in json.loads(row["__floe_errors"])
-        }
+        return {(row["id"], e["column"]) for row in csv.DictReader(f) for e in json.loads(row["__floe_errors"])}
 
 
-def run(
-    values: pl.Series, column_type: str, cast_mode: str = "strict"
-) -> tuple[list[object], list[bool]]:
+def run(values: pl.Series, column_type: str, cast_mode: str = "strict") -> tuple[list[object], list[bool]]:
     typed, mask = cast_column("v", column_type, cast_mode, values.dtype)
     out = values.alias("v").to_frame().select(typed, mask)
     return out["v"].to_list(), out["_e_cast_v"].to_list()
@@ -52,9 +43,7 @@ def test_matches_rust(declared: str) -> None:
         if declared == "boolean" and column in ("d", "ts", "tstz", "tzp"):
             continue
         _, mask = run(NATIVE[column], declared)
-        rejected |= {
-            (i, column) for i, bad in zip(NATIVE["id"], mask, strict=True) if bad
-        }
+        rejected |= {(i, column) for i, bad in zip(NATIVE["id"], mask, strict=True) if bad}
     assert rejected == rust_rejected(declared)
 
 
@@ -130,9 +119,7 @@ def test_typed_string_matches_rust() -> None:
 
 @pytest.mark.parametrize("dtype", [pl.Float64, pl.Float32])
 def test_float_to_string_exponent(dtype: type[pl.DataType]) -> None:
-    values = pl.Series(
-        [1e20, 1e-7, 0.1, 1.0, -0.0, float("nan"), float("inf")], dtype=dtype
-    )
+    values = pl.Series([1e20, 1e-7, 0.1, 1.0, -0.0, float("nan"), float("inf")], dtype=dtype)
     assert run(values, "string")[0] == [
         "1e20",
         "1e-7",
@@ -147,8 +134,8 @@ def test_float_to_string_exponent(dtype: type[pl.DataType]) -> None:
 @pytest.mark.parametrize(
     "values",
     [pl.Series([1.23999, 1.1, 2.5, None]), pl.Series(["1.23999", "1.1", "2.5", None]).cast(pl.Decimal(12, 5))],
-)  # fmt: skip
-def test_a_native_value_rounded_to_the_decimal_scale_is_a_cast_error_in_strict_only(values: pl.Series) -> None:  # fmt: skip
+)
+def test_a_native_value_rounded_to_the_decimal_scale_is_a_cast_error_in_strict_only(values: pl.Series) -> None:
     """As a CSV value with more digits than the scale is: strict never rounds silently."""
     assert run(values, "decimal(10,2)")[1] == [True, False, False, False]
     typed, errors = run(values, "decimal(10,2)", "coerce")
@@ -156,9 +143,7 @@ def test_a_native_value_rounded_to_the_decimal_scale_is_a_cast_error_in_strict_o
     assert [str(v) for v in typed] == ["1.24", "1.10", "2.50", "None"]
 
 
-def test_a_native_decimal_that_rounds_past_its_input_precision_is_a_cast_error() -> (
-    None
-):
+def test_a_native_decimal_that_rounds_past_its_input_precision_is_a_cast_error() -> None:
     """9.99 rounds to 10.0, which Decimal(3,2) cannot hold: the check back must not fail the cast."""
     values = pl.Series(["9.99", "1.20"]).cast(pl.Decimal(3, 2))
     assert run(values, "decimal(3,1)")[1] == [True, False]

@@ -13,9 +13,7 @@ import pytest
 
 pytestmark = [
     pytest.mark.perf,
-    pytest.mark.skipif(
-        sys.platform != "linux", reason="ru_maxrss is KiB on Linux only"
-    ),
+    pytest.mark.skipif(sys.platform != "linux", reason="ru_maxrss is KiB on Linux only"),
 ]
 
 ROWS = 4_000_000
@@ -52,13 +50,15 @@ def test_a_large_csv_to_parquet_stays_under_the_rss_bound(tmp_path: Path) -> Non
     (tmp_path / "in").mkdir()
     csv = tmp_path / "in/big.csv"
     ids = pl.int_range(ROWS, eager=True)
-    pl.DataFrame({"id": ids, "name": "customer-" + ids.cast(pl.String), "amount": ids.cast(pl.Float64) / 7}).write_csv(csv)  # fmt: skip
+    pl.DataFrame({"id": ids, "name": "customer-" + ids.cast(pl.String), "amount": ids.cast(pl.Float64) / 7}).write_csv(
+        csv
+    )
     config = tmp_path / "config.yml"
     config.write_text(CONFIG)
     done = subprocess.run(
         [sys.executable, "-c", CHILD, str(config)], cwd=tmp_path, capture_output=True, text=True, check=True
-    )  # fmt: skip
+    )
     peak_mib = int(done.stdout.split()[-1]) / 1024
-    written = sum(len(pl.read_parquet(p)) for p in (tmp_path / "out/accepted").glob("*.parquet"))  # fmt: skip
+    written = sum(len(pl.read_parquet(p)) for p in (tmp_path / "out/accepted").glob("*.parquet"))
     assert written == ROWS
     assert peak_mib < MAX_RSS_MIB, f"peak RSS {peak_mib:.0f} MiB"

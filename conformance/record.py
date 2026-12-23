@@ -48,24 +48,19 @@ VOLATILE_KEYS = {
 # Recorded, but ignored on compare (maintainer ruling).
 WRITER_BYTES_KEYS = {"total_bytes_written", "avg_file_size_mb"}
 RUN_DIR = re.compile(r"run_[0-9T:.\-Z]+")
-RUN_ID = re.compile(
-    r"\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d\.\d+Z"
-)  # the default run id, as a rejected CSV row carries it
+RUN_ID = re.compile(r"\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d\.\d+Z")  # the default run id, as a rejected CSV row carries it
 # Archived file names embed the run id and a hash of the absolute source URI.
 ARCHIVE_NAME = re.compile(r"__run-.+?__src-[0-9a-f]{16}")
 UUID_PART = re.compile(
-    r"part-(?:\d{5}-)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"  # Delta names a file part-00000-<uuid>-c000.snappy.parquet
+    # Delta names a file part-00000-<uuid>-c000.snappy.parquet
+    r"part-(?:\d{5}-)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
 )
 
 Snapshot = dict[str, str | Any]  # str: text file; Any: pyarrow Table
 
 
 def cases() -> list[Path]:
-    found = (
-        p.parent
-        for p in HERE.rglob("config.yml")
-        if not {"in", "expected"} & set(p.relative_to(HERE).parts)
-    )
+    found = (p.parent for p in HERE.rglob("config.yml") if not {"in", "expected"} & set(p.relative_to(HERE).parts))
     return sorted(found)
 
 
@@ -81,20 +76,14 @@ def is_validate(case: Path) -> bool:
 def normalize(value: object, root: str) -> object:
     if isinstance(value, dict):
         return {
-            k: "<volatile>"
-            if k in VOLATILE_KEYS
-            else "<snapshot_id>"
-            if k == "snapshot_id"
-            else normalize(v, root)
+            k: "<volatile>" if k in VOLATILE_KEYS else "<snapshot_id>" if k == "snapshot_id" else normalize(v, root)
             for k, v in value.items()
         }
     if isinstance(value, list):
         return [normalize(v, root) for v in value]
     if isinstance(value, str):
         value = ARCHIVE_NAME.sub("__run-<id>__src-<hash>", value)
-        return UUID_PART.sub(
-            "part-<uuid>", RUN_DIR.sub("run_<id>", value.replace(root, "<ROOT>"))
-        )
+        return UUID_PART.sub("part-<uuid>", RUN_DIR.sub("run_<id>", value.replace(root, "<ROOT>")))
     return value
 
 
@@ -103,42 +92,40 @@ def snapshot(work: Path) -> Snapshot:
     root = str(work.resolve())
     out: Snapshot = {}
     # Python writes a single-domain run under `report/<domain>/run_<id>/`
-    for path in sorted({*work.glob("report/run_*/**/*.json"), *work.glob("report/*/run_*/**/*.json")}):  # fmt: skip
+    for path in sorted({*work.glob("report/run_*/**/*.json"), *work.glob("report/*/run_*/**/*.json")}):
         rel = RUN_DIR.sub("run_ID", path.relative_to(work).as_posix())
         # key order is part of the contract, so it is preserved
-        out[f"reports/{rel}"] = (
-            json.dumps(normalize(json.loads(path.read_text()), root), indent=2) + "\n"
-        )
+        out[f"reports/{rel}"] = json.dumps(normalize(json.loads(path.read_text()), root), indent=2) + "\n"
     deltas = {p.parent for p in work.glob("out/accepted/**/_delta_log")}
-    for d in sorted({p.parent for p in work.glob("out/accepted/**/*.parquet")} - deltas):  # fmt: skip
+    for d in sorted({p.parent for p in work.glob("out/accepted/**/*.parquet")} - deltas):
         parts = sorted(d.glob("part-*.parquet"))
-        out[f"accepted/{d.relative_to(work / 'out/accepted').as_posix()}.parquet"] = (
-            pa.concat_tables([pq.read_table(p) for p in parts])
+        out[f"accepted/{d.relative_to(work / 'out/accepted').as_posix()}.parquet"] = pa.concat_tables(
+            [pq.read_table(p) for p in parts]
         )
-    for d in sorted(
-        deltas
-    ):  # a Delta overwrite leaves the files it removed behind: read the live ones through the log
+    for d in sorted(deltas):  # a Delta overwrite leaves the files it removed behind: read the live ones through the log
         rows = DeltaTable(str(d)).to_pyarrow_table()
-        out[f"accepted/{d.relative_to(work / 'out/accepted').as_posix()}.parquet"] = rows.sort_by([(n, "ascending") for n in rows.column_names])  # fmt: skip
-    for d in sorted(
-        {p.parent for p in work.glob("out/rejected/**/rows/part-*.parquet")}
-    ):
-        table = pa.concat_tables([pq.read_table(p) for p in sorted(d.glob("part-*.parquet"))])  # fmt: skip
+        out[f"accepted/{d.relative_to(work / 'out/accepted').as_posix()}.parquet"] = rows.sort_by(
+            [(n, "ascending") for n in rows.column_names]
+        )
+    for d in sorted({p.parent for p in work.glob("out/rejected/**/rows/part-*.parquet")}):
+        table = pa.concat_tables([pq.read_table(p) for p in sorted(d.glob("part-*.parquet"))])
         # volatile: the run id and the temp dir
         n = table.num_rows
-        for name, values in (("__floe_run_id", ["<run_id>"] * n), ("__floe_source_uri", [normalize(v, root) for v in table["__floe_source_uri"].to_pylist()])):  # fmt: skip
-            table = table.set_column(table.schema.get_field_index(name), name, pa.array(values, pa.string()))  # fmt: skip
-        out[f"rejected/{d.relative_to(work / 'out/rejected').as_posix()}.parquet"] = table  # fmt: skip
+        for name, values in (
+            ("__floe_run_id", ["<run_id>"] * n),
+            ("__floe_source_uri", [normalize(v, root) for v in table["__floe_source_uri"].to_pylist()]),
+        ):
+            table = table.set_column(table.schema.get_field_index(name), name, pa.array(values, pa.string()))
+        out[f"rejected/{d.relative_to(work / 'out/rejected').as_posix()}.parquet"] = table
     same_name: dict[
         str, list[str]
     ] = {}  # rejected output appends: a run can leave several keyed parts in one directory
     for path in work.glob("out/rejected/**/*.csv"):
         key = f"rejected/{UUID_PART.sub('part-UUID', path.relative_to(work / 'out/rejected').as_posix())}"
-        same_name.setdefault(key, []).append(RUN_ID.sub("<run_id>", path.read_text().replace(root, "<ROOT>")))  # fmt: skip  # volatile: the run id and the temp dir
+        # volatile: the run id and the temp dir
+        same_name.setdefault(key, []).append(RUN_ID.sub("<run_id>", path.read_text().replace(root, "<ROOT>")))
     for key, texts in sorted(same_name.items()):
-        for i, text in enumerate(
-            sorted(texts)
-        ):  # by content: the part names are not stable
+        for i, text in enumerate(sorted(texts)):  # by content: the part names are not stable
             out[key if i == 0 else key.replace(".csv", f"-{i + 1}.csv")] = text
     return out
 
@@ -148,9 +135,7 @@ def validate_snapshot(work: Path, proc: subprocess.CompletedProcess[str]) -> Sna
     out: dict[str, object] = {"ok": proc.returncode == 0}
     if proc.returncode != 0:
         lines = proc.stderr.strip().splitlines()
-        start = max(
-            (i for i, l in enumerate(lines) if l.startswith("Error: ")), default=0
-        )
+        start = max((i for i, l in enumerate(lines) if l.startswith("Error: ")), default=0)
         message = "\n".join(lines[start:]).removeprefix("Error: ")
         out["error"] = normalize(message, str(work.resolve()))
     return {"validate.json": json.dumps(out, indent=2) + "\n"}
@@ -161,15 +146,11 @@ def events_snapshot(proc: subprocess.CompletedProcess[str], work: Path) -> Snaps
     if "--log-format" not in proc.args:
         return {}
     root = str(work.resolve())
-    lines = [
-        json.dumps(normalize(json.loads(l), root)) for l in proc.stdout.splitlines()
-    ]
+    lines = [json.dumps(normalize(json.loads(l), root)) for l in proc.stdout.splitlines()]
     return {"events.jsonl": "".join(f"{l}\n" for l in lines)}
 
 
-def case_snapshot(
-    case: Path, work: Path, proc: subprocess.CompletedProcess[str]
-) -> Snapshot:
+def case_snapshot(case: Path, work: Path, proc: subprocess.CompletedProcess[str]) -> Snapshot:
     if is_validate(case):
         return validate_snapshot(work, proc)
     return snapshot(work) | events_snapshot(proc, work)
@@ -186,37 +167,27 @@ def manifest_snapshot(case: Path, cmd: list[str], work: Path) -> Snapshot:
         return {}
     args = ["manifest", "generate", "-c", "config.yml", "-o", "-", "--deterministic"]
     env = {**os.environ, "FLOE_RUNTIME": "cli"}
-    proc = subprocess.run(
-        [*cmd, *args], cwd=work, check=False, capture_output=True, text=True, env=env
-    )
+    proc = subprocess.run([*cmd, *args], cwd=work, check=False, capture_output=True, text=True, env=env)
     if proc.returncode != 0:
         return {}
     manifest = json.loads(proc.stdout)
     for key in ("floe_version", "spec_version", "manifest_id", "manifest_revision"):
         manifest[key] = "<volatile>"
     text = json.dumps(manifest, indent=2, ensure_ascii=False) + "\n"
-    return {
-        "manifest.json": text.replace(str(work.resolve().parent), "<ROOT>")
-    }  # `..` paths leave the work dir
+    return {"manifest.json": text.replace(str(work.resolve().parent), "<ROOT>")}  # `..` paths leave the work dir
 
 
-def run_in_copy(
-    case: Path, cmd: list[str], tmp: Path
-) -> tuple[Path, subprocess.CompletedProcess[str]]:
+def run_in_copy(case: Path, cmd: list[str], tmp: Path) -> tuple[Path, subprocess.CompletedProcess[str]]:
     work = tmp / "work"
     shutil.copytree(case, work, ignore=shutil.ignore_patterns("expected"))
     args = ["run", "-c", "config.yml"]
     if is_validate(case):
-        profile = (
-            ["--profile", "profile.yml"] if (case / "profile.yml").exists() else []
-        )
+        profile = ["--profile", "profile.yml"] if (case / "profile.yml").exists() else []
         args = ["validate", "-c", "config.yml", *profile]
-    if (
-        case / "manifest_run"
-    ).exists():  # run from the manifest this implementation generates
+    if (case / "manifest_run").exists():  # run from the manifest this implementation generates
         generate = ["manifest", "generate", "-c", "config.yml", "-o", "manifest.json"]
         env = {**os.environ, "FLOE_RUNTIME": "cli"}
-        subprocess.run([*cmd, *generate], cwd=work, check=True, capture_output=True, env=env)  # fmt: skip
+        subprocess.run([*cmd, *generate], cwd=work, check=True, capture_output=True, env=env)
         args = ["run", "--manifest", "manifest.json"]
     # optional `runs`: a run count, or one line of extra `run` args per run (`-` for none); only the last run's report is kept
     marker = case / "runs"
@@ -226,9 +197,7 @@ def run_in_copy(
         shutil.rmtree(work / "report", ignore_errors=True)
         line = runs.pop(0).strip()
         extra = [] if line == "-" else line.split()
-        proc = subprocess.run(
-            [*cmd, *args, *extra], cwd=work, check=False, capture_output=True, text=True
-        )
+        proc = subprocess.run([*cmd, *args, *extra], cwd=work, check=False, capture_output=True, text=True)
         if not runs:
             return work, proc
 
@@ -250,12 +219,8 @@ def main() -> int:
             snap = case_snapshot(case, work, proc) | manifest_snapshot(case, FLOE, work)
             if proc.returncode and not is_validate(case):
                 snap["exit_code"] = f"{proc.returncode}\n"  # absent file means 0
-            if not is_validate(case) and not any(
-                k.startswith(("accepted/", "rejected/", "events")) for k in snap
-            ):
-                raise SystemExit(
-                    f"{case_name(case)}: no accepted or rejected output found under out/"
-                )
+            if not is_validate(case) and not any(k.startswith(("accepted/", "rejected/", "events")) for k in snap):
+                raise SystemExit(f"{case_name(case)}: no accepted or rejected output found under out/")
             for rel, content in snap.items():
                 dest = case / "expected" / rel
                 dest.parent.mkdir(parents=True, exist_ok=True)

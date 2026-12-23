@@ -46,28 +46,34 @@ def boom(*_: object, **__: object) -> None:
     raise RuntimeError("boom")
 
 
-def test_a_failed_rejected_write_is_unknown_and_the_accepted_sink_not_started(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+def test_a_failed_rejected_write_is_unknown_and_the_accepted_sink_not_started(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.setattr(sys.modules["floe.run.file"], "write_rejected", boom)
-    assert fail_run(tmp_path)["sinks"] == {"rejected": "unknown", "accepted": "not_started"}  # fmt: skip
+    assert fail_run(tmp_path)["sinks"] == {"rejected": "unknown", "accepted": "not_started"}
 
 
-def test_a_failed_accepted_write_after_the_rejected_one_is_unknown(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
-    def drain_then_fail(frames: Iterable[pl.DataFrame], *_: object, **__: object) -> None:  # fmt: skip
+def test_a_failed_accepted_write_after_the_rejected_one_is_unknown(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def drain_then_fail(frames: Iterable[pl.DataFrame], *_: object, **__: object) -> None:
         list(frames)
         raise RuntimeError("boom")
 
-    monkeypatch.setattr(
-        sys.modules["floe.run.entity"], "write_accepted", drain_then_fail
-    )
-    assert fail_run(tmp_path)["sinks"] == {"rejected": "committed", "accepted": "unknown"}  # fmt: skip
+    monkeypatch.setattr(sys.modules["floe.run.entity"], "write_accepted", drain_then_fail)
+    assert fail_run(tmp_path)["sinks"] == {"rejected": "committed", "accepted": "unknown"}
 
 
-def test_a_failure_after_the_accepted_write_reports_it_committed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+def test_a_failure_after_the_accepted_write_reports_it_committed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.setattr(sys.modules["floe.run.entity"], "build_report", boom)
-    assert fail_run(tmp_path)["sinks"] == {"rejected": "committed", "accepted": "committed"}  # fmt: skip
+    assert fail_run(tmp_path)["sinks"] == {"rejected": "committed", "accepted": "committed"}
 
 
-def test_the_failure_file_holds_no_credential_from_the_environment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+def test_the_failure_file_holds_no_credential_from_the_environment(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "s3cr3t-key-value")
     monkeypatch.setenv("AWS_ACCESS_KEY_ID", "AKIA-id-value")
     monkeypatch.setattr(sys.modules["floe.run.file"], "write_rejected", boom)
@@ -76,7 +82,9 @@ def test_the_failure_file_holds_no_credential_from_the_environment(tmp_path: Pat
     assert "s3cr3t-key-value" not in text and "AKIA-id-value" not in text
 
 
-def test_a_failed_entity_records_the_fingerprint_of_the_inputs_it_claimed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+def test_a_failed_entity_records_the_fingerprint_of_the_inputs_it_claimed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.setattr(sys.modules["floe.run.entity"], "build_report", boom)
     entry = fail_run(tmp_path)
     config = parse_config(tmp_path / "config.yml", {})
@@ -87,7 +95,9 @@ def test_a_failed_entity_records_the_fingerprint_of_the_inputs_it_claimed(tmp_pa
     assert "input_hash" not in entry["sinks"]
 
 
-def test_an_entity_that_failed_before_claiming_has_no_fingerprint(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+def test_an_entity_that_failed_before_claiming_has_no_fingerprint(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.setattr(sys.modules["floe.run.incremental"].Incremental, "claim", boom)
     entry = fail_run(tmp_path)
     assert "input_hash" not in entry and "input_hash" not in entry["sinks"]

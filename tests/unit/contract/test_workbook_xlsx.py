@@ -37,9 +37,7 @@ def col(table: str, name: str, **kw: Cell) -> dict[str, Cell]:
     return {"target_table": table, "target_column": name, "target_type": "string", **kw}
 
 
-def book(
-    tmp_path: Path, t: Rows | None = None, c: Rows | None = None, **extra: Rows
-) -> Path:
+def book(tmp_path: Path, t: Rows | None = None, c: Rows | None = None, **extra: Rows) -> Path:
     sheets = {
         "Guide": GUIDE,
         "Tables": t if t is not None else tables({"target_table": "orders"}),
@@ -74,9 +72,7 @@ def test_reads_text_cells_without_numeric_coercion(tmp_path: Path) -> None:
 
 
 def test_parse_without_technical_configuration(tmp_path: Path) -> None:
-    t = tables(
-        {"target_table": "orders", "source_dataset": "orders_export", "owner": "ann"}
-    )
+    t = tables({"target_table": "orders", "source_dataset": "orders_export", "owner": "ann"})
     c = columns(col("orders", "id", not_null=" x ", allowed_values="a | b|c"))
     wb = parse_workbook(book(tmp_path, t, c, Rules=[["ignored"]]))
     assert (wb.domain.name, wb.domain.template_version, wb.domain.default_severity) == (
@@ -136,9 +132,7 @@ def test_reads_the_shipped_template() -> None:
     assert wb.columns
 
 
-def test_records_import_without_the_xlsx_extra(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
+def test_records_import_without_the_xlsx_extra(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setitem(sys.modules, "fastexcel", None)
     monkeypatch.delitem(sys.modules, "floe.contract.workbook")
     workbook = importlib.import_module("floe.contract.workbook")

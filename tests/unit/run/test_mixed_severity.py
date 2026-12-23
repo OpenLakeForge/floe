@@ -52,10 +52,7 @@ def entity(
     (tmp_path / "in" / "orders.csv").write_text(rows)
     (tmp_path / "config.yml").write_text(CONFIG)
     e = parse_config(tmp_path / "config.yml").entities[0]
-    cols = [
-        c.model_copy(update={"rule_severity": (columns or {}).get(c.name)})
-        for c in e.schema_.columns
-    ]
+    cols = [c.model_copy(update={"rule_severity": (columns or {}).get(c.name)}) for c in e.schema_.columns]
     return e.model_copy(
         update={
             "policy": e.policy.model_copy(update=policy or {}),
@@ -77,7 +74,7 @@ def test_a_row_rejected_by_another_check_leaves_its_key_to_the_next_valid_row(
     ]
     (part,) = (tmp_path / "out" / "rejected").glob("*.csv")
     rejected = pl.read_csv(part)
-    assert [json.loads(e)[0]["rule"] for e in rejected["__floe_errors"]] == ["cast_error", "unique"]  # fmt: skip
+    assert [json.loads(e)[0]["rule"] for e in rejected["__floe_errors"]] == ["cast_error", "unique"]
     assert (f["accepted_count"], f["rejected_count"]) == (2, 2)
 
 
@@ -95,13 +92,13 @@ def test_a_row_with_only_warn_failures_is_kept_and_a_reject_failure_lists_every_
     assert json.loads(rejected["__floe_errors"][0]) == [
         {"rule": "not_null", "column": "email", "message": "required value missing"},
         {"rule": "cast_error", "column": "amount", "message": "invalid value for target type"},
-    ]  # fmt: skip
+    ]
     f = result.report["files"][0]
     assert (f["status"], f["accepted_count"], f["rejected_count"]) == ("rejected", 2, 1)
     assert [(r["rule"], r["severity"], r["violations"]) for r in f["validation"]["rules"]] == [
         ("not_null", "warn", 2),
         ("cast_error", "reject", 1),
-    ]  # fmt: skip
+    ]
     assert (f["validation"]["errors"], f["validation"]["warnings"]) == (1, 2)
     errors = json.loads(Path(f["output"]["errors_path"]).read_text())
     assert [r["row_index"] for r in errors] == [1]
@@ -137,7 +134,7 @@ def test_a_rule_is_reported_once_per_resolved_severity(tmp_path: Path) -> None:
     assert f["validation"]["rules"] == [
         {"rule": "not_null", "severity": "reject", "violations": 1, "columns": [{"column": "name", "violations": 1}]},
         {"rule": "not_null", "severity": "warn", "violations": 2, "columns": [{"column": "email", "violations": 2}]},
-    ]  # fmt: skip
+    ]
     assert (f["validation"]["errors"], f["validation"]["warnings"]) == (1, 2)
 
 
@@ -159,9 +156,7 @@ def test_max_rejection_rate_counts_only_rejected_rows(tmp_path: Path) -> None:
     }
 
 
-def test_a_warn_merge_key_duplicate_is_still_forced_out(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_a_warn_merge_key_duplicate_is_still_forced_out(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     rows = "id,email,name,amount\n1,a@x,a,1.5\n1,b@x,b,2.0\n2,c@x,c,x\n"
     e = entity(tmp_path, rows, policy={"rule_severity": {"unique": "warn"}})
 
@@ -180,21 +175,23 @@ def test_a_warn_merge_key_duplicate_is_still_forced_out(
 def test_a_delta_append_is_refused_when_any_rule_aborts(tmp_path: Path) -> None:
     e = entity(tmp_path, "id\n", policy={"rule_severity": {"unique": "abort"}})
     accepted = e.sink.accepted.model_copy(update={"format": "delta"})
-    e = e.model_copy(
-        update={"sink": e.sink.model_copy(update={"write_mode": "append", "accepted": accepted})}
-    )  # fmt: skip
+    e = e.model_copy(update={"sink": e.sink.model_copy(update={"write_mode": "append", "accepted": accepted})})
     with pytest.raises(FloeRunError) as err:
         check_supported(e)
-    assert str(err.value) == "entity.name=orders a rule_severity of abort on a delta append is not supported yet: the retry guard cannot cover it"  # fmt: skip
+    assert (
+        str(err.value)
+        == "entity.name=orders a rule_severity of abort on a delta append is not supported yet: the retry guard cannot cover it"
+    )
 
 
 def test_a_delta_append_is_refused_when_a_column_rule_aborts(tmp_path: Path) -> None:
     """A column-level abort aborts a file mid-run too; the Delta stamp names every pending file, so it is refused."""
-    e = entity(tmp_path, "id\n", policy={"severity": "warn"}, columns={"email": {"not_null": "abort"}})  # fmt: skip
+    e = entity(tmp_path, "id\n", policy={"severity": "warn"}, columns={"email": {"not_null": "abort"}})
     accepted = e.sink.accepted.model_copy(update={"format": "delta"})
-    e = e.model_copy(
-        update={"sink": e.sink.model_copy(update={"write_mode": "append", "accepted": accepted})}
-    )  # fmt: skip
+    e = e.model_copy(update={"sink": e.sink.model_copy(update={"write_mode": "append", "accepted": accepted})})
     with pytest.raises(FloeRunError) as err:
         check_supported(e)
-    assert str(err.value) == "entity.name=orders a rule_severity of abort on a delta append is not supported yet: the retry guard cannot cover it"  # fmt: skip
+    assert (
+        str(err.value)
+        == "entity.name=orders a rule_severity of abort on a delta append is not supported yet: the retry guard cannot cover it"
+    )

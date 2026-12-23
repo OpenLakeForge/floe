@@ -21,9 +21,7 @@ def _client(*keys: str) -> ObjectStoreClient:
 
 
 def test_list_filters_by_raw_key_prefix() -> None:
-    client = _client(
-        "d/sales_1.csv", "d/sales_2024.csv", "d/other.csv", "e/sales_2.csv"
-    )
+    client = _client("d/sales_1.csv", "d/sales_2024.csv", "d/other.csv", "e/sales_2.csv")
     assert [r.key for r in client.list("d/sales_2")] == ["d/sales_2024.csv"]
     refs = client.list("d/")
     assert [r.key for r in refs] == ["d/other.csv", "d/sales_1.csv", "d/sales_2024.csv"]
@@ -98,7 +96,17 @@ def test_errors_carry_codes(tmp_path: Path) -> None:
 
 
 def test_azure_store_builds_a_client() -> None:
-    d = StorageDefinition(name="az", type="adls", bucket=None, region=None, account="acct", container="box", prefix=None, endpoint=None, path_style_access=None)  # fmt: skip
+    d = StorageDefinition(
+        name="az",
+        type="adls",
+        bucket=None,
+        region=None,
+        account="acct",
+        container="box",
+        prefix=None,
+        endpoint=None,
+        path_style_access=None,
+    )
     client = azure_store(d)
     assert client.endpoint == "https://acct.blob.core.windows.net"
     assert client.resolve_uri("k") == "abfss://box@acct.dfs.core.windows.net/k"
@@ -112,7 +120,7 @@ def test_gcs_conditional_put_uses_version(monkeypatch: pytest.MonkeyPatch) -> No
 
     class Obs:
         @staticmethod
-        def put(_store: object, _key: str, _body: bytes, mode: object) -> dict[str, str]:  # fmt: skip
+        def put(_store: object, _key: str, _body: bytes, mode: object) -> dict[str, str]:
             modes.append(mode)
             return {"e_tag": "etag", "version": "gen2"}
 
@@ -124,7 +132,17 @@ def test_gcs_conditional_put_uses_version(monkeypatch: pytest.MonkeyPatch) -> No
 
 
 def test_gcs_store_builds_a_client() -> None:
-    d = StorageDefinition(name="g", type="gcs", bucket="box", region=None, account=None, container=None, prefix=None, endpoint="http://127.0.0.1:4443/", path_style_access=None)  # fmt: skip
+    d = StorageDefinition(
+        name="g",
+        type="gcs",
+        bucket="box",
+        region=None,
+        account=None,
+        container=None,
+        prefix=None,
+        endpoint="http://127.0.0.1:4443/",
+        path_style_access=None,
+    )
     client = gcs_store(d)
     assert client.endpoint == "http://127.0.0.1:4443"
     assert client.resolve_uri("k") == "gs://box/k"

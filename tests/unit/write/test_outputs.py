@@ -49,12 +49,7 @@ def process(
     pii: list[PiiColumn] | None = None,
 ) -> tuple[pl.DataFrame, pl.DataFrame]:
     """Declared columns (missing ones null), casts, not_null, cast_error, unique, split, then PII."""
-    raw = raw.select(
-        [
-            pl.col(n) if n in raw.columns else pl.lit(None, pl.String).alias(n)
-            for n, _ in columns
-        ]
-    )
+    raw = raw.select([pl.col(n) if n in raw.columns else pl.lit(None, pl.String).alias(n) for n, _ in columns])
     casts = {n: cast_column(n, k, "strict", raw.schema[n]) for n, k in columns}
     typed = raw.with_columns(c[0] for c in casts.values())
     masks = raw.select(c[1] for c in casts.values())
@@ -98,32 +93,46 @@ def check(case: str, base: Path, entities: list[str]) -> None:
     for e in entities:
         parts = sorted((base / "accepted" / e).glob("part-*.parquet"))
         if parts:
-            actual[f"accepted/{e}.parquet"] = pa.concat_tables(
-                [pq.read_table(p) for p in parts]
-            )
-        texts = sorted(p.read_text() for p in (base / "rejected" / e).glob("*.csv"))  # by content, as record.py names parts of one directory  # fmt: skip
+            actual[f"accepted/{e}.parquet"] = pa.concat_tables([pq.read_table(p) for p in parts])
+        # by content, as record.py names parts of one directory
+        texts = sorted(p.read_text() for p in (base / "rejected" / e).glob("*.csv"))
         for i, text in enumerate(texts):
-            actual[f"rejected/{e}/part-UUID" + (f"-{i + 1}" if i else "") + ".csv"] = text  # fmt: skip
+            actual[f"rejected/{e}/part-UUID" + (f"-{i + 1}" if i else "") + ".csv"] = text
     assert sorted(actual) == sorted(expected)
     for name, value in expected.items():
-        if name.endswith(".csv"):  # the writer gets no `__floe_run_id`, `__floe_source_uri`: the run adds them, so drop them from the golden  # fmt: skip
-            got, golden = (list(csv.reader(io.StringIO(str(t)))) for t in (actual[name], value))  # fmt: skip
+        # the writer gets no `__floe_run_id`, `__floe_source_uri`: the run adds them, so drop them from the golden
+        if name.endswith(".csv"):
+            got, golden = (list(csv.reader(io.StringIO(str(t)))) for t in (actual[name], value))
             assert got == [r[:-2] for r in golden], name
             continue
         assert comparable(name, actual[name]) == comparable(name, value), name
 
 
 def test_casts(tmp_path: Path) -> None:
-    columns = [("id", "string"), ("qty", "int64"), ("price", "number"), ("active", "boolean"),
-               ("day", "date"), ("ts", "datetime"), ("small", "int32"), ("note", "string")]  # fmt: skip
+    columns = [
+        ("id", "string"),
+        ("qty", "int64"),
+        ("price", "number"),
+        ("active", "boolean"),
+        ("day", "date"),
+        ("ts", "datetime"),
+        ("small", "int32"),
+        ("note", "string"),
+    ]
     raw = pl.read_csv(CONFORMANCE / "casts/in/casts.csv", infer_schema=False)
     emit(tmp_path, "casts", process(raw, columns, ["id", "qty"]))
     check("casts", tmp_path, ["casts"])
 
 
 def test_mismatch(tmp_path: Path) -> None:
-    columns = [("tenant", "string"), ("code", "int64"), ("phone", "string"),
-               ("score", "number"), ("signup", "date"), ("missing_col", "string")]  # fmt: skip
+    columns = [
+        ("tenant", "string"),
+        ("code", "int64"),
+        ("phone", "string"),
+        ("score", "number"),
+        ("signup", "date"),
+        ("missing_col", "string"),
+    ]
     path = CONFORMANCE / "mismatch/in/customers.csv"
     raw = pl.read_csv(path, separator=";", infer_schema=False)
     frames = process(
@@ -138,8 +147,13 @@ def test_mismatch(tmp_path: Path) -> None:
 
 
 def test_unique_pii_overwrite_then_append(tmp_path: Path) -> None:
-    columns = [("customer_id", "int64"), ("email", "string"), ("region", "string"),
-               ("order_no", "int64"), ("amount", "number")]  # fmt: skip
+    columns = [
+        ("customer_id", "int64"),
+        ("email", "string"),
+        ("region", "string"),
+        ("order_no", "int64"),
+        ("amount", "number"),
+    ]
     tracker = UniqueTracker([["customer_id"], ["region", "order_no"]], "reject")
     pii = [PiiColumn("email", "hash", key="spike-hmac-key")]
     runs: list[tuple[str, WriteMode]] = [("a.csv", "overwrite"), ("b.csv", "append")]
@@ -204,15 +218,13 @@ def test_overwrite_partial_staged_write_is_cleaned_up(tmp_path: Path) -> None:
     old = pl.DataFrame({"a": [1, 2, 3]})
     write_accepted([old], LOCAL, base, "overwrite")
     with pytest.raises(FloeError):
-        write_accepted([pl.DataFrame({"a": [9]})], PartialWriteClient(), base, "overwrite")  # fmt: skip
+        write_accepted([pl.DataFrame({"a": [9]})], PartialWriteClient(), base, "overwrite")
     assert [p.name for p in tmp_path.iterdir()] == ["part-00000.parquet"]
     assert pl.read_parquet(tmp_path).equals(old)
 
 
-@pytest.mark.skipif(
-    sys.platform == "win32", reason="symlinks need privileges on Windows"
-)
-def test_overwrite_replaces_a_symlinked_part_without_touching_its_target(tmp_path: Path) -> None:  # fmt: skip
+@pytest.mark.skipif(sys.platform == "win32", reason="symlinks need privileges on Windows")
+def test_overwrite_replaces_a_symlinked_part_without_touching_its_target(tmp_path: Path) -> None:
     sink = tmp_path / "sink"
     sink.mkdir()
     external = tmp_path / "external.parquet"
@@ -234,7 +246,7 @@ def test_overwrite_failing_on_part_two_keeps_the_previous_parts(tmp_path: Path) 
     old = pl.DataFrame({"a": [1, 2, 3]})
     write_accepted([old], LOCAL, base, "overwrite")
     before = {p.name: p.read_bytes() for p in tmp_path.iterdir()}
-    options = SinkOptions(compression="snappy", row_group_size=10, max_size_per_file=8 * 2)  # fmt: skip
+    options = SinkOptions(compression="snappy", row_group_size=10, max_size_per_file=8 * 2)
     new = pl.DataFrame({"a": list(range(100, 110))})
     with pytest.raises(FloeError):
         write_accepted([new], FailingClient(2), base, "overwrite", options)
@@ -244,11 +256,11 @@ def test_overwrite_failing_on_part_two_keeps_the_previous_parts(tmp_path: Path) 
 
 def test_overwrite_replaces_more_old_parts_with_fewer_new_ones(tmp_path: Path) -> None:
     base = f"local://{tmp_path}"
-    options = SinkOptions(compression="snappy", row_group_size=10, max_size_per_file=8 * 40)  # fmt: skip
-    write_accepted([pl.DataFrame({"a": list(range(100))})], LOCAL, base, "overwrite", options)  # fmt: skip
+    options = SinkOptions(compression="snappy", row_group_size=10, max_size_per_file=8 * 40)
+    write_accepted([pl.DataFrame({"a": list(range(100))})], LOCAL, base, "overwrite", options)
     assert len(list(tmp_path.glob("part-*.parquet"))) == 3
     new = pl.DataFrame({"a": [7]})
-    assert write_accepted([new], LOCAL, base, "overwrite").part_files == ["part-00000.parquet"]  # fmt: skip
+    assert write_accepted([new], LOCAL, base, "overwrite").part_files == ["part-00000.parquet"]
     assert [p.name for p in tmp_path.iterdir()] == ["part-00000.parquet"]
     assert pl.read_parquet(tmp_path).equals(new)
 
@@ -263,12 +275,8 @@ def test_rejected_overwrite_failure_keeps_the_previous_part(tmp_path: Path) -> N
 
 def test_splits_at_max_size_per_file_and_writes_an_empty_part(tmp_path: Path) -> None:
     df = pl.DataFrame({"a": list(range(100))})
-    options = SinkOptions(
-        compression="snappy", row_group_size=10, max_size_per_file=8 * 40
-    )
-    result = write_accepted(
-        [df], LOCAL, f"local://{tmp_path}/big", "overwrite", options
-    )
+    options = SinkOptions(compression="snappy", row_group_size=10, max_size_per_file=8 * 40)
+    result = write_accepted([df], LOCAL, f"local://{tmp_path}/big", "overwrite", options)
     assert result.files_written == 3
     assert pl.read_parquet(tmp_path / "big").height == 100
     empty = write_accepted([df.clear()], LOCAL, f"local://{tmp_path}/empty")
@@ -278,7 +286,7 @@ def test_splits_at_max_size_per_file_and_writes_an_empty_part(tmp_path: Path) ->
 
 def test_frames_are_regrouped_into_parts_as_they_arrive(tmp_path: Path) -> None:
     """The stream is pooled up to a part, never collected whole."""
-    options = SinkOptions(compression="snappy", row_group_size=10, max_size_per_file=8 * 40)  # fmt: skip
+    options = SinkOptions(compression="snappy", row_group_size=10, max_size_per_file=8 * 40)
     pulled: list[int] = []
 
     def frames() -> Iterator[pl.DataFrame]:
@@ -296,17 +304,19 @@ def test_frames_are_regrouped_into_parts_as_they_arrive(tmp_path: Path) -> None:
     result = write_accepted(frames(), Spy(), f"local://{tmp_path}", "append", options)
     assert result.files_written == 3
     assert seen == [2, 3, 4]
-    assert [pl.read_parquet(p).height for p in sorted(tmp_path.glob("part-*"))] == [40] * 3  # fmt: skip
+    assert [pl.read_parquet(p).height for p in sorted(tmp_path.glob("part-*"))] == [40] * 3
 
 
 def test_append_failing_on_part_two_deletes_the_part_it_wrote(tmp_path: Path) -> None:
-    options = SinkOptions(compression="snappy", row_group_size=10, max_size_per_file=8 * 2)  # fmt: skip
+    options = SinkOptions(compression="snappy", row_group_size=10, max_size_per_file=8 * 2)
     with pytest.raises(FloeError):
-        write_accepted([pl.DataFrame({"a": list(range(10))})], FailingClient(2), f"local://{tmp_path}", "append", options)  # fmt: skip
+        write_accepted(
+            [pl.DataFrame({"a": list(range(10))})], FailingClient(2), f"local://{tmp_path}", "append", options
+        )
     assert list(tmp_path.iterdir()) == []
 
 
-def test_a_failed_publish_never_shows_part_zero_without_the_higher_parts(tmp_path: Path) -> None:  # fmt: skip
+def test_a_failed_publish_never_shows_part_zero_without_the_higher_parts(tmp_path: Path) -> None:
     """Parts are published last to first, so a visible part 0 means every part is visible."""
 
     class FailingCopy(LocalClient):
@@ -318,23 +328,28 @@ def test_a_failed_publish_never_shows_part_zero_without_the_higher_parts(tmp_pat
                 raise OSError(28, "No space left on device")
             super().copy(src_uri, dst_uri)
 
-    options = SinkOptions(compression="snappy", row_group_size=10, max_size_per_file=8 * 40)  # fmt: skip
+    options = SinkOptions(compression="snappy", row_group_size=10, max_size_per_file=8 * 40)
     with pytest.raises(FloeError):
-        write_accepted([pl.DataFrame({"a": list(range(100))})], FailingCopy(), f"local://{tmp_path}", "append", options, markers=iter(["part-first.parquet"]))  # fmt: skip
+        write_accepted(
+            [pl.DataFrame({"a": list(range(100))})],
+            FailingCopy(),
+            f"local://{tmp_path}",
+            "append",
+            options,
+            markers=iter(["part-first.parquet"]),
+        )
     visible = sorted(p.name for p in tmp_path.glob("part-*"))
     assert "part-first.parquet" not in visible or len(visible) == 3, visible
 
 
 def test_append_parts_stay_invisible_until_the_stream_completes(tmp_path: Path) -> None:
     """A kill mid-stream must leave no `part-*` for a retry to duplicate: look at the moment of failure."""
-    options = SinkOptions(compression="snappy", row_group_size=10, max_size_per_file=8 * 40)  # fmt: skip
+    options = SinkOptions(compression="snappy", row_group_size=10, max_size_per_file=8 * 40)
     visible: list[list[str]] = []
     staged: list[int] = []
 
     def frames() -> Iterator[pl.DataFrame]:
-        yield pl.DataFrame(
-            {"a": list(range(40))}
-        )  # one whole part, written before the next pull
+        yield pl.DataFrame({"a": list(range(40))})  # one whole part, written before the next pull
         visible.append(sorted(p.name for p in tmp_path.glob("part-*")))
         staged.append(len(list(tmp_path.glob("_staging-*"))))
         raise FloeError("input read failed")
@@ -348,24 +363,23 @@ def test_append_parts_stay_invisible_until_the_stream_completes(tmp_path: Path) 
 
 def test_append_ignores_staged_leftovers_of_a_killed_run(tmp_path: Path) -> None:
     (tmp_path / "_staging-dead-part-1.parquet").write_bytes(b"torn")
-    result = write_accepted([pl.DataFrame({"a": [1]})], LOCAL, f"local://{tmp_path}", "append")  # fmt: skip
+    result = write_accepted([pl.DataFrame({"a": [1]})], LOCAL, f"local://{tmp_path}", "append")
     assert [p.name for p in tmp_path.glob("part-*")] == result.part_files
     assert pl.read_parquet(tmp_path / result.part_files[0]).height == 1
-    assert [p.name for p in tmp_path.glob("_staging-*")] == ["_staging-dead-part-1.parquet"]  # fmt: skip
+    assert [p.name for p in tmp_path.glob("_staging-*")] == ["_staging-dead-part-1.parquet"]
 
 
 def test_file_end_splits_the_parts_per_input_file(tmp_path: Path) -> None:
     """A file still splits at `max_size_per_file`; one that filled its parts exactly gets no extra part, one with no frame gets `file_end`."""
-    options = SinkOptions(compression="snappy", row_group_size=10, max_size_per_file=8 * 40)  # fmt: skip
+    options = SinkOptions(compression="snappy", row_group_size=10, max_size_per_file=8 * 40)
     end = pl.DataFrame(schema={"a": pl.Int64})
-    frames = [pl.DataFrame({"a": list(range(80))}), end, pl.DataFrame({"a": list(range(80, 110))}), end, end]  # fmt: skip
-    result = write_accepted(frames, LOCAL, f"local://{tmp_path}", "append", options, file_end=end)  # fmt: skip
-    assert [pl.read_parquet(tmp_path / n).height for n in result.part_files] == [40, 40, 30, 0]  # fmt: skip
+    frames = [pl.DataFrame({"a": list(range(80))}), end, pl.DataFrame({"a": list(range(80, 110))}), end, end]
+    result = write_accepted(frames, LOCAL, f"local://{tmp_path}", "append", options, file_end=end)
+    assert [pl.read_parquet(tmp_path / n).height for n in result.part_files] == [40, 40, 30, 0]
 
 
 def test_avro_and_orc_read(tmp_path: Path) -> None:
-    columns = [("id", "string"), ("qty", "int64"), ("price", "number"),
-               ("active", "boolean"), ("note", "string")]  # fmt: skip
+    columns = [("id", "string"), ("qty", "int64"), ("price", "number"), ("active", "boolean"), ("note", "string")]
     [avro] = list(read_avro(CONFORMANCE / "avro_read/in/avro_read.avro"))
     emit(tmp_path, "avro_read", process(avro.df, columns, ["id", "qty"]))
     check("avro_read", tmp_path, ["avro_read"])
@@ -380,20 +394,14 @@ def write_one_accepted(df: pl.DataFrame, client: StorageClient, base: str) -> ob
 
 
 @pytest.mark.parametrize("write", [write_one_accepted, write_rejected])
-def test_write_oserror_is_a_floe_error(
-    tmp_path: Path, write: Callable[..., object]
-) -> None:
+def test_write_oserror_is_a_floe_error(tmp_path: Path, write: Callable[..., object]) -> None:
     """A sink whose parent is a file fails like Rust's `io::Error`, not with a traceback."""
     (tmp_path / "file").write_text("x")
     with pytest.raises(FloeError, match=r"^Not a directory \(os error 20\)$"):
-        write(
-            pl.DataFrame({"id": ["1"]}), LOCAL, f"local://{tmp_path / 'file' / 'first'}"
-        )
+        write(pl.DataFrame({"id": ["1"]}), LOCAL, f"local://{tmp_path / 'file' / 'first'}")
 
 
-def test_write_oserror_without_errno_keeps_its_message(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_write_oserror_without_errno_keeps_its_message(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Polars raises message-only `OSError`s (no errno): the cause must not become `None (os error None)`."""
 
     def boom(*_: object, **__: object) -> None:
