@@ -45,6 +45,7 @@ jobs:
               - "src/floe/**"
               - "tests/**"
               - "conformance/**"
+              - "scripts/**"
               - "orchestrators/dagster-floe/**"
               - "orchestrators/airflow-floe/**"
               - "pyproject.toml"

@@ -45,7 +45,7 @@ packages = ["src/floe"]
 [tool.ruff]
 line-length = 120
 src = ["src", "tests", "orchestrators/dagster-floe/src", "orchestrators/airflow-floe/src"]
-include = ["src/**/*.py", "tests/**/*.py", "conformance/**/*.py", "orchestrators/dagster-floe/**/*.py", "orchestrators/airflow-floe/**/*.py"]
+include = ["src/**/*.py", "tests/**/*.py", "conformance/**/*.py", "scripts/**/*.py", "orchestrators/dagster-floe/**/*.py", "orchestrators/airflow-floe/**/*.py"]
 
 [tool.ruff.lint]
 extend-select = ["C901", "PLR0915"]
@@ -61,7 +61,7 @@ pylint.max-statements = 60
 "src/floe/storage/resolve.py" = ["C901", "PLR0915"]
 
 [tool.pyright]
-include = ["src", "tests", "conformance"]
+include = ["src", "tests", "conformance", "scripts"]
 typeCheckingMode = "strict"
 pythonVersion = "3.11"
 
