@@ -10,8 +10,10 @@ the run pipeline lands.
 import json
 import struct
 from pathlib import Path
+from typing import Any
 
 import polars as pl
+import pytest
 
 from floe.checks.cast import CAST_ERROR_MESSAGE, cast_column
 from floe.checks.rows import RowCheck, not_null_check, reject_mask, split_rows
@@ -208,3 +210,18 @@ def test_a_rejected_row_is_flagged_by_every_key_an_accepted_earlier_row_holds() 
     assert [h.mask.to_list() + t.mask.to_list() for h, t in zip(head, tail, strict=True)] == [
         c.mask.to_list() for c in whole
     ]
+
+
+def test_a_chunk_is_never_joined_against_all_seen_keys(monkeypatch: pytest.MonkeyPatch) -> None:
+    tracker = UniqueTracker([["a"]], "reject")
+    tracker.check(pl.DataFrame({"a": range(1000)}))
+    join, sizes = pl.DataFrame.join, list[int]()
+
+    def sized(df: pl.DataFrame, other: pl.DataFrame, *args: Any, **kwargs: Any) -> pl.DataFrame:
+        sizes.append(other.height)  # a join hashes its right side
+        return join(df, other, *args, **kwargs)
+
+    monkeypatch.setattr(pl.DataFrame, "join", sized)
+    (check,) = tracker.check(pl.DataFrame({"a": [5, 2000, 999, 2001]}))
+    assert check.mask.to_list() == [True, False, True, False]
+    assert max(sizes) <= 4
