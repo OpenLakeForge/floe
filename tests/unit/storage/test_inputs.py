@@ -25,9 +25,7 @@ class FakeClient:
     def list(self, prefix: str, start_after: str = "") -> list[ObjectRef]:
         self.prefixes.append(prefix)
         return [
-            ObjectRef(f"s3://bucket/{k}", k, None, None)
-            for k in self.keys
-            if k.startswith(prefix) and k > start_after
+            ObjectRef(f"s3://bucket/{k}", k, None, None) for k in self.keys if k.startswith(prefix) and k > start_after
         ]
 
     def write(self, uri: str, body: bytes) -> None:
@@ -45,9 +43,7 @@ class FakeClient:
     def read(self, uri: str) -> StoredObject | None:
         raise NotImplementedError
 
-    def write_conditional(
-        self, uri: str, expected_version: str | None, body: bytes
-    ) -> str | None:
+    def write_conditional(self, uri: str, expected_version: str | None, body: bytes) -> str | None:
         raise NotImplementedError
 
 
@@ -100,25 +96,19 @@ def test_s3_filters_suffixes_and_sorts() -> None:
 
 
 def test_s3_filters_parquet_objects() -> None:
-    _, files, _ = s3(
-        "data", ["data/b.parquet", "data/a.parquet", "data/x.csv"], "parquet"
-    )
+    _, files, _ = s3("data", ["data/b.parquet", "data/a.parquet", "data/x.csv"], "parquet")
     assert files == ["s3://bucket/data/a.parquet", "s3://bucket/data/b.parquet"]
 
 
 def test_s3_list_only_returns_no_files() -> None:
-    _, files, listed = s3(
-        "data", ["data/b.csv", "data/a.csv", "data/x.txt"], list_only=True
-    )
+    _, files, listed = s3("data", ["data/b.csv", "data/a.csv", "data/x.txt"], list_only=True)
     assert files == []
     assert listed == ["s3://bucket/data/a.csv", "s3://bucket/data/b.csv"]
 
 
 def test_s3_input_file_metadata() -> None:
     client = FakeClient(["data/a.b.csv"])
-    got = resolve_inputs(
-        Path("."), "s3://bucket/data", "csv", "orders", "s3_raw", client
-    )
+    got = resolve_inputs(Path("."), "s3://bucket/data", "csv", "orders", "s3_raw", client)
     (file,) = got.files
     assert (file.source_name, file.source_stem) == ("a.b.csv", "a.b")
 
@@ -173,21 +163,16 @@ def test_s3_literal_brackets_are_a_literal_path() -> None:
 def test_s3_invalid_glob_is_rejected_before_listing(path: str, reason: str) -> None:
     client = FakeClient(["data/a.csv"])
     with pytest.raises(FloeRunError) as err:
-        resolve_inputs(
-            Path("."), f"s3://bucket/{path}", "csv", "orders", "s3_raw", client
-        )
+        resolve_inputs(Path("."), f"s3://bucket/{path}", "csv", "orders", "s3_raw", client)
     assert str(err.value).startswith(
-        f"entity.name=orders source.storage=s3_raw invalid cloud source path "
-        f"(bucket=bucket, path={path}): "
+        f"entity.name=orders source.storage=s3_raw invalid cloud source path (bucket=bucket, path={path}): "
     )
     assert reason in str(err.value)
     assert client.prefixes == []
 
 
 def test_s3_skips_floe_state_keys() -> None:
-    _, _, listed = s3(
-        "data", [".floe/s.csv", "data/.floe/s.csv", "data/a.csv"], list_only=True
-    )
+    _, _, listed = s3("data", [".floe/s.csv", "data/.floe/s.csv", "data/a.csv"], list_only=True)
     assert listed == ["s3://bucket/data/a.csv"]
 
 
@@ -211,18 +196,14 @@ def test_unsupported_scheme_and_format() -> None:
         resolve_inputs(Path("."), "gcs://b/k", "csv", "orders", "gcs", None)
     assert str(err.value) == "unsupported storage uri: gcs://b/k"
     with pytest.raises(FloeConfigError) as err:
-        resolve_inputs(
-            Path("."), "s3://b/k", "fixed", "orders", "s3_raw", FakeClient([])
-        )
+        resolve_inputs(Path("."), "s3://b/k", "fixed", "orders", "s3_raw", FakeClient([]))
     assert str(err.value) == "unsupported source format for input resolution: fixed"
 
 
 def test_local_normalizes_resolved_file_paths(tmp_path: Path) -> None:
     (tmp_path / "cfg").mkdir()
     data = touch(tmp_path / "in" / "data.csv")
-    got = resolve_inputs(
-        tmp_path / "cfg", "../in/./data.csv", "csv", "orders", "local", None
-    )
+    got = resolve_inputs(tmp_path / "cfg", "../in/./data.csv", "csv", "orders", "local", None)
     assert got.mode == "file"
     assert [f.source_uri for f in got.files] == got.listed == [str(data)]
     (file,) = got.files
@@ -261,9 +242,7 @@ def test_local_default_glob_filters_by_format_case_insensitively(
 def test_local_glob_override_is_used(tmp_path: Path) -> None:
     touch(tmp_path / "a.csv")
     touch(tmp_path / "b.data")
-    assert local(tmp_path, tmp_path, glob_override="*.data") == [
-        str(tmp_path / "b.data")
-    ]
+    assert local(tmp_path, tmp_path, glob_override="*.data") == [str(tmp_path / "b.data")]
 
 
 def test_local_recursive_lists_nested_files(tmp_path: Path) -> None:
@@ -292,23 +271,16 @@ def test_local_list_is_sorted(tmp_path: Path) -> None:
 def test_local_missing_path_message(tmp_path: Path) -> None:
     with pytest.raises(FloeRunError) as err:
         local(tmp_path, "missing")
-    assert str(err.value) == (
-        f"{NO_FILES} (base_path={tmp_path / 'missing'}, glob=*.[cC][sS][vV], "
-        "recursive=false)"
-    )
+    assert str(err.value) == (f"{NO_FILES} (base_path={tmp_path / 'missing'}, glob=*.[cC][sS][vV], recursive=false)")
 
 
 def test_local_empty_directory_and_empty_glob_messages(tmp_path: Path) -> None:
     with pytest.raises(FloeRunError) as err:
         local(tmp_path, tmp_path, recursive=True, glob_override="*.data")
-    assert str(err.value) == (
-        f"{NO_FILES} (base_path={tmp_path}, glob=*.data, recursive=true)"
-    )
+    assert str(err.value) == (f"{NO_FILES} (base_path={tmp_path}, glob=*.data, recursive=true)")
     with pytest.raises(FloeRunError) as err:
         local(tmp_path, "*.csv")
-    assert str(err.value) == (
-        f"{NO_FILES} (base_path={tmp_path}, glob=*.csv, recursive=false)"
-    )
+    assert str(err.value) == (f"{NO_FILES} (base_path={tmp_path}, glob=*.csv, recursive=false)")
 
 
 def test_s3_trailing_double_star_is_recursive() -> None:
@@ -360,9 +332,7 @@ def test_local_unreadable_directory_outside_the_glob_is_ignored(tmp_path: Path) 
     touch(tmp_path / "restricted" / "b.csv")
     (tmp_path / "restricted").chmod(0)
     try:
-        assert local(Path("."), tmp_path / "allowed*" / "**" / "*.csv") == [
-            str(allowed)
-        ]
+        assert local(Path("."), tmp_path / "allowed*" / "**" / "*.csv") == [str(allowed)]
     finally:
         (tmp_path / "restricted").chmod(0o700)
 
@@ -404,9 +374,7 @@ def test_local_empty_glob_override_matches_nothing(tmp_path: Path) -> None:
     ("fmt", "name"),
     [("avro", "a.avro"), ("orc", "a.orc"), ("xlsx", "a.xlsx"), ("xml", "a.xml")],
 )
-def test_directory_inputs_of_the_binary_and_xml_formats(
-    tmp_path: Path, fmt: str, name: str
-) -> None:
+def test_directory_inputs_of_the_binary_and_xml_formats(tmp_path: Path, fmt: str, name: str) -> None:
     touch(tmp_path / "in" / name)
     got = resolve_inputs(tmp_path, "in", fmt, "orders", "local", None)
     assert [f.source_name for f in got.files] == [name]

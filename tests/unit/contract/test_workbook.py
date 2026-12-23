@@ -10,10 +10,7 @@ LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
 def _cells(sheet: str, row: int, record: type, **values: str) -> dict[str, Cell]:
     names = [f.name for f in fields(record)][1:]
-    return {
-        n: Cell(values.get(n), f"{sheet}!{LETTERS[i]}{row}")
-        for i, n in enumerate(names)
-    }
+    return {n: Cell(values.get(n), f"{sheet}!{LETTERS[i]}{row}") for i, n in enumerate(names)}
 
 
 def table(row: int, **kw: str) -> dict[str, Cell]:
@@ -63,9 +60,7 @@ def test_rejects_duplicate_target_column() -> None:
         [table(3, target_table="orders")],
         [column(3, "orders", "id"), column(4, "orders", "id")],
     )
-    assert (
-        "Columns!C4: duplicate target_column id in orders (first at Columns!C3)" in msg
-    )
+    assert "Columns!C4: duplicate target_column id in orders (first at Columns!C3)" in msg
 
 
 def test_builds_typed_records_and_splits_allowed_values() -> None:
@@ -113,9 +108,7 @@ def test_foreign_key_inside_is_checked_outside_is_a_warning() -> None:
         column(4, "orders", "ext", fk_target_table="elsewhere", fk_target_column="id"),
     ]
     errors: list[str] = []
-    assert build_rows(tables, ok, errors)[2] == (
-        "Columns!I4: foreign key points outside the workbook (elsewhere)",
-    )
+    assert build_rows(tables, ok, errors)[2] == ("Columns!I4: foreign key points outside the workbook (elsewhere)",)
     bad = [
         *ok,
         column(5, "orders", "bad", fk_target_table="orders", fk_target_column="nope"),

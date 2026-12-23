@@ -12,9 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 PROJECT = ROOT / "example/business-contract/project"
 
 
-def floe(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], *args: str
-) -> tuple[int, str, str]:
+def floe(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], *args: str) -> tuple[int, str, str]:
     monkeypatch.setattr(sys, "argv", ["floe", "contract", "diff", *args])
     code = main()
     out, err = capsys.readouterr()
@@ -26,7 +24,9 @@ def test_unchanged_example_sample_exits_zero(
     entity: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     sample = PROJECT / f"in/sales/{entity}_export.csv"
-    code, out, _ = floe(monkeypatch, capsys, "-c", str(PROJECT / "config.yml"), "--entity", entity, "--input", str(sample))  # fmt: skip
+    code, out, _ = floe(
+        monkeypatch, capsys, "-c", str(PROJECT / "config.yml"), "--entity", entity, "--input", str(sample)
+    )
     assert (code, out) == (0, f"{entity}: {sample} matches the contract\n")
 
 
@@ -39,7 +39,7 @@ def test_drifted_sample_reports_three_findings_and_fails(
         "ORD0000001,1,2026-01-05T10:15:00,twelve,web\n"
         "ORD0000002,2,2026-01-06T08:00:00,89.99,shop\n"
     )
-    args = ["-c", str(PROJECT / "config.yml"), "--entity", "orders", "--input", str(sample)]  # fmt: skip
+    args = ["-c", str(PROJECT / "config.yml"), "--entity", "orders", "--input", str(sample)]
     code, out, _ = floe(monkeypatch, capsys, *args)
     assert code == 1
     assert out == (
@@ -65,7 +65,18 @@ def test_additive_only_exits_zero(
 ) -> None:
     sample = tmp_path / "lines.csv"
     sample.write_text("ORDER_NO,LINE_NO,SKU,QTY,NOTE\nORD0000001,1,SKU-A,2,x\n")
-    code, out, _ = floe(monkeypatch, capsys, "-c", str(PROJECT / "config.yml"), "--entity", "order_lines", "--input", str(sample), "--format", "json")  # fmt: skip
+    code, out, _ = floe(
+        monkeypatch,
+        capsys,
+        "-c",
+        str(PROJECT / "config.yml"),
+        "--entity",
+        "order_lines",
+        "--input",
+        str(sample),
+        "--format",
+        "json",
+    )
     assert code == 0
     assert json.loads(out)["findings"] == [
         {
@@ -80,18 +91,14 @@ def test_json_sample_against_the_example_config(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     config = str(ROOT / "example/config.yml")
-    valid, invalid = (str(ROOT / f"example/in/orders/orders_{n}.json") for n in ("valid", "invalid"))  # fmt: skip
-    assert floe(monkeypatch, capsys, "-c", config, "--entity", "orders", "--input", valid)[0] == 0  # fmt: skip
-    code, out, _ = floe(monkeypatch, capsys, "-c", config, "--entity", "orders", "--input", invalid, "--format", "json")  # fmt: skip
+    valid, invalid = (str(ROOT / f"example/in/orders/orders_{n}.json") for n in ("valid", "invalid"))
+    assert floe(monkeypatch, capsys, "-c", config, "--entity", "orders", "--input", valid)[0] == 0
+    code, out, _ = floe(monkeypatch, capsys, "-c", config, "--entity", "orders", "--input", invalid, "--format", "json")
     assert code == 1
-    assert ("additive", "schema.columns[promo_code]") in [
-        (f["kind"], f["path"]) for f in json.loads(out)["findings"]
-    ]
+    assert ("additive", "schema.columns[promo_code]") in [(f["kind"], f["path"]) for f in json.loads(out)["findings"]]
 
 
-def test_unknown_entity_is_an_error(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    code, _, err = floe(monkeypatch, capsys, "-c", str(PROJECT / "config.yml"), "--entity", "nope", "--input", "x.csv")  # fmt: skip
+def test_unknown_entity_is_an_error(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    code, _, err = floe(monkeypatch, capsys, "-c", str(PROJECT / "config.yml"), "--entity", "nope", "--input", "x.csv")
     assert code == 1
     assert err.startswith("Error: ")

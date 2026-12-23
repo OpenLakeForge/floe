@@ -92,12 +92,8 @@ def base(s3: S3Client, prefix: str) -> str:
     return s3.resolve_uri(prefix)
 
 
-def _config(
-    tmp_path: Path, prefix: str, mode: str = "file", archive: bool = False
-) -> Path:
-    style = (
-        "" if PATH_STYLE is None else f"path_style_access: {str(PATH_STYLE).lower()}, "
-    )
+def _config(tmp_path: Path, prefix: str, mode: str = "file", archive: bool = False) -> Path:
+    style = "" if PATH_STYLE is None else f"path_style_access: {str(PATH_STYLE).lower()}, "
     path = tmp_path / "config.yml"
     path.write_text(
         CONFIG.format(
@@ -108,9 +104,7 @@ def _config(
             prefix=prefix,
             mode=mode,
             partitioning=PARTITIONING if archive else "",
-            archive="archive: {path: archive/, storage: lake}\n      "
-            if archive
-            else "",
+            archive="archive: {path: archive/, storage: lake}\n      " if archive else "",
         )
     )
     return path
@@ -120,13 +114,9 @@ def test_list_read_write_copy_delete(s3: S3Client, base: str, prefix: str) -> No
     for name in ("a/x.csv", "a/y.csv", "a/b/z.csv"):
         s3.write(f"{base}/{name}", name.encode())
     refs = s3.list(f"{prefix}/a/")
-    assert sorted(r.key for r in refs) == sorted(
-        f"{prefix}/{n}" for n in ("a/x.csv", "a/y.csv", "a/b/z.csv")
-    )
+    assert sorted(r.key for r in refs) == sorted(f"{prefix}/{n}" for n in ("a/x.csv", "a/y.csv", "a/b/z.csv"))
     assert all(r.size and r.last_modified for r in refs)
-    assert [
-        r.key for r in s3.list(f"{prefix}/a/", start_after=f"{prefix}/a/x.csv")
-    ] == [f"{prefix}/a/y.csv"]
+    assert [r.key for r in s3.list(f"{prefix}/a/", start_after=f"{prefix}/a/x.csv")] == [f"{prefix}/a/y.csv"]
     stored = s3.read(f"{base}/a/x.csv")
     assert stored is not None
     assert stored.body == b"a/x.csv"
@@ -139,14 +129,10 @@ def test_list_read_write_copy_delete(s3: S3Client, base: str, prefix: str) -> No
     s3.delete(f"{base}/c.csv")  # deleting a missing key is not an error
 
 
-def test_download_of_a_large_parquet_source(
-    s3: S3Client, base: str, tmp_path: Path
-) -> None:
+def test_download_of_a_large_parquet_source(s3: S3Client, base: str, tmp_path: Path) -> None:
     source = tmp_path / "large.parquet"
     # random bytes do not compress: ~32 MiB on the wire, enough for a multi-chunk download
-    pl.DataFrame({"b": [os.urandom(1 << 20) for _ in range(32)]}).write_parquet(
-        source, compression="uncompressed"
-    )
+    pl.DataFrame({"b": [os.urandom(1 << 20) for _ in range(32)]}).write_parquet(source, compression="uncompressed")
     body = source.read_bytes()
     s3.write(f"{base}/in/large.parquet", body)
     local = s3.download(f"{base}/in/large.parquet", tmp_path / "dl")
@@ -154,38 +140,28 @@ def test_download_of_a_large_parquet_source(
     assert pl.read_parquet(local).height == 32
 
 
-def test_conditional_put_if_none_match_on_an_existing_key_is_refused(
-    s3: S3Client, base: str
-) -> None:
+def test_conditional_put_if_none_match_on_an_existing_key_is_refused(s3: S3Client, base: str) -> None:
     uri = f"{base}/state.json"
     assert s3.write_conditional(uri, None, b"1")
     # a provider that ignores `If-None-Match: *` answers 200 here and overwrites the key
-    assert s3.write_conditional(uri, None, b"2") is None, (
-        "If-None-Match: * was applied, not refused"
-    )
+    assert s3.write_conditional(uri, None, b"2") is None, "If-None-Match: * was applied, not refused"
     stored = s3.read(uri)
     assert stored is not None
     assert stored.body == b"1"
 
 
-def test_conditional_put_with_a_stale_if_match_is_refused(
-    s3: S3Client, base: str
-) -> None:
+def test_conditional_put_with_a_stale_if_match_is_refused(s3: S3Client, base: str) -> None:
     uri = f"{base}/state.json"
     created = s3.write_conditional(uri, None, b"1")
     assert created
     replaced = s3.write_conditional(uri, created, b"22")
     assert replaced
     assert replaced != created
-    assert s3.write_conditional(uri, created, b"3") is None, (
-        "a stale If-Match was applied, not refused"
-    )
+    assert s3.write_conditional(uri, created, b"3") is None, "a stale If-Match was applied, not refused"
     assert s3.read(uri) == (b"22", replaced)
 
 
-def test_conditional_delete_with_a_stale_if_match_is_refused(
-    s3: S3Client, base: str, prefix: str
-) -> None:
+def test_conditional_delete_with_a_stale_if_match_is_refused(s3: S3Client, base: str, prefix: str) -> None:
     """Floe's CAS needs only conditional put (no `S3Client` method deletes conditionally), so this probes the raw call."""
     uri = f"{base}/state.json"
     stale = s3.write_conditional(uri, None, b"1")
@@ -194,7 +170,7 @@ def test_conditional_delete_with_a_stale_if_match_is_refused(
     raw = s3._client  # pyright: ignore[reportPrivateUsage]  # Floe has no conditional delete to call
     with pytest.raises(ClientError) as refused:
         raw.delete_object(Bucket=BUCKET, Key=f"{prefix}/state.json", IfMatch=stale)
-    assert refused.value.response.get("ResponseMetadata", {}).get("HTTPStatusCode") in (409, 412)  # fmt: skip
+    assert refused.value.response.get("ResponseMetadata", {}).get("HTTPStatusCode") in (409, 412)
     assert s3.read(uri) is not None
 
 
@@ -220,14 +196,12 @@ def test_concurrent_conditional_puts_have_one_winner(s3: S3Client, base: str) ->
     # a body no writer writes: rewriting the same bytes keeps the ETag, so a second If-Match would match (ABA)
     version = s3.write_conditional(f"{base}/state.json", None, b"seed")
     assert version
-    for target, expected in ((f"{base}/fresh.json", None), (f"{base}/state.json", version)):  # create, then replace  # fmt: skip
+    for target, expected in ((f"{base}/fresh.json", None), (f"{base}/state.json", version)):  # create, then replace
         results = _race(target, expected)
         assert [r is not None for r in results].count(True) == 1, results
 
 
-@pytest.mark.parametrize(
-    "path_style", [True, False], ids=["path-style", "virtual-hosted"]
-)
+@pytest.mark.parametrize("path_style", [True, False], ids=["path-style", "virtual-hosted"])
 def test_addressing_style(path_style: bool, prefix: str) -> None:
     """Both addressing styles reach the bucket; a style the provider does not support fails here (a recorded result)."""
     client = _client(path_style)
@@ -239,9 +213,7 @@ def test_addressing_style(path_style: bool, prefix: str) -> None:
     assert len(client.list(f"{prefix}/")) == 1
 
 
-def test_run_with_incremental_mode_file(
-    s3: S3Client, prefix: str, tmp_path: Path
-) -> None:
+def test_run_with_incremental_mode_file(s3: S3Client, prefix: str, tmp_path: Path) -> None:
     s3.write(s3.resolve_uri(f"{prefix}/in/a.csv"), b"id\n1\n2\n")
     config = _config(tmp_path, prefix)
     out = run(config, parse_config(config), run_id="r1")
@@ -262,15 +234,10 @@ def test_run_with_archive_copies_the_source_and_writes_the_mtime_index(
     source = s3.resolve_uri(f"{prefix}/in/2026/10/24/a1b2/a.csv")
     s3.write(source, b"id\n1\n")
     config = _config(tmp_path, prefix, mode="archive", archive=True)
-    assert (
-        run(config, parse_config(config), run_id="r1").summary["run"]["status"]
-        == "success"
-    )
+    assert run(config, parse_config(config), run_id="r1").summary["run"]["status"] == "success"
     archived = [r for r in s3.list(f"{prefix}/archive/") if "/a1b2/a__run-" in r.key]
     assert len(archived) == 1
     assert s3.read(source) is None  # archiving moves the source
-    index = s3.read(
-        s3.resolve_uri(f"{prefix}/archive/orders/.floe/source_mtime/r1.json")
-    )
+    index = s3.read(s3.resolve_uri(f"{prefix}/archive/orders/.floe/source_mtime/r1.json"))
     assert index is not None
     assert [k.rpartition("/")[0] for k in json.loads(index.body)] == ["2026/10/24/a1b2"]

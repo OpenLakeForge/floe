@@ -20,15 +20,10 @@ from floe.storage.s3 import S3Client
 
 pytestmark = [
     pytest.mark.s3,
-    pytest.mark.skipif(
-        not os.environ.get("FLOE_S3_ENDPOINT"), reason="FLOE_S3_ENDPOINT not set"
-    ),
+    pytest.mark.skipif(not os.environ.get("FLOE_S3_ENDPOINT"), reason="FLOE_S3_ENDPOINT not set"),
 ]
 BUCKET = os.environ.get("FLOE_S3_BUCKET", "warehouse")
-PROFILE = (
-    "apiVersion: floe/v1\nkind: EnvironmentProfile\nmetadata: {name: prod}\n"
-    "variables: {ZONE: bronze}\n"
-)
+PROFILE = "apiVersion: floe/v1\nkind: EnvironmentProfile\nmetadata: {name: prod}\nvariables: {ZONE: bronze}\n"
 CONFIG = """\
 version: "0.3"
 domains: [{name: d}]
@@ -110,16 +105,12 @@ def test_a_missing_s3_profile_is_an_error(
     assert capsys.readouterr().err == f"Error: profile not found: {missing}\n"
 
 
-def test_the_python_api_reads_the_profile_from_s3(
-    tmp_path: Path, profile_uri: str, config: Path
-) -> None:
+def test_the_python_api_reads_the_profile_from_s3(tmp_path: Path, profile_uri: str, config: Path) -> None:
     floe.validate(str(config), profile_path=profile_uri)
     floe.run(str(config), profile_path=profile_uri)
     assert (tmp_path / "out" / "bronze" / "a").exists()
     with pytest.raises(floe.FloeConfigError, match="^failed to load profile "):
-        floe.validate(
-            str(config), profile_path=profile_uri.replace("prod.yml", "absent.yml")
-        )
+        floe.validate(str(config), profile_path=profile_uri.replace("prod.yml", "absent.yml"))
 
 
 def test_manifest_generate_records_an_s3_profile_as_typed(
@@ -128,7 +119,7 @@ def test_manifest_generate_records_an_s3_profile_as_typed(
     profile_uri: str,
     config: Path,
 ) -> None:
-    assert cli(monkeypatch, "manifest", "generate", "-c", str(config), "-p", profile_uri, "-o", "-") == 0  # fmt: skip
+    assert cli(monkeypatch, "manifest", "generate", "-c", str(config), "-p", profile_uri, "-o", "-") == 0
     manifest = json.loads(capsys.readouterr().out)
     assert manifest["profile_uri"] == profile_uri
-    assert manifest["profile_checksum"] == f"sha256:{hashlib.sha256(PROFILE.encode()).hexdigest()}"  # fmt: skip
+    assert manifest["profile_checksum"] == f"sha256:{hashlib.sha256(PROFILE.encode()).hexdigest()}"

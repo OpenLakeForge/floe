@@ -1,5 +1,4 @@
 extend = "../../pyproject.toml"
-line-length = 120  # the package was written at 120; the root's 88 would rewrite ~600 lines
 
 [lint.per-file-ignores]
 # ValueError is the manifest/log error contract callers catch; TypeError would change it.

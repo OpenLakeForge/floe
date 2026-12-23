@@ -92,9 +92,7 @@ def test_non_scalar_strict_errors_coerce_stringifies(tmp_path: Path) -> None:
         ("[]", "yaml", "unsupported source.options.json_mode=yaml"),
     ],
 )
-def test_file_errors(
-    tmp_path: Path, content: str, mode: str | None, message: str
-) -> None:
+def test_file_errors(tmp_path: Path, content: str, mode: str | None, message: str) -> None:
     with pytest.raises(FloeIoError, match=message):
         read(tmp_path, content, column("a"), mode=mode)
 
@@ -102,9 +100,7 @@ def test_file_errors(
 def test_selector_errors(tmp_path: Path) -> None:
     with pytest.raises(FloeIoError, match="duplicate json selector source: a"):
         read(tmp_path, "[]", column("a"), column("b", "a"))
-    with pytest.raises(
-        FloeIoError, match=r"invalid selector a\.\.b: selector contains"
-    ):
+    with pytest.raises(FloeIoError, match=r"invalid selector a\.\.b: selector contains"):
         read(tmp_path, "[]", column("a..b"))
 
 
@@ -124,9 +120,7 @@ def test_ndjson_invalid_utf8_names_the_line(tmp_path: Path) -> None:
         ('{"a":1}\n{"\\ud800":1}', "ndjson", "json parse error at line 2: "),
     ],
 )
-def test_unpaired_surrogates_are_parse_errors(
-    tmp_path: Path, content: str, mode: str | None, message: str
-) -> None:
+def test_unpaired_surrogates_are_parse_errors(tmp_path: Path, content: str, mode: str | None, message: str) -> None:
     with pytest.raises(FloeIoError, match=message):
         read(tmp_path, content, column("a"), mode=mode)
     (chunk,) = read(tmp_path, '[{"a":"\\ud83d\\ude00"}]', column("a"))
@@ -134,9 +128,7 @@ def test_unpaired_surrogates_are_parse_errors(
 
 
 def test_coerce_sorts_object_keys(tmp_path: Path) -> None:
-    (chunk,) = read(
-        tmp_path, '[{"a":{"z":1,"a":[{"y":1,"b":2}]}}]', column("a"), cast_mode="coerce"
-    )
+    (chunk,) = read(tmp_path, '[{"a":{"z":1,"a":[{"y":1,"b":2}]}}]', column("a"), cast_mode="coerce")
     assert chunk.df.rows() == [('{"a":[{"b":2,"y":1}],"z":1}',)]
 
 
@@ -181,9 +173,7 @@ def test_parse_selector(selector: str, tokens: list[str | int]) -> None:
     ],
 )
 def test_parse_selector_errors(selector: str, message: str) -> None:
-    with pytest.raises(
-        ValueError, match=message.replace("[", r"\[").replace("]", r"\]")
-    ):
+    with pytest.raises(ValueError, match=message.replace("[", r"\[").replace("]", r"\]")):
         parse_selector(selector)
 
 
@@ -209,9 +199,7 @@ STREAMED = (
 
 
 @pytest.mark.parametrize("block", [1, 2, 3, 5, 1 << 20])
-def test_array_streams_elements_across_block_edges(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, block: int
-) -> None:
+def test_array_streams_elements_across_block_edges(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, block: int) -> None:
     monkeypatch.setattr(json_module, "JSON_ARRAY_BLOCK_CHARS", block)
     (chunk,) = read(
         tmp_path,
@@ -229,9 +217,7 @@ def test_array_streams_elements_across_block_edges(
     ]
 
 
-def test_array_yields_records_before_reading_the_rest(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_array_yields_records_before_reading_the_rest(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(json_module, "JSON_ARRAY_BLOCK_CHARS", 4)
     path = tmp_path / "in.json"
     path.write_text('[{"a":1},{"a":2},' + " " * 64 + "{")

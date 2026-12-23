@@ -34,16 +34,23 @@ class MemS3:
         self.endpoint: str | None = None
         self.now = "2026-01-01T00:00:00Z"  # `LastModified` of what is written or copied next, to the second as S3
         self.mtimes: dict[str, str] = {}
-        self.meta: dict[
-            str, str | None
-        ] = {}  # the legacy `floe-source-mtime` of a copy made before the run index
+        self.meta: dict[str, str | None] = {}  # the legacy `floe-source-mtime` of a copy made before the run index
 
     def resolve_uri(self, path: str) -> str:
         return f"s3://b/{path.lstrip('/')}"
 
     def list(self, prefix: str, start_after: str = "") -> list[ObjectRef]:
         keys = sorted(parse_s3_uri(u)[1] for u in self.objects)
-        return [ObjectRef(f"s3://b/{k}", k, self.mtimes.get(f"s3://b/{k}", "2026-01-01T00:00:00Z"), len(self.objects[f"s3://b/{k}"])) for k in keys if k.startswith(prefix) and k > start_after]  # fmt: skip
+        return [
+            ObjectRef(
+                f"s3://b/{k}",
+                k,
+                self.mtimes.get(f"s3://b/{k}", "2026-01-01T00:00:00Z"),
+                len(self.objects[f"s3://b/{k}"]),
+            )
+            for k in keys
+            if k.startswith(prefix) and k > start_after
+        ]
 
     def download(self, uri: str, temp_dir: Path) -> Path:
         dest = temp_path_for_key(temp_dir, parse_s3_uri(uri)[1])
@@ -65,9 +72,9 @@ class MemS3:
 
     def read(self, uri: str) -> StoredObject | None:
         body = self.objects.get(uri)
-        return None if body is None else StoredObject(body, hashlib.md5(body).hexdigest())  # fmt: skip
+        return None if body is None else StoredObject(body, hashlib.md5(body).hexdigest())
 
-    def write_conditional(self, uri: str, expected_version: str | None, body: bytes) -> str | None:  # fmt: skip
+    def write_conditional(self, uri: str, expected_version: str | None, body: bytes) -> str | None:
         current = self.read(uri)
         if (current and current.version) != expected_version:
             return None
@@ -113,10 +120,10 @@ def s3(monkeypatch: pytest.MonkeyPatch) -> MemS3:
 
 def go(tmp_path: Path, config: str = CONFIG) -> Any:
     (tmp_path / "config.yml").write_text(config)
-    return run(tmp_path / "config.yml", parse_config(tmp_path / "config.yml"), run_id="r1")  # fmt: skip
+    return run(tmp_path / "config.yml", parse_config(tmp_path / "config.yml"), run_id="r1")
 
 
-def test_an_s3_source_is_ingested_and_the_reports_land_on_s3(tmp_path: Path, s3: MemS3) -> None:  # fmt: skip
+def test_an_s3_source_is_ingested_and_the_reports_land_on_s3(tmp_path: Path, s3: MemS3) -> None:
     s3.write("s3://b/in/a.csv", b"id\n1\n2\n")
     s3.write("s3://b/in/.floe/x.csv", b"id\n9\n")  # `.floe` is not input
     out = go(tmp_path)
@@ -129,33 +136,44 @@ def test_an_s3_source_is_ingested_and_the_reports_land_on_s3(tmp_path: Path, s3:
     assert summary["report"]["report_file"] == "s3://b/runs/d/run_r1/run.summary.json"
 
 
-def test_a_rejected_s3_file_is_copied_under_its_source_name(tmp_path: Path, s3: MemS3) -> None:  # fmt: skip
+def test_a_rejected_s3_file_is_copied_under_its_source_name(tmp_path: Path, s3: MemS3) -> None:
     s3.write("s3://b/in/a.csv", b"other\n1\n")
-    go(tmp_path, CONFIG.replace("{name: id, type: int64}", "{name: id, type: int64, nullable: false}\n      mismatch: {missing_columns: reject_file}"))  # fmt: skip
+    go(
+        tmp_path,
+        CONFIG.replace(
+            "{name: id, type: int64}",
+            "{name: id, type: int64, nullable: false}\n      mismatch: {missing_columns: reject_file}",
+        ),
+    )
     assert (tmp_path / "out/rejected/a.csv").read_bytes() == b"other\n1\n"
 
 
 def test_dry_run_lists_the_s3_inputs(tmp_path: Path, s3: MemS3) -> None:
     s3.write("s3://b/in/a.csv", b"id\n1\n")
     (tmp_path / "config.yml").write_text(CONFIG)
-    out = run(tmp_path / "config.yml", parse_config(tmp_path / "config.yml"), dry_run=True)  # fmt: skip
+    out = run(tmp_path / "config.yml", parse_config(tmp_path / "config.yml"), dry_run=True)
     assert out.dry_run == {"d.orders": ["s3://b/in/a.csv"]}
 
 
-SINKS = CONFIG.replace("path: ./out/accepted}", "path: out/accepted, storage: lake}").replace("path: ./out/rejected}", "path: out/rejected, storage: lake}")  # fmt: skip
+SINKS = CONFIG.replace("path: ./out/accepted}", "path: out/accepted, storage: lake}").replace(
+    "path: ./out/rejected}", "path: out/rejected, storage: lake}"
+)
 
 
 def parts(s3: MemS3, prefix: str) -> list[str]:
     return sorted(u for u in s3.objects if u.startswith(prefix))
 
 
-def test_parquet_and_rejected_parts_are_written_to_s3(tmp_path: Path, s3: MemS3) -> None:  # fmt: skip
+def test_parquet_and_rejected_parts_are_written_to_s3(tmp_path: Path, s3: MemS3) -> None:
     s3.write("s3://b/in/a.csv", b"id\n1\nx\n")
     s3.write("s3://b/out/accepted/part-00007.parquet", b"old")
     s3.write("s3://b/out/accepted/keep/part-00001.parquet", b"nested")
     go(tmp_path, SINKS)
-    assert parts(s3, "s3://b/out/accepted/") == ["s3://b/out/accepted/keep/part-00001.parquet", "s3://b/out/accepted/part-00000.parquet"]  # fmt: skip
-    accepted = pl.read_parquet(io.BytesIO(s3.objects["s3://b/out/accepted/part-00000.parquet"]))  # fmt: skip
+    assert parts(s3, "s3://b/out/accepted/") == [
+        "s3://b/out/accepted/keep/part-00001.parquet",
+        "s3://b/out/accepted/part-00000.parquet",
+    ]
+    accepted = pl.read_parquet(io.BytesIO(s3.objects["s3://b/out/accepted/part-00000.parquet"]))
     assert accepted["id"].to_list() == [1]
     [rejected] = parts(s3, "s3://b/out/rejected/")
     report = json.loads(s3.objects["s3://b/runs/d/run_r1/d/orders/run.json"])
@@ -164,25 +182,27 @@ def test_parquet_and_rejected_parts_are_written_to_s3(tmp_path: Path, s3: MemS3)
     assert report["files"][0]["output"]["rejected_path"] == rejected
 
 
-def test_append_seeds_unique_keys_from_the_s3_parts(tmp_path: Path, s3: MemS3) -> None:  # fmt: skip
+def test_append_seeds_unique_keys_from_the_s3_parts(tmp_path: Path, s3: MemS3) -> None:
     s3.write("s3://b/in/a.csv", b"id\n1\n")
-    config = SINKS.replace("    sink:\n", "    sink:\n      write_mode: append\n").replace("      columns:\n", "      unique_keys: [[id]]\n      columns:\n")  # fmt: skip
+    config = SINKS.replace("    sink:\n", "    sink:\n      write_mode: append\n").replace(
+        "      columns:\n", "      unique_keys: [[id]]\n      columns:\n"
+    )
     go(tmp_path, config)
     out = go(tmp_path, config)
     assert out.summary["results"]["rejected_total"] == 1
     assert len(parts(s3, "s3://b/out/accepted/")) == 2
 
 
-def test_abort_copies_the_raw_file_and_errors_to_s3(tmp_path: Path, s3: MemS3) -> None:  # fmt: skip
+def test_abort_copies_the_raw_file_and_errors_to_s3(tmp_path: Path, s3: MemS3) -> None:
     s3.write("s3://b/in/a.csv", b"id\nx\n")
     go(tmp_path, SINKS.replace("severity: reject", "severity: abort"))
     assert s3.objects["s3://b/out/rejected/a.csv"] == b"id\nx\n"
-    assert json.loads(s3.objects["s3://b/out/rejected/a_reject_errors.json"])[0]["row_index"] == 0  # fmt: skip
+    assert json.loads(s3.objects["s3://b/out/rejected/a_reject_errors.json"])[0]["row_index"] == 0
 
 
-def test_file_mode_keeps_its_state_on_s3_and_skips_the_ingested_file(tmp_path: Path, s3: MemS3) -> None:  # fmt: skip
+def test_file_mode_keeps_its_state_on_s3_and_skips_the_ingested_file(tmp_path: Path, s3: MemS3) -> None:
     s3.write("s3://b/in/a.csv", b"id\n1\n")
-    config = SINKS.replace("    domain: d\n", "    domain: d\n    incremental_mode: file\n", 1)  # fmt: skip
+    config = SINKS.replace("    domain: d\n", "    domain: d\n    incremental_mode: file\n", 1)
     go(tmp_path, config)
     state = json.loads(s3.objects["s3://b/in/.floe/state/d/orders/state.json"])
     assert list(state["files"]) == ["s3://b/in/a.csv"]
@@ -192,10 +212,12 @@ def test_file_mode_keeps_its_state_on_s3_and_skips_the_ingested_file(tmp_path: P
     assert report["files"][0]["skip_reason"] == "already_ingested"
 
 
-ARCHIVE = SINKS.replace("    domain: d\n", "    domain: d\n    incremental_mode: archive\n", 1).replace("      accepted:", "      archive: {path: archive/, storage: lake}\n      accepted:")  # fmt: skip
+ARCHIVE = SINKS.replace("    domain: d\n", "    domain: d\n    incremental_mode: archive\n", 1).replace(
+    "      accepted:", "      archive: {path: archive/, storage: lake}\n      accepted:"
+)
 
 
-def test_archive_copies_then_deletes_the_s3_input(tmp_path: Path, s3: MemS3) -> None:  # fmt: skip
+def test_archive_copies_then_deletes_the_s3_input(tmp_path: Path, s3: MemS3) -> None:
     s3.write("s3://b/in/a.csv", b"id\n1\n")
     go(tmp_path, ARCHIVE)
     [archived] = parts(s3, "s3://b/archive/")
@@ -207,17 +229,17 @@ def test_archive_copies_then_deletes_the_s3_input(tmp_path: Path, s3: MemS3) -> 
 
 def full_refresh(tmp_path: Path, config: str) -> Any:
     (tmp_path / "config.yml").write_text(config)
-    return run(tmp_path / "config.yml", parse_config(tmp_path / "config.yml"), run_id="r2", full_refresh=True)  # fmt: skip
+    return run(tmp_path / "config.yml", parse_config(tmp_path / "config.yml"), run_id="r2", full_refresh=True)
 
 
-def test_full_refresh_reads_the_s3_archive_then_the_source(tmp_path: Path, s3: MemS3) -> None:  # fmt: skip
+def test_full_refresh_reads_the_s3_archive_then_the_source(tmp_path: Path, s3: MemS3) -> None:
     s3.write("s3://b/archive/orders/old.csv", b"id\n1\n")
     s3.write("s3://b/in/new.csv", b"id\n2\n")
     out = full_refresh(tmp_path, ARCHIVE)
     assert out.summary["results"]["accepted_total"] == 2
 
 
-def test_full_refresh_fails_on_a_source_listing_error(tmp_path: Path, s3: MemS3) -> None:  # fmt: skip
+def test_full_refresh_fails_on_a_source_listing_error(tmp_path: Path, s3: MemS3) -> None:
     """Only "no inputs matched" means empty; never rebuild from the archive alone on another error."""
     s3.write("s3://b/archive/orders/old.csv", b"id\n1\n")
     with pytest.raises(FloeRunError, match="non-empty literal prefix"):
@@ -231,7 +253,9 @@ def test_overwrite_at_the_bucket_root_clears_the_old_parts(s3: MemS3) -> None:
     assert parts(s3, "s3://b/") == ["s3://b/part-00000.parquet"]
 
 
-def test_append_without_unique_keys_never_reads_the_history(tmp_path: Path, s3: MemS3, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+def test_append_without_unique_keys_never_reads_the_history(
+    tmp_path: Path, s3: MemS3, monkeypatch: pytest.MonkeyPatch
+) -> None:
     s3.write("s3://b/in/a.csv", b"id\n1\n")
     config = SINKS.replace("    sink:\n", "    sink:\n      write_mode: append\n")
     go(tmp_path, config)
@@ -244,7 +268,7 @@ def test_append_without_unique_keys_never_reads_the_history(tmp_path: Path, s3: 
     assert len(parts(s3, "s3://b/out/accepted/")) == 2
 
 
-def test_full_refresh_reads_an_archive_nested_in_the_source_once(tmp_path: Path, s3: MemS3) -> None:  # fmt: skip
+def test_full_refresh_reads_an_archive_nested_in_the_source_once(tmp_path: Path, s3: MemS3) -> None:
     s3.write("s3://b/in/a.csv", b"id\n1\n")
     config = ARCHIVE.replace("path: archive/,", "path: in/archive/,")
     go(tmp_path, config)
@@ -253,9 +277,11 @@ def test_full_refresh_reads_an_archive_nested_in_the_source_once(tmp_path: Path,
 
 
 @pytest.mark.parametrize("mode", ["archive", "none"])
-def test_d31_a_normal_run_never_lists_a_nested_s3_archive(tmp_path: Path, s3: MemS3, mode: str) -> None:  # fmt: skip
+def test_d31_a_normal_run_never_lists_a_nested_s3_archive(tmp_path: Path, s3: MemS3, mode: str) -> None:
     """The source prefix also lists `in/archive/`; those objects are not input again."""
-    config = ARCHIVE.replace("path: archive/,", "path: in/archive/,").replace("incremental_mode: archive", f"incremental_mode: {mode}")  # fmt: skip
+    config = ARCHIVE.replace("path: archive/,", "path: in/archive/,").replace(
+        "incremental_mode: archive", f"incremental_mode: {mode}"
+    )
     config = config.replace("    sink:\n", "    sink:\n      write_mode: append\n")
     s3.write("s3://b/in/a.csv", b"id\n1\n")
     go(tmp_path, config)
@@ -267,7 +293,7 @@ def test_d31_a_normal_run_never_lists_a_nested_s3_archive(tmp_path: Path, s3: Me
     assert out.summary["results"]["accepted_total"] == 1
 
 
-def test_d31_full_refresh_reads_a_nested_s3_archive_and_the_source_once(tmp_path: Path, s3: MemS3) -> None:  # fmt: skip
+def test_d31_full_refresh_reads_a_nested_s3_archive_and_the_source_once(tmp_path: Path, s3: MemS3) -> None:
     config = ARCHIVE.replace("path: archive/,", "path: in/archive/,")
     s3.write("s3://b/in/a.csv", b"id\n1\n")
     go(tmp_path, config)
@@ -278,7 +304,7 @@ def test_d31_full_refresh_reads_a_nested_s3_archive_and_the_source_once(tmp_path
 
 def test_inspect_entity_state_reads_the_s3_state(tmp_path: Path, s3: MemS3) -> None:
     s3.write("s3://b/in/a.csv", b"id\n1\n")
-    config = SINKS.replace("    domain: d\n", "    domain: d\n    incremental_mode: file\n", 1)  # fmt: skip
+    config = SINKS.replace("    domain: d\n", "    domain: d\n    incremental_mode: file\n", 1)
     go(tmp_path, config)
     got = floe.inspect_entity_state(str(tmp_path / "config.yml"), "orders")
     assert got["path_uri"] == "s3://b/in/.floe/state/d/orders/state.json"
@@ -286,7 +312,7 @@ def test_inspect_entity_state_reads_the_s3_state(tmp_path: Path, s3: MemS3) -> N
     assert list(got["state"]["files"]) == ["s3://b/in/a.csv"]
 
 
-def test_the_s3_source_is_listed_once_per_run(tmp_path: Path, s3: MemS3, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+def test_the_s3_source_is_listed_once_per_run(tmp_path: Path, s3: MemS3, monkeypatch: pytest.MonkeyPatch) -> None:
     """The pre-check lists the inputs before the first entity_started; run_entity reuses them."""
     s3.write("s3://b/in/a.csv", b"id\n1\n")
     prefixes: list[str] = []
@@ -301,19 +327,27 @@ def test_the_s3_source_is_listed_once_per_run(tmp_path: Path, s3: MemS3, monkeyp
     assert prefixes == ["in/"]
 
 
-def test_d28_a_partitioned_s3_source_loads_by_date_with_derived_columns(tmp_path: Path, s3: MemS3) -> None:  # fmt: skip
-    config = CONFIG.replace('separator: ","}}', 'separator: ","}, partitioning: {pattern: "{yyyy}/{MM}/{dd}/{batch}", date_column: day, batch_column: batch}}')  # fmt: skip
+def test_d28_a_partitioned_s3_source_loads_by_date_with_derived_columns(tmp_path: Path, s3: MemS3) -> None:
+    config = CONFIG.replace(
+        'separator: ","}}',
+        'separator: ","}, partitioning: {pattern: "{yyyy}/{MM}/{dd}/{batch}", date_column: day, batch_column: batch}}',
+    )
     s3.write("s3://b/in/2026/10/25/aa/x.csv", b"id\n1\n")
     s3.write("s3://b/in/2026/10/24/bb/x.csv", b"id\n2\n")
     go(tmp_path, config)
     got = pl.read_parquet(tmp_path / "out/accepted")
     assert got.rows() == [(2, date(2026, 10, 24), "bb"), (1, date(2026, 10, 25), "aa")]
     report = json.loads(s3.objects["s3://b/runs/d/run_r1/d/orders/run.json"])
-    assert report["source"]["resolved_inputs"]["files"] == ["s3://b/in/2026/10/24/bb/x.csv", "s3://b/in/2026/10/25/aa/x.csv"]  # fmt: skip
+    assert report["source"]["resolved_inputs"]["files"] == [
+        "s3://b/in/2026/10/24/bb/x.csv",
+        "s3://b/in/2026/10/25/aa/x.csv",
+    ]
 
 
-@pytest.mark.parametrize(("sink_endpoint", "refused"), [("http://a", True), ("http://b", False)])  # fmt: skip
-def test_a_sink_over_an_s3_source_is_refused_only_on_the_same_endpoint(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, sink_endpoint: str, refused: bool) -> None:  # fmt: skip
+@pytest.mark.parametrize(("sink_endpoint", "refused"), [("http://a", True), ("http://b", False)])
+def test_a_sink_over_an_s3_source_is_refused_only_on_the_same_endpoint(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, sink_endpoint: str, refused: bool
+) -> None:
     """`s3://b/in` on two endpoints is two stores."""
     stores: dict[str, MemS3] = {}
 
@@ -326,25 +360,31 @@ def test_a_sink_over_an_s3_source_is_refused_only_on_the_same_endpoint(tmp_path:
     src.endpoint = "http://a"
     stores["http://a"] = src
     src.write("s3://b/in/part-00000.parquet", b"input")
-    defs = "".join(f"    - {{name: {n}, type: s3, bucket: b, region: us-east-1, endpoint: {e}}}\n" for n, e in (("src", "http://a"), ("dst", sink_endpoint)))  # fmt: skip
-    config = CONFIG.replace(
-        "    - {name: lake, type: s3, bucket: b, region: us-east-1}\n", defs
+    defs = "".join(
+        f"    - {{name: {n}, type: s3, bucket: b, region: us-east-1, endpoint: {e}}}\n"
+        for n, e in (("src", "http://a"), ("dst", sink_endpoint))
     )
-    config = config.replace("path: in/, storage: lake, options: {header: true, separator: \",\"}", "path: in/part-00000.parquet, storage: src").replace("format: csv, path: in/", "format: parquet, path: in/")  # fmt: skip
-    config = config.replace("path: ./out/accepted}", "path: in, storage: dst}").replace("storage: lake}", "storage: src}")  # fmt: skip
+    config = CONFIG.replace("    - {name: lake, type: s3, bucket: b, region: us-east-1}\n", defs)
     config = config.replace(
-        "format: csv, path: ./out/rejected}", "format: csv, path: ./out/rejected}"
+        'path: in/, storage: lake, options: {header: true, separator: ","}', "path: in/part-00000.parquet, storage: src"
+    ).replace("format: csv, path: in/", "format: parquet, path: in/")
+    config = config.replace("path: ./out/accepted}", "path: in, storage: dst}").replace(
+        "storage: lake}", "storage: src}"
     )
+    config = config.replace("format: csv, path: ./out/rejected}", "format: csv, path: ./out/rejected}")
     if refused:
         with pytest.raises(FloeConfigError, match="lies under sink.accepted.path"):
             go(tmp_path, config)
-        assert src.objects.keys() - {"s3://b/runs/d/run_r1/run.failure.json"} == {"s3://b/in/part-00000.parquet"}  # the failure report is the one write  # fmt: skip
+        # the failure report is the one write
+        assert src.objects.keys() - {"s3://b/runs/d/run_r1/run.failure.json"} == {"s3://b/in/part-00000.parquet"}
     else:
         go(tmp_path, config)
 
 
-def test_d29_the_s3_archive_keeps_the_partition_path_for_a_full_refresh(tmp_path: Path, s3: MemS3) -> None:  # fmt: skip
-    config = ARCHIVE.replace('separator: ","}}', 'separator: ","}, partitioning: {pattern: "{yyyy}/{MM}/{dd}/{batch}", date_column: day}}')  # fmt: skip
+def test_d29_the_s3_archive_keeps_the_partition_path_for_a_full_refresh(tmp_path: Path, s3: MemS3) -> None:
+    config = ARCHIVE.replace(
+        'separator: ","}}', 'separator: ","}, partitioning: {pattern: "{yyyy}/{MM}/{dd}/{batch}", date_column: day}}'
+    )
     s3.write("s3://b/in/2026/10/24/a1b2/x.csv", b"id\n1\n")
     go(tmp_path, config)
     [archived] = [u for u in parts(s3, "s3://b/archive/") if "/.floe/" not in u]
@@ -354,10 +394,15 @@ def test_d29_the_s3_archive_keeps_the_partition_path_for_a_full_refresh(tmp_path
     assert pl.read_parquet(s3.objects[part]).rows() == [(1, date(2026, 10, 24))]
 
 
-def test_939_a_full_refresh_replays_same_second_s3_archive_copies_in_load_order(tmp_path: Path, s3: MemS3) -> None:  # fmt: skip
+def test_939_a_full_refresh_replays_same_second_s3_archive_copies_in_load_order(tmp_path: Path, s3: MemS3) -> None:
     """Partition order loads batch `ff00` (older) before `a1b2`; their archive copies share one second, so only the kept source time orders them (from the run index)."""
-    config = ARCHIVE.replace('separator: ","}}', 'separator: ","}, partitioning: {pattern: "{yyyy}/{MM}/{dd}/{batch}", date_column: day}}')  # fmt: skip
-    config = config.replace("      columns:\n        - {name: id, type: int64}\n", "      unique_keys: [[id]]\n      columns:\n        - {name: id, type: int64}\n        - {name: v, type: string}\n")  # fmt: skip
+    config = ARCHIVE.replace(
+        'separator: ","}}', 'separator: ","}, partitioning: {pattern: "{yyyy}/{MM}/{dd}/{batch}", date_column: day}}'
+    )
+    config = config.replace(
+        "      columns:\n        - {name: id, type: int64}\n",
+        "      unique_keys: [[id]]\n      columns:\n        - {name: id, type: int64}\n        - {name: v, type: string}\n",
+    )
     s3.now = "2026-10-24T10:00:00Z"
     s3.write("s3://b/in/2026/10/24/ff00/x.csv", b"id,v\n1,old\n")
     s3.now = "2026-10-24T11:00:00Z"
@@ -374,14 +419,19 @@ def test_939_a_full_refresh_replays_same_second_s3_archive_copies_in_load_order(
     assert accepted() == ["old"]
     [index] = [u for u in s3.objects if "/archive/orders/.floe/source_mtime/" in u]
     assert index == "s3://b/archive/orders/.floe/source_mtime/r1.json"
-    assert sorted(json.loads(s3.objects[index]).values()) == ["2026-10-24T10:00:00Z", "2026-10-24T11:00:00Z"]  # fmt: skip
+    assert sorted(json.loads(s3.objects[index]).values()) == ["2026-10-24T10:00:00Z", "2026-10-24T11:00:00Z"]
     assert not any(u in s3.meta for u in s3.objects)  # the copies carry no metadata
 
 
-def test_1271_a_full_refresh_orders_a_legacy_archive_by_its_copy_metadata(tmp_path: Path, s3: MemS3) -> None:  # fmt: skip
+def test_1271_a_full_refresh_orders_a_legacy_archive_by_its_copy_metadata(tmp_path: Path, s3: MemS3) -> None:
     """An archive written before the run index has the source mtime in the copy's metadata only."""
-    config = ARCHIVE.replace('separator: ","}}', 'separator: ","}, partitioning: {pattern: "{yyyy}/{MM}/{dd}/{batch}", date_column: day}}')  # fmt: skip
-    config = config.replace("        - {name: id, type: int64}\n", "        - {name: id, type: int64}\n        - {name: v, type: string}\n      unique_keys: [[id]]\n")  # fmt: skip
+    config = ARCHIVE.replace(
+        'separator: ","}}', 'separator: ","}, partitioning: {pattern: "{yyyy}/{MM}/{dd}/{batch}", date_column: day}}'
+    )
+    config = config.replace(
+        "        - {name: id, type: int64}\n",
+        "        - {name: id, type: int64}\n        - {name: v, type: string}\n      unique_keys: [[id]]\n",
+    )
     s3.now = "2026-10-24T10:00:00Z"
     s3.write("s3://b/in/2026/10/24/ff00/x.csv", b"id,v\n1,old\n")
     s3.now = "2026-10-24T11:00:00Z"
@@ -396,10 +446,17 @@ def test_1271_a_full_refresh_orders_a_legacy_archive_by_its_copy_metadata(tmp_pa
     assert pl.read_parquet(io.BytesIO(s3.objects[part]))["v"].to_list() == ["old"]
 
 
-def test_1271_a_retry_with_the_same_run_id_keeps_the_mtimes_of_files_archived_before_the_failure(tmp_path: Path, s3: MemS3, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+def test_1271_a_retry_with_the_same_run_id_keeps_the_mtimes_of_files_archived_before_the_failure(
+    tmp_path: Path, s3: MemS3, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Dagster reuses a run id: the retry's index must add to the first attempt's, not replace it."""
-    config = ARCHIVE.replace('separator: ","}}', 'separator: ","}, partitioning: {pattern: "{yyyy}/{MM}/{dd}/{batch}", date_column: day}}')  # fmt: skip
-    config = config.replace("        - {name: id, type: int64}\n", "        - {name: id, type: int64}\n        - {name: v, type: string}\n      unique_keys: [[id]]\n")  # fmt: skip
+    config = ARCHIVE.replace(
+        'separator: ","}}', 'separator: ","}, partitioning: {pattern: "{yyyy}/{MM}/{dd}/{batch}", date_column: day}}'
+    )
+    config = config.replace(
+        "        - {name: id, type: int64}\n",
+        "        - {name: id, type: int64}\n        - {name: v, type: string}\n      unique_keys: [[id]]\n",
+    )
     s3.now = "2026-10-24T10:00:00Z"
     s3.write("s3://b/in/2026/10/24/ff00/x.csv", b"id,v\n1,old\n")
     s3.now = "2026-10-24T11:00:00Z"
@@ -408,9 +465,7 @@ def test_1271_a_retry_with_the_same_run_id_keeps_the_mtimes_of_files_archived_be
     real, calls = s3.copy, list[str]()
 
     def flaky(src_uri: str, dst_uri: str) -> None:
-        if src_uri.startswith(
-            "s3://b/in/"
-        ):  # an archive copy; the sink's staging copies pass
+        if src_uri.startswith("s3://b/in/"):  # an archive copy; the sink's staging copies pass
             calls.append(src_uri)
             if len(calls) == 2:
                 raise FloeStorageError("boom")
@@ -422,15 +477,18 @@ def test_1271_a_retry_with_the_same_run_id_keeps_the_mtimes_of_files_archived_be
     go(tmp_path, config)  # the retry, same run id: only `a1b2` is left in the source
     full_refresh(tmp_path, config)
     report = json.loads(s3.objects["s3://b/runs/d/run_r2/d/orders/run.json"])
-    assert [
-        f["input_file"].rsplit("/", 1)[1].split("__")[0] for f in report["files"]
-    ] == ["x", "y"]  # `ff00` first
+    assert [f["input_file"].rsplit("/", 1)[1].split("__")[0] for f in report["files"]] == ["x", "y"]  # `ff00` first
 
 
-def test_1271_the_run_index_key_stays_within_s3s_limit_for_an_archived_key_near_it(tmp_path: Path, s3: MemS3) -> None:  # fmt: skip
+def test_1271_the_run_index_key_stays_within_s3s_limit_for_an_archived_key_near_it(tmp_path: Path, s3: MemS3) -> None:
     """A per-file sidecar key (the archived key plus 19 bytes) would pass 1024 bytes; `MemS3.write` rejects a longer key."""
-    config = ARCHIVE.replace('separator: ","}}', 'separator: ","}, partitioning: {pattern: "{yyyy}/{MM}/{dd}/{batch}", date_column: day}}')  # fmt: skip
-    config = config.replace("        - {name: id, type: int64}\n", "        - {name: id, type: int64}\n        - {name: v, type: string}\n      unique_keys: [[id]]\n")  # fmt: skip
+    config = ARCHIVE.replace(
+        'separator: ","}}', 'separator: ","}, partitioning: {pattern: "{yyyy}/{MM}/{dd}/{batch}", date_column: day}}'
+    )
+    config = config.replace(
+        "        - {name: id, type: int64}\n",
+        "        - {name: id, type: int64}\n        - {name: v, type: string}\n      unique_keys: [[id]]\n",
+    )
     batch = "b" * 745
     s3.now = "2026-10-24T10:00:00Z"
     s3.write(f"s3://b/in/2026/10/24/{batch}/{'x' * 200}.csv", b"id,v\n1,old\n")
@@ -438,33 +496,35 @@ def test_1271_the_run_index_key_stays_within_s3s_limit_for_an_archived_key_near_
     s3.write(f"s3://b/in/2026/10/24/{batch}c/{'y' * 200}.csv", b"id,v\n1,new\n")
     s3.now = "2026-10-24T12:00:00Z"
     go(tmp_path, config)
-    longest = max(
-        len(parse_s3_uri(u)[1]) for u in s3.objects if "/archive/orders/20" in u
-    )
+    longest = max(len(parse_s3_uri(u)[1]) for u in s3.objects if "/archive/orders/20" in u)
     assert 1006 <= longest <= 1024
     full_refresh(tmp_path, config)
     [part] = parts(s3, "s3://b/out/accepted/")
     assert pl.read_parquet(io.BytesIO(s3.objects[part]))["v"].to_list() == ["old"]
 
 
-def test_1271_a_long_run_id_keeps_the_run_index_key_within_s3s_limit(tmp_path: Path, s3: MemS3) -> None:  # fmt: skip
+def test_1271_a_long_run_id_keeps_the_run_index_key_within_s3s_limit(tmp_path: Path, s3: MemS3) -> None:
     """Codex: a ~900-byte archive prefix and a 100-character run id. The archived keys fit (their run component is bounded);
     the index key must use the same bounded component, not the raw run id; `MemS3.write` rejects a key over 1024 bytes."""
     prefix = "p" * 880
     config = ARCHIVE.replace("archive: {path: archive/", f"archive: {{path: {prefix}/")
-    config = config.replace('separator: ","}}', 'separator: ","}, partitioning: {pattern: "{yyyy}/{MM}/{dd}/{batch}", date_column: day}}')  # fmt: skip
+    config = config.replace(
+        'separator: ","}}', 'separator: ","}, partitioning: {pattern: "{yyyy}/{MM}/{dd}/{batch}", date_column: day}}'
+    )
     s3.write("s3://b/in/2026/10/24/a1b2/x.csv", b"id\n1\n")
     (tmp_path / "config.yml").write_text(config)
-    run(tmp_path / "config.yml", parse_config(tmp_path / "config.yml"), run_id="r" * 100)  # fmt: skip
+    run(tmp_path / "config.yml", parse_config(tmp_path / "config.yml"), run_id="r" * 100)
     [index] = [u for u in s3.objects if "/.floe/source_mtime/" in u]
     archived = [u for u in s3.objects if u.startswith(f"s3://b/{prefix}/orders/20")]
-    assert archived and len(parse_s3_uri(index)[1]) < min(
-        len(parse_s3_uri(u)[1]) for u in archived
+    assert archived and len(parse_s3_uri(index)[1]) < min(len(parse_s3_uri(u)[1]) for u in archived)
+
+
+def test_d30_an_s3_file_mode_run_starts_after_the_window(
+    tmp_path: Path, s3: MemS3, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = SINKS.replace("    domain: d\n", "    domain: d\n    incremental_mode: file\n", 1).replace(
+        'separator: ","}}', 'separator: ","}, partitioning: {pattern: "{yyyy}/{MM}/{dd}/{batch}", date_column: day}}'
     )
-
-
-def test_d30_an_s3_file_mode_run_starts_after_the_window(tmp_path: Path, s3: MemS3, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
-    config = SINKS.replace("    domain: d\n", "    domain: d\n    incremental_mode: file\n", 1).replace('separator: ","}}', 'separator: ","}, partitioning: {pattern: "{yyyy}/{MM}/{dd}/{batch}", date_column: day}}')  # fmt: skip
     for day in (20, 23, 24):
         s3.write(f"s3://b/in/2026/10/{day}/a/x.csv", b"id\n1\n")
     go(tmp_path, config)
@@ -480,39 +540,58 @@ def test_d30_an_s3_file_mode_run_starts_after_the_window(tmp_path: Path, s3: Mem
     go(tmp_path, config)
     assert ("in/", "in/2026/10/22") in calls
     report = json.loads(s3.objects["s3://b/runs/d/run_r1/d/orders/run.json"])
-    assert [f["input_file"] for f in report["files"] if f["status"] == "success"] == ["s3://b/in/2026/10/24/b/x.csv"]  # fmt: skip
+    assert [f["input_file"] for f in report["files"] if f["status"] == "success"] == ["s3://b/in/2026/10/24/b/x.csv"]
     state = json.loads(s3.objects["s3://b/in/.floe/state/d/orders/state.json"])
-    assert (len(state["files"]), state["watermark"], state["pruned_before"]) == (3, "2026-10-24", "2026-10-23")  # fmt: skip
+    assert (len(state["files"]), state["watermark"], state["pruned_before"]) == (3, "2026-10-24", "2026-10-23")
 
 
-def upload_manifest(tmp_path: Path, s3: MemS3, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], config: str, **edit: object) -> None:  # fmt: skip
+def upload_manifest(
+    tmp_path: Path,
+    s3: MemS3,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    config: str,
+    **edit: object,
+) -> None:
     (tmp_path / "config.yml").write_text(config)
-    monkeypatch.setattr(sys, "argv", ["floe", "manifest", "generate", "-c", str(tmp_path / "config.yml"), "-o", "-"])  # fmt: skip
+    monkeypatch.setattr(sys, "argv", ["floe", "manifest", "generate", "-c", str(tmp_path / "config.yml"), "-o", "-"])
     main()
-    s3.write("s3://b/m.json", json.dumps(json.loads(capsys.readouterr().out) | edit).encode())  # fmt: skip
+    s3.write("s3://b/m.json", json.dumps(json.loads(capsys.readouterr().out) | edit).encode())
 
 
-def test_1003_floe_run_reads_an_s3_manifest_and_writes_its_reports_on_s3(tmp_path: Path, s3: MemS3, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:  # fmt: skip
+def test_1003_floe_run_reads_an_s3_manifest_and_writes_its_reports_on_s3(
+    tmp_path: Path, s3: MemS3, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
     upload_manifest(tmp_path, s3, monkeypatch, capsys, CONFIG)
     s3.write("s3://b/in/a.csv", b"id\n1\n2\n")
     # Rust 0.7: a remote `cli` manifest resolves relative paths under the cwd
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(sys, "argv", ["floe", "run", "--manifest", "s3://b/m.json", "--run-id", "r1"])  # fmt: skip
+    monkeypatch.setattr(sys, "argv", ["floe", "run", "--manifest", "s3://b/m.json", "--run-id", "r1"])
     assert main() == 0
     assert pl.read_parquet(tmp_path / "out/accepted").height == 2
     summary = json.loads(s3.objects["s3://b/runs/d/run_r1/run.summary.json"])
     assert summary["config"]["path"] == "s3://b/m.json"
-    assert json.loads(s3.objects["s3://b/runs/d/run_r1/d/orders/run.json"])["results"]["accepted_total"] == 2  # fmt: skip
+    assert json.loads(s3.objects["s3://b/runs/d/run_r1/d/orders/run.json"])["results"]["accepted_total"] == 2
 
 
-LOCAL = CONFIG.replace("    - {name: lake, type: s3, bucket: b, region: us-east-1}\n", "").replace("storage: lake, ", "").replace("report: {path: runs, storage: lake}", "report: {path: runs}")  # fmt: skip
+LOCAL = (
+    CONFIG.replace("    - {name: lake, type: s3, bucket: b, region: us-east-1}\n", "")
+    .replace("storage: lake, ", "")
+    .replace("report: {path: runs, storage: lake}", "report: {path: runs}")
+)
 
 
 @pytest.mark.parametrize("storages", [True, False])
-def test_1003_run_manifest_api_reads_s3_and_reports_under_an_s3_base_without_a_storage(tmp_path: Path, s3: MemS3, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], storages: bool) -> None:  # fmt: skip
+def test_1003_run_manifest_api_reads_s3_and_reports_under_an_s3_base_without_a_storage(
+    tmp_path: Path, s3: MemS3, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], storages: bool
+) -> None:
     """No storage names bucket `b`: a synthetic one carries the report; `work_root` beats the cwd."""
-    config = LOCAL if storages else LOCAL.split("domains:")[0].split("storages:")[0] + "domains:" + LOCAL.split("domains:")[1]  # fmt: skip
-    upload_manifest(tmp_path, s3, monkeypatch, capsys, config, report_base_uri="s3://b/runs", work_root=str(tmp_path))  # fmt: skip
+    config = (
+        LOCAL
+        if storages
+        else LOCAL.split("domains:")[0].split("storages:")[0] + "domains:" + LOCAL.split("domains:")[1]
+    )
+    upload_manifest(tmp_path, s3, monkeypatch, capsys, config, report_base_uri="s3://b/runs", work_root=str(tmp_path))
     (tmp_path / "in").mkdir()
     (tmp_path / "in/a.csv").write_text("id\n1\n")
     monkeypatch.chdir(tmp_path.parent)
@@ -557,35 +636,51 @@ def slow_store(monkeypatch: pytest.MonkeyPatch, store: SlowS3, names: str) -> li
     return uris
 
 
-def test_1102_inputs_are_downloaded_ahead_and_consumed_in_listed_order(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+def test_1102_inputs_are_downloaded_ahead_and_consumed_in_listed_order(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     store = SlowS3()
     uris = slow_store(monkeypatch, store, "abcdefghijklmnop")
     events: list[tuple[str, str]] = []
     (tmp_path / "config.yml").write_text(CONFIG)
     start = time.monotonic()
-    run(tmp_path / "config.yml", parse_config(tmp_path / "config.yml"), run_id="r1", observer=lambda e: events.append((e["event"], e.get("input", ""))) if e["event"].startswith("file_") else None)  # fmt: skip
-    elapsed = time.monotonic() - start
-    print(
-        f"1102 wall time for 16 files at 0.1s: {elapsed:.2f}s, peak concurrency {store.peak}"
+    run(
+        tmp_path / "config.yml",
+        parse_config(tmp_path / "config.yml"),
+        run_id="r1",
+        observer=lambda e: events.append((e["event"], e.get("input", ""))) if e["event"].startswith("file_") else None,
     )
+    elapsed = time.monotonic() - start
+    print(f"1102 wall time for 16 files at 0.1s: {elapsed:.2f}s, peak concurrency {store.peak}")
     assert 1 < store.peak <= 8
-    assert events == [(kind, uri) for uri in uris for kind in ("file_started", "file_finished")]  # fmt: skip
+    assert events == [(kind, uri) for uri in uris for kind in ("file_started", "file_finished")]
     report = json.loads(store.objects["s3://b/runs/d/run_r1/d/orders/run.json"])
     assert [f["input_file"] for f in report["files"]] == uris
-    assert sorted(pl.read_parquet(tmp_path / "out/accepted")["id"].to_list()) == list(range(16))  # fmt: skip
+    assert sorted(pl.read_parquet(tmp_path / "out/accepted")["id"].to_list()) == list(range(16))
 
 
-def test_1102_a_failed_download_raises_when_its_file_comes_up(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+def test_1102_a_failed_download_raises_when_its_file_comes_up(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     store = SlowS3(delay=0.02, fail="s3://b/in/c.csv")
     slow_store(monkeypatch, store, "abcd")
     events: list[tuple[str, str]] = []
     (tmp_path / "config.yml").write_text(CONFIG)
     with pytest.raises(FloeStorageError) as err:
-        run(tmp_path / "config.yml", parse_config(tmp_path / "config.yml"), run_id="r1", observer=lambda e: events.append((e["event"], e.get("input", ""))) if e["event"].startswith("file_") else None)  # fmt: skip
+        run(
+            tmp_path / "config.yml",
+            parse_config(tmp_path / "config.yml"),
+            run_id="r1",
+            observer=lambda e: (
+                events.append((e["event"], e.get("input", ""))) if e["event"].startswith("file_") else None
+            ),
+        )
     assert str(err.value) == "s3 get object failed: s3://b/in/c.csv"
-    assert events == [("file_started", "s3://b/in/a.csv"), ("file_finished", "s3://b/in/a.csv"),
-                      ("file_started", "s3://b/in/b.csv"), ("file_finished", "s3://b/in/b.csv"),
-                      ("file_started", "s3://b/in/c.csv")]  # fmt: skip
+    assert events == [
+        ("file_started", "s3://b/in/a.csv"),
+        ("file_finished", "s3://b/in/a.csv"),
+        ("file_started", "s3://b/in/b.csv"),
+        ("file_finished", "s3://b/in/b.csv"),
+        ("file_started", "s3://b/in/c.csv"),
+    ]
 
 
 TWO_ENTITIES = CONFIG.replace(
@@ -605,7 +700,9 @@ report: {path: runs""",
 )
 
 
-def test_1100_two_entities_on_one_s3_storage_build_one_client_per_run(tmp_path: Path, s3: MemS3, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+def test_1100_two_entities_on_one_s3_storage_build_one_client_per_run(
+    tmp_path: Path, s3: MemS3, monkeypatch: pytest.MonkeyPatch
+) -> None:
     built: list[object] = []
 
     def client(*args: object) -> MemS3:
@@ -617,7 +714,5 @@ def test_1100_two_entities_on_one_s3_storage_build_one_client_per_run(tmp_path: 
     s3.write("s3://b/in2/a.csv", b"id\n1\n")
     go(tmp_path, TWO_ENTITIES)
     assert len(built) == 1
-    go(
-        tmp_path, TWO_ENTITIES
-    )  # a second run rebuilds: env and credentials are read again
+    go(tmp_path, TWO_ENTITIES)  # a second run rebuilds: env and credentials are read again
     assert len(built) == 2

@@ -37,7 +37,7 @@ report: {path: runs}
 """
 
 
-def test_a_gcs_source_is_ingested_and_outputs_land_on_gcs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+def test_a_gcs_source_is_ingested_and_outputs_land_on_gcs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     store = MemoryStore()
 
     def gcs(*_: object, **__: object) -> MemoryStore:
@@ -46,14 +46,12 @@ def test_a_gcs_source_is_ingested_and_outputs_land_on_gcs(tmp_path: Path, monkey
     monkeypatch.setattr("obstore.store.GCSStore", gcs)
     store.put("base/in/a.csv", b"id\n1\nx\n")
     (tmp_path / "config.yml").write_text(CONFIG)
-    out: Any = run(tmp_path / "config.yml", parse_config(tmp_path / "config.yml"), run_id="r1")  # fmt: skip
+    out: Any = run(tmp_path / "config.yml", parse_config(tmp_path / "config.yml"), run_id="r1")
     assert out.report_base_path == f"{ROOT}/base/runs"
     accepted = bytes(store.get("base/out/accepted/part-00000.parquet").bytes())
     assert pl.read_parquet(io.BytesIO(accepted))["id"].to_list() == [1]
-    report = json.loads(bytes(store.get("base/runs/d/run_r1/d/orders/run.json").bytes()))  # fmt: skip
+    report = json.loads(bytes(store.get("base/runs/d/run_r1/d/orders/run.json").bytes()))
     assert [f["input_file"] for f in report["files"]] == [f"{ROOT}/base/in/a.csv"]
     names = [m["path"] for chunk in store.list("base/out/rejected") for m in chunk]
     assert names, "the rejected row is written to gcs"
-    assert any(
-        m["path"].startswith("base/arch/") for c in store.list("base/arch") for m in c
-    )  # archived
+    assert any(m["path"].startswith("base/arch/") for c in store.list("base/arch") for m in c)  # archived

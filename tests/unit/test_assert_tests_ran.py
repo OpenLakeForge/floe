@@ -27,7 +27,5 @@ def test_none_collected_fails(tmp_path: Path) -> None:
 
 
 def test_one_ran_passes(tmp_path: Path) -> None:
-    result = _run(
-        tmp_path, '<testcase name="a"><skipped/></testcase><testcase name="b"/>'
-    )
+    result = _run(tmp_path, '<testcase name="a"><skipped/></testcase><testcase name="b"/>')
     assert result.returncode == 0

@@ -47,13 +47,9 @@ ENGINEER = [
 
 
 def _edited(text: str) -> str:
-    text = text.replace(
-        "  resource: orders_2024\n", "  resource: orders_2024\n" + ENGINEER[0]
-    )
+    text = text.replace("  resource: orders_2024\n", "  resource: orders_2024\n" + ENGINEER[0])
     text = text.replace("source:\n", "# who owns this\nsource:\n")
-    text = text.replace(
-        "policy:\n", ENGINEER[1] + ENGINEER[2] + ENGINEER[3] + "policy:\n"
-    )
+    text = text.replace("policy:\n", ENGINEER[1] + ENGINEER[2] + ENGINEER[3] + "policy:\n")
     text = text.replace("  rule_severity:", ENGINEER[5] + "  rule_severity:")
     return text.replace("schema:\n", "schema:\n" + ENGINEER[4])
 
@@ -69,9 +65,7 @@ def test_engineer_keys_byte_identical() -> None:
     assert plan.status == "updated", plan.reason
     assert plan.new_text is not None
     assert "type: float64" in plan.new_text
-    assert plan.new_text.startswith(
-        f"# floe-contract: sha256:{fingerprint(owned(new))}\n"
-    )
+    assert plan.new_text.startswith(f"# floe-contract: sha256:{fingerprint(owned(new))}\n")
     for snippet in [*ENGINEER, "# who owns this\n"]:
         assert snippet in plan.new_text
     # nothing but the header line and the column lines moved
@@ -200,9 +194,7 @@ def _block_description() -> str:
 
 
 def test_removing_a_block_scalar_keeps_the_comment_after_it() -> None:
-    plan = reconcile(
-        "orders.yml", _block_description(), _entity(metadata={"owner": "ops"})
-    )
+    plan = reconcile("orders.yml", _block_description(), _entity(metadata={"owner": "ops"}))
     assert plan.status == "updated", plan.reason
     assert plan.new_text is not None
     assert "description" not in plan.new_text

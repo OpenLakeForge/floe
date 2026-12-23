@@ -58,16 +58,14 @@ ENTITY = """entities:
 
 
 @pytest.mark.parametrize("source", ["env.vars", "env.file"])
-def test_1670_a_config_variable_reference_fails_validate(
-    tmp_path: Path, source: str
-) -> None:
+def test_1670_a_config_variable_reference_fails_validate(tmp_path: Path, source: str) -> None:
     """A `${BASE}` in a config variable is no longer written to `./${BASE}/accepted`."""
     values = 'BASE: out\nTARGET: "${BASE}/accepted"\n'
     if source == "env.file":
         (tmp_path / "env.yml").write_text(values)
         env = "env: {file: env.yml}\n"
     else:
-        env = "env:\n  vars:\n" + "".join(f"    {line}\n" for line in values.splitlines())  # fmt: skip
+        env = "env:\n  vars:\n" + "".join(f"    {line}\n" for line in values.splitlines())
     (tmp_path / "config.yml").write_text('version: "0.8"\n' + env + ENTITY)
     with pytest.raises(FloeConfigError) as e:
         floe.validate(str(tmp_path / "config.yml"))
@@ -83,6 +81,6 @@ def test_1670_profile_variable_references_still_expand(tmp_path: Path) -> None:
     env = "env: {vars: {BASE: out}}\n"
     (tmp_path / "config.yml").write_text('version: "0.8"\n' + env + ENTITY)
     path = tmp_path / "config.yml"
-    profile = resolve_vars({"TARGET": "${BASE}/accepted"}, {}, extract_config_env_vars(path))  # fmt: skip
+    profile = resolve_vars({"TARGET": "${BASE}/accepted"}, {}, extract_config_env_vars(path))
     assert parse_config(path, profile).entities[0].sink.accepted.path == "out/accepted"
     floe.validate(str(path), profile_vars={"TARGET": "${BASE}/accepted"})

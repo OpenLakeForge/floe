@@ -88,7 +88,7 @@ def test_conditional_create_replace_and_stale(adls: ObjectStoreClient) -> None:
 def test_list_matches_the_raw_prefix_not_a_directory(adls: ObjectStoreClient) -> None:
     """The bug class where S3-style listing matches `in/data_` and `in` by key prefix, as S3 does."""
     p = f"it-{uuid.uuid4().hex}"
-    for name in ("in/data_1.csv", "in/data_2.csv", "in/other.csv", "in/sub/data_3.csv", "inbox/x.csv"):  # fmt: skip
+    for name in ("in/data_1.csv", "in/data_2.csv", "in/other.csv", "in/sub/data_3.csv", "inbox/x.csv"):
         adls.write(adls.resolve_uri(f"{p}/{name}"), b"id\n1\n")
     assert [r.key for r in adls.list(f"{p}/in/data_")] == [
         f"{p}/in/data_1.csv",
@@ -106,9 +106,7 @@ def test_list_matches_the_raw_prefix_not_a_directory(adls: ObjectStoreClient) ->
     assert all(r.size and r.last_modified for r in after)
 
 
-def test_csv_on_adls_to_parquet_on_adls_then_an_incremental_skip(
-    adls: ObjectStoreClient, tmp_path: Path
-) -> None:
+def test_csv_on_adls_to_parquet_on_adls_then_an_incremental_skip(adls: ObjectStoreClient, tmp_path: Path) -> None:
     prefix = f"it-{uuid.uuid4().hex}"
     adls.write(adls.resolve_uri(f"{prefix}/in/a.csv"), b"id\n1\n2\n")
     config = tmp_path / "config.yml"
@@ -127,17 +125,13 @@ def test_csv_on_adls_to_parquet_on_adls_then_an_incremental_skip(
     assert pl.read_parquet(io.BytesIO(part.body)).height == 2
     stored = adls.read(adls.resolve_uri(f"{prefix}/runs/d/run_r1/d/orders/run.json"))
     assert stored is not None
-    assert [f["input_file"] for f in json.loads(stored.body)["files"]] == [
-        f"{ROOT}/{prefix}/in/a.csv"
-    ]
+    assert [f["input_file"] for f in json.loads(stored.body)["files"]] == [f"{ROOT}/{prefix}/in/a.csv"]
     again = run(config, parse_config(config), run_id="r2")
     assert again.summary["results"]["files_skipped"] == 1
     assert adls.read(adls.resolve_uri(f"{prefix}/in/.floe/state/d/orders/state.json"))
 
 
-def test_archive_mode_moves_the_source_into_the_archive(
-    adls: ObjectStoreClient, tmp_path: Path
-) -> None:
+def test_archive_mode_moves_the_source_into_the_archive(adls: ObjectStoreClient, tmp_path: Path) -> None:
     """The archive copies, then deletes, on the emulator: the input leaves `in/` and a run-stamped copy lands in `archive/`."""
     prefix = f"it-{uuid.uuid4().hex}"
     adls.write(adls.resolve_uri(f"{prefix}/in/a.csv"), b"id\n1\n2\n")
@@ -146,7 +140,7 @@ def test_archive_mode_moves_the_source_into_the_archive(
         CONFIG.replace("incremental_mode: file", "incremental_mode: archive")
         .replace("      accepted:", "      archive: {{path: archive/, storage: lake}}\n      accepted:")
         .format(account=ACCOUNT, container=CONTAINER, endpoint=os.environ["FLOE_AZURITE_ENDPOINT"], prefix=prefix)
-    )  # fmt: skip
+    )
     out = run(config, parse_config(config), run_id="r1")
     assert out.summary["run"]["status"] == "success"
     assert adls.read(adls.resolve_uri(f"{prefix}/in/a.csv")) is None
@@ -167,7 +161,17 @@ def test_maintain_lists_a_table_location_on_adls(adls: ObjectStoreClient) -> Non
         "orders-2/data/b.parquet",
     ):
         adls.write(adls.resolve_uri(f"{p}/{name}"), b"x")
-    definition = StorageDefinition(name="lake", type="adls", bucket=None, region=None, account=ACCOUNT, container=CONTAINER, prefix=None, endpoint=os.environ["FLOE_AZURITE_ENDPOINT"], path_style_access=None)  # fmt: skip
+    definition = StorageDefinition(
+        name="lake",
+        type="adls",
+        bucket=None,
+        region=None,
+        account=ACCOUNT,
+        container=CONTAINER,
+        prefix=None,
+        endpoint=os.environ["FLOE_AZURITE_ENDPOINT"],
+        path_style_access=None,
+    )
     listed = _list(f"{ROOT}/{p}/orders", definition)
-    assert [uri for uri, _, _ in listed] == [f"{ROOT}/{p}/orders/data/a.parquet", f"{ROOT}/{p}/orders/metadata/0.json"]  # fmt: skip
+    assert [uri for uri, _, _ in listed] == [f"{ROOT}/{p}/orders/data/a.parquet", f"{ROOT}/{p}/orders/metadata/0.json"]
     assert all(mtime and size == 1 for _, mtime, size in listed)

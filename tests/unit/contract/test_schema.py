@@ -9,10 +9,7 @@ LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
 def _cells(sheet: str, row: int, record: type, **values: str) -> dict[str, Cell]:
     names = [f.name for f in fields(record)][1:]
-    return {
-        n: Cell(values.get(n), f"{sheet}!{LETTERS[i]}{row}")
-        for i, n in enumerate(names)
-    }
+    return {n: Cell(values.get(n), f"{sheet}!{LETTERS[i]}{row}") for i, n in enumerate(names)}
 
 
 def col(row: int, name: str, **kw: str) -> dict[str, Cell]:
@@ -25,9 +22,7 @@ def col(row: int, name: str, **kw: str) -> dict[str, Cell]:
     return _cells("Columns", row, ColumnRow, **kw)
 
 
-def compile_(
-    columns: list[dict[str, Cell]], **table_kw: str
-) -> tuple[dict[str, Any], list[str]]:
+def compile_(columns: list[dict[str, Cell]], **table_kw: str) -> tuple[dict[str, Any], list[str]]:
     errors: list[str] = []
     tables, rows, _ = build_rows(
         [_cells("Tables", 3, TableRow, target_table="orders", **table_kw)],
@@ -117,16 +112,12 @@ def test_fk_does_not_emit_key() -> None:
     assert set(out) == {"name", "domain", "schema"}
     schema = out["schema"]
     assert set(schema) == {"columns"}
-    assert all(
-        set(c) <= {"name", "type", "source", "nullable"} for c in schema["columns"]
-    )
+    assert all(set(c) <= {"name", "type", "source", "nullable"} for c in schema["columns"])
 
 
 def _errors(columns: list[dict[str, Cell]]) -> str:
     errors: list[str] = []
-    tables, rows, _ = build_rows(
-        [_cells("Tables", 3, TableRow, target_table="orders")], columns, errors
-    )
+    tables, rows, _ = build_rows([_cells("Tables", 3, TableRow, target_table="orders")], columns, errors)
     assert errors == []
     compile_schema("sales", tables[0], rows, errors)
     return "\n".join(errors)

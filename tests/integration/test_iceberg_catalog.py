@@ -84,9 +84,7 @@ def test_add_columns_evolves_the_table(catalog: Catalog) -> None:
     wider = Schema(*SCHEMA.fields, NestedField(4, "extra", StringType(), required=True))
     try:
         ensure_table(catalog, "spike", name, SCHEMA, "e")
-        evolved, added = ensure_table(
-            catalog, "spike", name, wider, "e", schema_evolution="add_columns"
-        )
+        evolved, added = ensure_table(catalog, "spike", name, wider, "e", schema_evolution="add_columns")
         assert added == ["extra"]
         extra = evolved.schema().find_field("extra")
         assert not extra.required
@@ -101,9 +99,7 @@ def test_add_columns_evolves_the_table(catalog: Catalog) -> None:
             FloeRunError,
             match="incompatible changes detected: missing existing column extra",
         ):
-            ensure_table(
-                catalog, "spike", name, SCHEMA, "e", schema_evolution="add_columns"
-            )
+            ensure_table(catalog, "spike", name, SCHEMA, "e", schema_evolution="add_columns")
     finally:
         if catalog.table_exists(("spike", name)):
             catalog.drop_table(("spike", name))
@@ -113,13 +109,9 @@ def test_create_reopen_and_reject_changes(catalog: Catalog) -> None:
     name = f"it_{uuid.uuid4().hex[:8]}"
     fields = [("ts", "day")]
     try:
-        created, _ = ensure_table(
-            catalog, "spike", name, SCHEMA, "e", partition_fields=fields
-        )
+        created, _ = ensure_table(catalog, "spike", name, SCHEMA, "e", partition_fields=fields)
         assert [f.name for f in created.schema().fields] == ["id", "name", "ts"]
-        assert [(f.name, transform_name(f)) for f in created.spec().fields] == [
-            ("ts_day", "day")
-        ]
+        assert [(f.name, transform_name(f)) for f in created.spec().fields] == [("ts_day", "day")]
 
         reopened, _ = ensure_table(
             open_catalog(catalog_definition(), STORAGE),
@@ -131,18 +123,13 @@ def test_create_reopen_and_reject_changes(catalog: Catalog) -> None:
         )
         assert reopened.metadata_location == created.metadata_location
 
-        wider = Schema(
-            *SCHEMA.fields, NestedField(4, "extra", StringType(), required=False)
-        )
+        wider = Schema(*SCHEMA.fields, NestedField(4, "extra", StringType(), required=False))
         with pytest.raises(FloeRunError) as e:
             ensure_table(catalog, "spike", name, wider, "e", partition_fields=fields)
         assert str(e.value) == (
-            "entity.name=e iceberg schema evolution is not supported "
-            "(column count differs: existing=3, incoming=4)"
+            "entity.name=e iceberg schema evolution is not supported (column count differs: existing=3, incoming=4)"
         )
-        with pytest.raises(
-            FloeRunError, match="partition spec evolution is not supported"
-        ):
+        with pytest.raises(FloeRunError, match="partition spec evolution is not supported"):
             ensure_table(
                 catalog,
                 "spike",

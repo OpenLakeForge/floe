@@ -35,7 +35,7 @@ def generate(path: Path) -> Path:
     table_rows = [
         {"target_table": f"t{t:03d}", "source_dataset": f"export_{t:03d}", "owner": f"owner{t % 7}"}
         for t in range(TABLES)
-    ]  # fmt: skip
+    ]
     column_rows: list[dict[str, Any]] = []
     for t in range(TABLES):
         name = f"t{t:03d}"
@@ -73,7 +73,7 @@ def test_200_table_domain_import_without_config(
     seconds: list[float] = []
 
     def run(out: Path) -> None:
-        monkeypatch.setattr(sys, "argv", ["floe", "contract", "import", str(book), "--output-dir", str(out)])  # fmt: skip
+        monkeypatch.setattr(sys, "argv", ["floe", "contract", "import", str(book), "--output-dir", str(out)])
         started = time.monotonic()
         code = main()
         seconds.append(time.monotonic() - started)
@@ -92,4 +92,6 @@ def test_200_table_domain_import_without_config(
         doc = cast("dict[str, Any]", parse_yaml(text.decode("utf-8"))[0])
         if name != "_domain.yml":
             assert len(doc["schema"]["columns"]) == COLUMNS
-    print(f"\nimported {TABLES} tables / {TABLES * COLUMNS} columns in {seconds[0]:.2f} s (second run {seconds[1]:.2f} s)")  # fmt: skip
+    print(
+        f"\nimported {TABLES} tables / {TABLES * COLUMNS} columns in {seconds[0]:.2f} s (second run {seconds[1]:.2f} s)"
+    )

@@ -35,9 +35,15 @@ def fixture_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_import() -> None:
     for name in (
-        "validate", "run", "load_config", "extract_config_env_vars",
-        "inspect_entity_state", "reset_entity_state", "set_observer", "clear_observer",
-    ):  # fmt: skip
+        "validate",
+        "run",
+        "load_config",
+        "extract_config_env_vars",
+        "inspect_entity_state",
+        "reset_entity_state",
+        "set_observer",
+        "clear_observer",
+    ):
         assert callable(getattr(floe, name))
     assert issubclass(floe.FloeError, Exception)
     assert issubclass(floe.FloeConfigError, floe.FloeError)
@@ -78,7 +84,7 @@ def test_load_config_returns_root_config() -> None:
 
 
 def test_load_config_entities() -> None:
-    customer = next(e for e in floe.load_config(VALID_CONFIG).entities if e.name == "customer")  # fmt: skip
+    customer = next(e for e in floe.load_config(VALID_CONFIG).entities if e.name == "customer")
     assert isinstance(customer, floe.EntityConfig)
     assert customer.source_format == "csv"
     assert customer.source_path == "./in/customer"
@@ -86,13 +92,11 @@ def test_load_config_entities() -> None:
     assert customer.accepted_format == "parquet"
     assert customer.accepted_path == "./out/accepted/customer/"
     assert customer.incremental_mode == "none"
-    assert repr(customer) == 'EntityConfig(name="customer", source_format="csv", accepted_format="parquet")'  # fmt: skip
+    assert repr(customer) == 'EntityConfig(name="customer", source_format="csv", accepted_format="parquet")'
 
 
 def test_root_config_repr() -> None:
-    assert (
-        repr(floe.load_config(VALID_CONFIG)) == 'RootConfig(version="0.1", entities=1)'
-    )
+    assert repr(floe.load_config(VALID_CONFIG)) == 'RootConfig(version="0.1", entities=1)'
 
 
 def test_run_returns_outcome(tmp_path: Path) -> None:
@@ -107,9 +111,7 @@ def test_run_returns_outcome(tmp_path: Path) -> None:
 
 
 def test_run_entity_reports(tmp_path: Path) -> None:
-    outcome = floe.run(
-        VALID_CONFIG, entities=["customer"], profile_vars=_vars(tmp_path)
-    )
+    outcome = floe.run(VALID_CONFIG, entities=["customer"], profile_vars=_vars(tmp_path))
     [report] = outcome.entity_reports
     assert "results" in report
     assert report["entity"]["name"] == "customer"
@@ -124,7 +126,7 @@ def test_dry_run(tmp_path: Path) -> None:
     assert preview["input_format"] == "csv"
     assert preview["rejected_format"] == "csv"
     assert preview["archive_path"] == ""
-    assert preview["report_file"] == f"{tmp_path}/report/run_{outcome.run_id}/customer/run.json"  # fmt: skip
+    assert preview["report_file"] == f"{tmp_path}/report/run_{outcome.run_id}/customer/run.json"
     assert [Path(f).name for f in preview["scanned_files"]] == ["customers_valid.csv"]
     assert outcome.summary["report"]["report_file"] == "disabled (dry-run)"
     assert not (tmp_path / "out").exists()
@@ -133,7 +135,7 @@ def test_dry_run(tmp_path: Path) -> None:
 def test_run_outcome_to_dict(tmp_path: Path) -> None:
     outcome = floe.run(VALID_CONFIG, dry_run=True, profile_vars=_vars(tmp_path))
     d = outcome.to_dict()
-    assert list(d) == ["run_id", "report_base_path", "dry_run", "summary", "entity_reports", "dry_run_previews"]  # fmt: skip
+    assert list(d) == ["run_id", "report_base_path", "dry_run", "summary", "entity_reports", "dry_run_previews"]
     assert d["run_id"] == outcome.run_id
     assert d["entity_reports"] == []
 
@@ -208,7 +210,12 @@ entities:
 
 def test_inspect_and_reset_entity_state(tmp_path: Path) -> None:
     config, state_file = _incremental_config(tmp_path)
-    state = EntityState("sales", "2026-04-22T09:00:00Z", {"local:///tmp/incoming/sales.csv": FileState("2026-04-22T08:59:00Z", 42, "2026-04-22T08:00:00Z")}, {})  # fmt: skip
+    state = EntityState(
+        "sales",
+        "2026-04-22T09:00:00Z",
+        {"local:///tmp/incoming/sales.csv": FileState("2026-04-22T08:59:00Z", 42, "2026-04-22T08:00:00Z")},
+        {},
+    )
     state_file.parent.mkdir(parents=True)
     state_file.write_bytes(dump_state(state))
     result = floe.inspect_entity_state(config, "sales")
@@ -232,7 +239,7 @@ def test_inspection_and_state_api_do_not_require_a_runner_profile(
             '    runner: large\n    incremental_mode: "file"',
         )
     )
-    state = EntityState("sales", "2026-04-22T09:00:00Z", {"a": FileState("t", 1, None)}, {})  # fmt: skip
+    state = EntityState("sales", "2026-04-22T09:00:00Z", {"a": FileState("t", 1, None)}, {})
     state_file.parent.mkdir(parents=True)
     state_file.write_bytes(dump_state(state))
 
@@ -249,7 +256,9 @@ def test_inspection_and_state_api_do_not_require_a_runner_profile(
     floe.validate(config, profile_path=str(profile))
 
 
-def test_1100_state_calls_do_not_reuse_a_client_built_for_an_earlier_endpoint(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+def test_1100_state_calls_do_not_reuse_a_client_built_for_an_earlier_endpoint(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     config = tmp_path / "floe.yml"
     config.write_text(
         """version: "0.1"
@@ -291,16 +300,14 @@ def test_validate_with_profile_path() -> None:
 
 
 def test_validate_invalid_profile_path_raises() -> None:
-    with pytest.raises(floe.FloeConfigError, match='^failed to load profile "/nonexistent/profile.yml": '):  # fmt: skip
+    with pytest.raises(floe.FloeConfigError, match='^failed to load profile "/nonexistent/profile.yml": '):
         floe.validate(VALID_CONFIG, profile_path="/nonexistent/profile.yml")
 
 
 def test_run_with_profile_path(tmp_path: Path) -> None:
-    outcome = floe.run(
-        VALID_CONFIG, profile_path=PROFILE_CONFIG, profile_vars=_vars(tmp_path)
-    )
+    outcome = floe.run(VALID_CONFIG, profile_path=PROFILE_CONFIG, profile_vars=_vars(tmp_path))
     assert isinstance(outcome, floe.RunOutcome)
-    assert repr(outcome) == f'RunOutcome(run_id="{outcome.run_id}", entities=1, dry_run=false)'  # fmt: skip
+    assert repr(outcome) == f'RunOutcome(run_id="{outcome.run_id}", entities=1, dry_run=false)'
 
 
 def test_repr_html(tmp_path: Path) -> None:
@@ -322,12 +329,10 @@ def test_run_resolves_profile_vars_that_reference_each_other(tmp_path: Path) -> 
 
 
 @pytest.mark.parametrize("call", [floe.validate, floe.maintain, floe.run])
-def test_profile_variable_references_resolve_as_in_the_cli(
-    tmp_path: Path, call: Callable[..., object]
-) -> None:
+def test_profile_variable_references_resolve_as_in_the_cli(tmp_path: Path, call: Callable[..., object]) -> None:
     """One loader: an undefined `${VAR}` fails every entry point instead of reaching the config literally."""
     text = (tmp_path / VALID_CONFIG).read_text()
-    (tmp_path / "chained.yml").write_text(text.replace('    incoming_root: "./in"\n', ""))  # fmt: skip
+    (tmp_path / "chained.yml").write_text(text.replace('    incoming_root: "./in"\n', ""))
     variables = _vars(tmp_path) | {"incoming_root": "${MISSING}/in"}
     with pytest.raises(floe.FloeConfigError) as e:
         call("chained.yml", profile_vars=variables)

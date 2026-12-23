@@ -36,10 +36,7 @@ def test_cli_validate_reads_the_profile_from_the_variable(
 ) -> None:
     monkeypatch.setenv("X", PROFILE.read_text())
     assert cli(monkeypatch, "validate", "-p", "env:X") == 0
-    assert (
-        capsys.readouterr().out
-        == "Profile valid: dev\nSchema: floe/v1/EnvironmentProfile\nCatalogs: 0\n"
-    )
+    assert capsys.readouterr().out == "Profile valid: dev\nSchema: floe/v1/EnvironmentProfile\nCatalogs: 0\n"
     assert cli(monkeypatch, "validate", "-c", str(CONFIG), "-p", "env:X") == 0
     assert capsys.readouterr().out.endswith(" -p env:X\n")
 
@@ -87,5 +84,5 @@ def test_run_with_env_profile_expands_variables_and_never_launches_the_runner(
     )
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("FLOE_PROFILE_CONTENT", RUNNER_PROFILE)
-    assert cli(monkeypatch, "run", "-c", "config.yml", "-p", "env:FLOE_PROFILE_CONTENT") == 0  # fmt: skip
+    assert cli(monkeypatch, "run", "-c", "config.yml", "-p", "env:FLOE_PROFILE_CONTENT") == 0
     assert (tmp_path / "out/bronze/a").exists()  # ran locally, in this process

@@ -36,9 +36,7 @@ def test_chunks_carry_whole_file_offsets(tmp_path: Path) -> None:
     chunks = list(read_parquet(path, chunk_rows=2))
     assert len(chunks) > 1
     assert sum(c.df.height for c in chunks) == 6
-    assert [c.offset for c in chunks] == [
-        sum(p.df.height for p in chunks[:i]) for i in range(len(chunks))
-    ]
+    assert [c.offset for c in chunks] == [sum(p.df.height for p in chunks[:i]) for i in range(len(chunks))]
 
 
 def test_empty_file_yields_one_empty_chunk(tmp_path: Path) -> None:

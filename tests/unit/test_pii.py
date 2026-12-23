@@ -32,9 +32,7 @@ def test_hash_is_sha256_and_keeps_nulls() -> None:
     assert sha("").startswith("e3b0c442")
 
 
-@pytest.mark.parametrize(
-    "key", ["secret", "", "k" * 64, "k" * 65, "k" * 200, "clé-ünï"]
-)
+@pytest.mark.parametrize("key", ["secret", "", "k" * 64, "k" * 65, "k" * 200, "clé-ünï"])
 def test_hash_with_key_is_hmac_sha256(key: str) -> None:
     assert run([*VALUES, None], "hash", key=key) == [
         *(mac(key, v) for v in VALUES),
@@ -49,9 +47,7 @@ def test_hash_of_all_null_and_empty_column() -> None:
 
 def test_hash_key_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("FLOE_TEST_PII_KEY", "env-secret")
-    assert run(["data"], "hash", key="${FLOE_TEST_PII_KEY}") == [
-        mac("env-secret", "data")
-    ]
+    assert run(["data"], "hash", key="${FLOE_TEST_PII_KEY}") == [mac("env-secret", "data")]
 
 
 def test_hash_key_mixed_syntax_is_config_error() -> None:
@@ -74,21 +70,14 @@ def test_hash_key_missing_env_is_run_error(monkeypatch: pytest.MonkeyPatch) -> N
     monkeypatch.delenv("FLOE_MISSING_PII_KEY_XYZ", raising=False)
     with pytest.raises(FloeRunError) as e:
         run(["a"], "hash", key="${FLOE_MISSING_PII_KEY_XYZ}")
-    assert (
-        str(e.value)
-        == "pii column f: key references env var FLOE_MISSING_PII_KEY_XYZ which is not set"
-    )
+    assert str(e.value) == "pii column f: key references env var FLOE_MISSING_PII_KEY_XYZ which is not set"
 
 
 def test_hash_matches_rust_recorded_output() -> None:
-    src = pl.concat(
-        pl.read_csv(f, infer_schema=False) for f in sorted((CASE / "in").glob("*.csv"))
-    )
+    src = pl.concat(pl.read_csv(f, infer_schema=False) for f in sorted((CASE / "in").glob("*.csv")))
     got = apply_pii_masking(src, [PiiColumn("email", "hash", key="spike-hmac-key")], {})
     mine = set(got["email"].drop_nulls())
-    accepted = pl.read_parquet(CASE / "expected" / "accepted" / "orders.parquet")[
-        "email"
-    ]
+    accepted = pl.read_parquet(CASE / "expected" / "accepted" / "orders.parquet")["email"]
     rejected = pl.read_csv(
         CASE / "expected" / "rejected" / "orders" / "part-UUID.csv",
         infer_schema=False,
@@ -171,17 +160,13 @@ def test_non_string_columns_are_cast_to_string() -> None:
 
 def test_missing_column_is_skipped_and_key_not_resolved() -> None:
     df = pl.DataFrame({"other": ["value"]})
-    out = apply_pii_masking(
-        df, [PiiColumn("email", "hash", key="${UNSET_FLOE_VAR}")], {}
-    )
+    out = apply_pii_masking(df, [PiiColumn("email", "hash", key="${UNSET_FLOE_VAR}")], {})
     assert out.equals(df)
 
 
 def test_schema_to_runtime_name_is_used() -> None:
     df = pl.DataFrame({"credit_card": ["secret"]})
-    out = apply_pii_masking(
-        df, [PiiColumn("Credit Card", "redact")], {"Credit Card": "credit_card"}
-    )
+    out = apply_pii_masking(df, [PiiColumn("Credit Card", "redact")], {"Credit Card": "credit_card"})
     assert out["credit_card"].to_list() == ["[REDACTED]"]
 
 

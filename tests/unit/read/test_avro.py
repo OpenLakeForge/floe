@@ -53,12 +53,12 @@ def test_not_avro_is_an_io_error(tmp_path: Path) -> None:
 def _blocks(path: Path, compression: Codec = "uncompressed") -> pl.DataFrame:
     """Four Avro data blocks of three rows each (Polars writes one block per frame chunk)."""
     df = pl.DataFrame({"id": range(12), "name": [f"n{i}" for i in range(12)]})
-    pl.concat([df.slice(o, 3) for o in range(0, 12, 3)], rechunk=False).write_avro(path, compression=compression)  # fmt: skip
+    pl.concat([df.slice(o, 3) for o in range(0, 12, 3)], rechunk=False).write_avro(path, compression=compression)
     return df
 
 
 @pytest.mark.parametrize("compression", ["uncompressed", "deflate", "snappy"])
-def test_chunks_group_whole_blocks_with_whole_file_offsets(tmp_path: Path, compression: Codec) -> None:  # fmt: skip
+def test_chunks_group_whole_blocks_with_whole_file_offsets(tmp_path: Path, compression: Codec) -> None:
     df = _blocks(tmp_path / "blocks.avro", compression)
     chunks = list(read_avro(tmp_path / "blocks.avro", chunk_rows=7))
     assert [(c.offset, c.df.height) for c in chunks] == [(0, 6), (6, 6)]
@@ -68,7 +68,9 @@ def test_chunks_group_whole_blocks_with_whole_file_offsets(tmp_path: Path, compr
 def test_a_block_larger_than_chunk_rows_is_sliced(tmp_path: Path) -> None:
     df = _blocks(tmp_path / "blocks.avro")
     chunks = list(read_avro(tmp_path / "blocks.avro", chunk_rows=2))
-    assert [(c.offset, c.df.height) for c in chunks] == [(o + s, h) for o in range(0, 12, 3) for s, h in [(0, 2), (2, 1)]]  # fmt: skip
+    assert [(c.offset, c.df.height) for c in chunks] == [
+        (o + s, h) for o in range(0, 12, 3) for s, h in [(0, 2), (2, 1)]
+    ]
     assert pl.concat([c.df for c in chunks]).equals(df)
 
 
@@ -85,9 +87,7 @@ def test_first_chunk_comes_before_a_later_block_is_read(tmp_path: Path) -> None:
     path.write_bytes(path.read_bytes()[:-1])
     chunks = read_avro(path, chunk_rows=3)
     assert next(chunks).df["id"].to_list() == [0, 1, 2]
-    with pytest.raises(
-        FloeIoError, match="avro read failed: truncated Avro file"
-    ) as err:
+    with pytest.raises(FloeIoError, match="avro read failed: truncated Avro file") as err:
         list(chunks)
     assert err.value.code == "io_read_error"
 
@@ -98,9 +98,7 @@ def test_a_wrong_sync_marker_is_an_io_error(tmp_path: Path) -> None:
     data = bytearray(path.read_bytes())
     data[-1] ^= 0xFF
     path.write_bytes(bytes(data))
-    with pytest.raises(
-        FloeIoError, match="avro read failed: Avro sync marker mismatch"
-    ):
+    with pytest.raises(FloeIoError, match="avro read failed: Avro sync marker mismatch"):
         list(read_avro(path))
 
 

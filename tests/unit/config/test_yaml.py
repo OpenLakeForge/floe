@@ -35,9 +35,7 @@ def test_load_yaml_returns_every_document(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("content", ["---\n", "hello\n", "- 1\n- 2\n"])
-def test_non_map_root_loads_but_yaml_hash_rejects_it(
-    tmp_path: Path, content: str
-) -> None:
+def test_non_map_root_loads_but_yaml_hash_rejects_it(tmp_path: Path, content: str) -> None:
     doc = load_single_doc(write(tmp_path, content))
     with pytest.raises(FloeConfigError) as err:
         yaml_hash(doc, "root")
@@ -185,9 +183,7 @@ def test_nan_scalar(tmp_path: Path) -> None:
 
 
 def test_merge_key_is_an_ordinary_key(tmp_path: Path) -> None:
-    doc = load_single_doc(
-        write(tmp_path, "base: &b\n  x: 1\nchild:\n  <<: *b\n  y: 2\n")
-    )
+    doc = load_single_doc(write(tmp_path, "base: &b\n  x: 1\nchild:\n  <<: *b\n  y: 2\n"))
     assert doc == {"base": {"x": 1}, "child": {"<<": {"x": 1}, "y": 2}}
 
 
@@ -195,12 +191,8 @@ def test_scalar_keys_keep_their_type(tmp_path: Path) -> None:
     assert load_single_doc(write(tmp_path, "1: a\nyes: b\n")) == {1: "a", "yes": "b"}
 
 
-@pytest.mark.parametrize(
-    "content", ["true: a\n1: b\n", "1.0: a\n1.00: b\n", "1: a\n1.0: b\n"]
-)
-def test_keys_of_different_yaml_kinds_are_not_duplicates(
-    tmp_path: Path, content: str
-) -> None:
+@pytest.mark.parametrize("content", ["true: a\n1: b\n", "1.0: a\n1.00: b\n", "1: a\n1.0: b\n"])
+def test_keys_of_different_yaml_kinds_are_not_duplicates(tmp_path: Path, content: str) -> None:
     load_single_doc(write(tmp_path, content))
 
 

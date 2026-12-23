@@ -42,9 +42,7 @@ def comparable(name: str, value: Any) -> str:
         if name.endswith(".json"):
             doc = json.loads(value)
             if isinstance(doc, dict) and isinstance(doc.get("tool"), dict):
-                doc["tool"]["version"] = (
-                    "<volatile>"  # the implementation's own version
-                )
+                doc["tool"]["version"] = "<volatile>"  # the implementation's own version
             if name == "manifest.json":
                 # not recorded: tests/unit/test_manifest.py checks the `sources` index and project `metadata`
                 doc.pop("sources", None)
@@ -56,9 +54,7 @@ def comparable(name: str, value: Any) -> str:
     # Arrow renders dates/timestamps itself: Python's `date` cannot hold years <= 0 or >= 10000
     flat = pa.table(
         [
-            pc.cast(c, pa.string())
-            if pa.types.is_date(c.type) or pa.types.is_timestamp(c.type)
-            else c
+            pc.cast(c, pa.string()) if pa.types.is_date(c.type) or pa.types.is_timestamp(c.type) else c
             for c in table.columns
         ],
         names=table.column_names,
@@ -69,10 +65,7 @@ def comparable(name: str, value: Any) -> str:
 
 def mask_bytes(value: object) -> object:
     if isinstance(value, dict):
-        return {
-            k: "<ignored>" if k in WRITER_BYTES_KEYS else mask_bytes(v)
-            for k, v in value.items()
-        }
+        return {k: "<ignored>" if k in WRITER_BYTES_KEYS else mask_bytes(v) for k, v in value.items()}
     if isinstance(value, list):
         return [mask_bytes(v) for v in value]
     return value
@@ -83,9 +76,7 @@ def load_expected(case: Path) -> Snapshot:
     for path in sorted((case / "expected").rglob("*")):
         if path.is_file():
             rel = path.relative_to(case / "expected").as_posix()
-            expected[rel] = (
-                pq.read_table(path) if path.suffix == ".parquet" else path.read_text()
-            )
+            expected[rel] = pq.read_table(path) if path.suffix == ".parquet" else path.read_text()
     return expected
 
 

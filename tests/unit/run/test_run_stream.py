@@ -47,14 +47,20 @@ report: {{path: ./report}}
 
 
 def csv_rows(ids: Iterable[int]) -> str:
-    return "id,name,price,day\n" + "".join(f"{i},n{i},{i}.5,2026-01-{i % 28 + 1:02}\n" for i in ids)  # fmt: skip
+    return "id,name,price,day\n" + "".join(f"{i},n{i},{i}.5,2026-01-{i % 28 + 1:02}\n" for i in ids)
 
 
-def run(tmp_path: Path, files: dict[str, str], mode: str = "overwrite", severity: str = "reject", part_bytes: int = 256 * 1024 * 1024) -> dict[str, Any]:  # fmt: skip
+def run(
+    tmp_path: Path,
+    files: dict[str, str],
+    mode: str = "overwrite",
+    severity: str = "reject",
+    part_bytes: int = 256 * 1024 * 1024,
+) -> dict[str, Any]:
     (tmp_path / "in").mkdir(parents=True, exist_ok=True)
     for name, body in files.items():
         (tmp_path / "in" / name).write_text(body)
-    (tmp_path / "config.yml").write_text(CONFIG.format(mode=mode, severity=severity, part_bytes=part_bytes))  # fmt: skip
+    (tmp_path / "config.yml").write_text(CONFIG.format(mode=mode, severity=severity, part_bytes=part_bytes))
     entity = parse_config(tmp_path / "config.yml").entities[0]
     return run_entity(entity, tmp_path, "0.3").report
 
@@ -65,7 +71,7 @@ def accepted(tmp_path: Path) -> pl.DataFrame:
 
 def live_rows() -> int:
     """Rows of the frames that carry `name`: the unique tracker's key frames (id only) grow with the keys, as designed."""
-    return sum(o.height for o in gc.get_objects() if type(o) is pl.DataFrame and "name" in o.columns)  # fmt: skip
+    return sum(o.height for o in gc.get_objects() if type(o) is pl.DataFrame and "name" in o.columns)
 
 
 class Probe:
@@ -96,27 +102,29 @@ class Probe:
         return read
 
 
-def test_peak_rows_in_memory_follow_the_chunk_not_the_entity(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+def test_peak_rows_in_memory_follow_the_chunk_not_the_entity(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     probe = Probe()
     monkeypatch.setattr(file_module, "read_csv", probe.reader())
     probe.parts(monkeypatch)
-    report = run(tmp_path, {"orders.csv": csv_rows(range(100 * CHUNK))}, part_bytes=CHUNK * 24)  # fmt: skip
+    report = run(tmp_path, {"orders.csv": csv_rows(range(100 * CHUNK))}, part_bytes=CHUNK * 24)
     assert report["results"]["accepted_total"] == 100 * CHUNK
     assert accepted(tmp_path).height == 100 * CHUNK
     assert probe.peak <= 10 * CHUNK
 
 
-def test_a_multi_chunk_run_writes_what_a_single_chunk_run_writes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
-    files = {"a.csv": csv_rows(range(250)), "b.csv": csv_rows(range(250, 400)).replace("\n300,n300", "\n,n300")}  # fmt: skip
+def test_a_multi_chunk_run_writes_what_a_single_chunk_run_writes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    files = {"a.csv": csv_rows(range(250)), "b.csv": csv_rows(range(250, 400)).replace("\n300,n300", "\n,n300")}
     whole = run(tmp_path / "whole", files)
     monkeypatch.setattr(file_module, "read_csv", partial(read_csv, chunk_rows=7))
     chunked = run(tmp_path / "chunked", files)
     assert_frame_equal(accepted(tmp_path / "chunked"), accepted(tmp_path / "whole"))
     assert chunked["results"] == whole["results"]
-    assert chunked["accepted_output"]["files_written"] == whole["accepted_output"]["files_written"] == 1  # fmt: skip
+    assert chunked["accepted_output"]["files_written"] == whole["accepted_output"]["files_written"] == 1
 
 
-def test_rows_of_a_file_that_fails_late_are_not_written(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+def test_rows_of_a_file_that_fails_late_are_not_written(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     def read(path: Path, *args: Any) -> Iterator[CsvChunk]:
         for n, chunk in enumerate(read_csv(path, *args, chunk_rows=CHUNK)):
             if path.name == "b.csv" and n == 2:
@@ -127,19 +135,23 @@ def test_rows_of_a_file_that_fails_late_are_not_written(tmp_path: Path, monkeypa
     files = {"a.csv": csv_rows(range(150)), "b.csv": csv_rows(range(1000, 1500))}
     report = run(tmp_path, files)
     assert accepted(tmp_path)["id"].to_list() == list(range(150))
-    assert [(f["status"], f["accepted_count"]) for f in report["files"]] == [("success", 150), ("rejected", 0)]  # fmt: skip
+    assert [(f["status"], f["accepted_count"]) for f in report["files"]] == [("success", 150), ("rejected", 0)]
 
 
-def test_rows_of_an_aborted_file_are_not_written(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+def test_rows_of_an_aborted_file_are_not_written(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(file_module, "read_csv", partial(read_csv, chunk_rows=CHUNK))
     bad = csv_rows(range(1000, 1500)) + "x,n,1.5,2026-01-01\n"
-    report = run(tmp_path, {"a.csv": csv_rows(range(150)), "b.csv": bad, "c.csv": csv_rows(range(2000, 2010))}, severity="abort")  # fmt: skip
+    report = run(
+        tmp_path, {"a.csv": csv_rows(range(150)), "b.csv": bad, "c.csv": csv_rows(range(2000, 2010))}, severity="abort"
+    )
     assert accepted(tmp_path)["id"].to_list() == list(range(150))
-    assert [(f["status"], f["row_count"]) for f in report["files"]] == [("success", 150), ("aborted", 501)]  # fmt: skip
+    assert [(f["status"], f["row_count"]) for f in report["files"]] == [("success", 150), ("aborted", 501)]
 
 
 @pytest.mark.parametrize("mode", ["overwrite", "append"])
-def test_a_failure_after_parts_were_written_leaves_none_and_keeps_its_message(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: str) -> None:  # fmt: skip
+def test_a_failure_after_parts_were_written_leaves_none_and_keeps_its_message(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: str
+) -> None:
     def read(path: Path, *args: Any) -> Iterator[CsvChunk]:
         for n, chunk in enumerate(read_csv(path, *args, chunk_rows=CHUNK)):
             if path.name == "b.csv" and n == 1:

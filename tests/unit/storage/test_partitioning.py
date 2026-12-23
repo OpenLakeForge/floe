@@ -15,9 +15,7 @@ from floe.storage.partitioning import (
 )
 
 ROOT = "s3://raw/crm/customer"
-STD = SourcePartitioning(
-    pattern="{yyyy}/{MM}/{dd}/{batch}", date_column="d", batch_column="b"
-)
+STD = SourcePartitioning(pattern="{yyyy}/{MM}/{dd}/{batch}", date_column="d", batch_column="b")
 
 
 @pytest.mark.parametrize(
@@ -39,7 +37,7 @@ def test_source_root(uri: str, root: str) -> None:
         ("/year={yyyy}/month={MM}/day={dd}/", "year=2026/month=01/day=02/x.csv", Partition(date(2026, 1, 2), None)),
         ("{yyyy}{MM}{dd}/{HH}", "20261024/13/x.csv", Partition(datetime(2026, 10, 24, 13), None)),
     ],
-)  # fmt: skip
+)
 def test_partition_of(pattern: str, path: str, expected: Partition) -> None:
     p = SourcePartitioning(pattern=pattern, date_column="d", batch_column=None)
     assert partition_of(p, "orders", ROOT, f"{ROOT}/{path}") == expected
@@ -67,9 +65,7 @@ def test_an_invalid_date_fails() -> None:
     uri = f"{ROOT}/2026/13/01/a/x.csv"
     with pytest.raises(FloeRunError) as err:
         partition_of(STD, "orders", ROOT, uri)
-    assert str(err.value) == (
-        f"entity.name=orders input {uri} has an invalid source.partitioning date: 2026-13-01"
-    )
+    assert str(err.value) == (f"entity.name=orders input {uri} has an invalid source.partitioning date: 2026-13-01")
 
 
 def file(path: str, mtime: str | None) -> InputFile:
@@ -83,12 +79,8 @@ def test_load_order_is_date_then_batch_mtime_then_batch_then_file() -> None:
         file("2026/10/24/zz/b.csv", "2026-10-24T09:00:00.5Z"),
         file("2026/10/24/aa/x.csv", "2026-10-24T10:00:00Z"),
         file("2026/10/24/zz/a.csv", "2026-10-24T09:00:00.000000001Z"),
-        file(
-            "2026/10/24/mm/x.csv", "2026-10-24T09:00:00Z"
-        ),  # earlier than zz's .000000001
-        file(
-            "2026/10/24/ab/x.csv", "2026-10-24T10:00:00Z"
-        ),  # same mtime as aa: by name
+        file("2026/10/24/mm/x.csv", "2026-10-24T09:00:00Z"),  # earlier than zz's .000000001
+        file("2026/10/24/ab/x.csv", "2026-10-24T10:00:00Z"),  # same mtime as aa: by name
     ]
     got = in_load_order(STD, "orders", ROOT, ResolvedInputs(files, [], "directory"))
     order = [f.source_uri.removeprefix(f"{ROOT}/") for f in got.files]

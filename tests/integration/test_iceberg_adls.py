@@ -26,9 +26,21 @@ from floe.storage.object_store import azure_store
 
 ENDPOINT = os.environ.get("FLOE_AZURITE_ENDPOINT")
 ACCOUNT = "devstoreaccount1"
-KEY = os.environ.get("AZURE_STORAGE_ACCOUNT_KEY") or "Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw=="  # fmt: skip
+KEY = (
+    os.environ.get("AZURE_STORAGE_ACCOUNT_KEY")
+    or "Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw=="
+)
 CONTAINER = os.environ.get("FLOE_AZURITE_CONTAINER", "warehouse")
-CATALOG = CatalogDefinition(name="rest", uri="http://localhost:1", credential=None, warehouse="w", oauth2_server_uri=None, scope=None, warehouse_storage=None, warehouse_prefix=None)  # fmt: skip
+CATALOG = CatalogDefinition(
+    name="rest",
+    uri="http://localhost:1",
+    credential=None,
+    warehouse="w",
+    oauth2_server_uri=None,
+    scope=None,
+    warehouse_storage=None,
+    warehouse_prefix=None,
+)
 
 pytestmark = [
     pytest.mark.adls,
@@ -42,7 +54,7 @@ def create_container(endpoint: str, name: str) -> None:
     headers = f"x-ms-date:{date}\nx-ms-version:2021-08-06\n"
     resource = f"/{ACCOUNT}/{ACCOUNT}/{name}\nrestype:container"
     to_sign = f"PUT\n\n\n\n\n\n\n\n\n\n\n\n{headers}{resource}"
-    signature = base64.b64encode(hmac.new(base64.b64decode(KEY), to_sign.encode(), hashlib.sha256).digest()).decode()  # fmt: skip
+    signature = base64.b64encode(hmac.new(base64.b64decode(KEY), to_sign.encode(), hashlib.sha256).digest()).decode()
     request = urllib.request.Request(
         f"{endpoint.rstrip('/')}/{name}?restype=container",
         method="PUT",
@@ -65,12 +77,22 @@ def storage(monkeypatch: pytest.MonkeyPatch) -> StorageDefinition:
     assert ENDPOINT is not None
     create_container(ENDPOINT, CONTAINER)
     monkeypatch.setenv("AZURE_STORAGE_ACCOUNT_KEY", KEY)
-    for env in ("AZURE_STORAGE_SAS_TOKEN", "AZURE_TENANT_ID", "AZURE_CLIENT_ID", "AZURE_CLIENT_SECRET"):  # fmt: skip
+    for env in ("AZURE_STORAGE_SAS_TOKEN", "AZURE_TENANT_ID", "AZURE_CLIENT_ID", "AZURE_CLIENT_SECRET"):
         monkeypatch.delenv(env, raising=False)
-    return StorageDefinition(name="lake", type="adls", bucket=None, region=None, account=ACCOUNT, container=CONTAINER, prefix=None, endpoint=ENDPOINT, path_style_access=None)  # fmt: skip
+    return StorageDefinition(
+        name="lake",
+        type="adls",
+        bucket=None,
+        region=None,
+        account=ACCOUNT,
+        container=CONTAINER,
+        prefix=None,
+        endpoint=ENDPOINT,
+        path_style_access=None,
+    )
 
 
-def floe_file_io(storage: StorageDefinition, monkeypatch: pytest.MonkeyPatch, location: str) -> FileIO:  # fmt: skip
+def floe_file_io(storage: StorageDefinition, monkeypatch: pytest.MonkeyPatch, location: str) -> FileIO:
     """The FileIO PyIceberg builds from the props `_open_catalog` passes to `load_catalog`."""
     seen: dict[str, str] = {}
 
@@ -94,7 +116,7 @@ def test_the_fileio_props_reach_azurite_at_a_container_location(
     storage: StorageDefinition, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     location = f"abfs://{CONTAINER}/floe-it/{uuid.uuid4().hex}.bin"
-    assert round_trip(floe_file_io(storage, monkeypatch, location), location) == b"floe"  # fmt: skip
+    assert round_trip(floe_file_io(storage, monkeypatch, location), location) == b"floe"
 
 
 def test_the_fileio_reads_and_writes_floes_own_abfss_location(
@@ -102,7 +124,7 @@ def test_the_fileio_reads_and_writes_floes_own_abfss_location(
 ) -> None:
     location = azure_store(storage).resolve_uri(f"floe-it/{uuid.uuid4().hex}.bin")
     assert location.startswith(f"abfss://{CONTAINER}@{ACCOUNT}.dfs.core.windows.net/")
-    assert round_trip(floe_file_io(storage, monkeypatch, location), location) == b"floe"  # fmt: skip
+    assert round_trip(floe_file_io(storage, monkeypatch, location), location) == b"floe"
 
 
 def test_duckdb_reaches_azurite_through_the_connection_string_secret(
@@ -116,4 +138,4 @@ def test_duckdb_reaches_azurite_through_the_connection_string_secret(
     con.execute(secret)
     uri = f"azure://{CONTAINER}/floe-it/{uuid.uuid4().hex}.parquet"
     con.execute(f"COPY (SELECT 1 AS id, 'a' AS name) TO '{uri}' (FORMAT parquet)")
-    assert con.execute(f"SELECT id, name FROM read_parquet('{uri}')").fetchall() == [(1, "a")]  # fmt: skip
+    assert con.execute(f"SELECT id, name FROM read_parquet('{uri}')").fetchall() == [(1, "a")]

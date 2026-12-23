@@ -32,13 +32,8 @@ def floe(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) ->
     return call
 
 
-def workbook(
-    tmp: Path, *column_names: str, key: str = "id", table: str = "orders"
-) -> Path:
-    cols = [
-        col(table, n, **({"primary_key": "X"} if n == key else {}))
-        for n in column_names
-    ]
+def workbook(tmp: Path, *column_names: str, key: str = "id", table: str = "orders") -> Path:
+    cols = [col(table, n, **({"primary_key": "X"} if n == key else {})) for n in column_names]
     return write_book(
         tmp / "sales.xlsx",
         {
@@ -178,9 +173,7 @@ def project(tmp: Path, domain_yml: str | None = None) -> Path:
     (tmp / "domains/sales").mkdir(parents=True)
     if domain_yml:
         (tmp / "domains/sales/_domain.yml").write_text(domain_yml)
-    (tmp / "config.yml").write_text(
-        'version: "0.8"\ninclude:\n  domains:\n    - "domains/*/_domain.yml"\n'
-    )
+    (tmp / "config.yml").write_text('version: "0.8"\ninclude:\n  domains:\n    - "domains/*/_domain.yml"\n')
     return tmp / "config.yml"
 
 
@@ -193,14 +186,14 @@ def test_config_with_scaffold_reports_next_step(floe: Run, tmp_path: Path) -> No
     assert (out / "orders.yml").exists()
 
 
-def test_config_blocks_rename_that_breaks_engineer_keys(floe: Run, tmp_path: Path) -> None:  # fmt: skip
+def test_config_blocks_rename_that_breaks_engineer_keys(floe: Run, tmp_path: Path) -> None:
     config = project(tmp_path, DOMAIN)
     out = tmp_path / "domains/sales"
     assert imp(floe, workbook(tmp_path, "id", "amount"), out, "-c", config)[0] == 0
     path = out / "orders.yml"
-    path.write_text(path.read_text() + "pii:\n  columns:\n    - name: amount\n      strategy: hash\n")  # fmt: skip
+    path.write_text(path.read_text() + "pii:\n  columns:\n    - name: amount\n      strategy: hash\n")
     before = path.read_text()
-    code, _, err = imp(floe, workbook(tmp_path, "id", "total"), out, "-c", config, "--accept-breaking")  # fmt: skip
+    code, _, err = imp(floe, workbook(tmp_path, "id", "total"), out, "-c", config, "--accept-breaking")
     assert code == 1
     assert "amount" in err
     assert path.read_text() == before
@@ -221,8 +214,12 @@ def test_blank_severities_fail_closed(floe: Run, tmp_path: Path) -> None:
     guide = [[*r[:1], None] if r[0] == "default_severity" else r for r in GUIDE]
     book = write_book(
         tmp_path / "blank.xlsx",
-        {"Guide": guide, "Tables": tables({"target_table": "orders"}), "Columns": columns(col("orders", "id", primary_key="X"))},
-    )  # fmt: skip
+        {
+            "Guide": guide,
+            "Tables": tables({"target_table": "orders"}),
+            "Columns": columns(col("orders", "id", primary_key="X")),
+        },
+    )
     out = tmp_path / "sales"
     code, _, err = imp(floe, book, out)
     assert code == 1
@@ -230,18 +227,13 @@ def test_blank_severities_fail_closed(floe: Run, tmp_path: Path) -> None:
     assert not out.exists()
 
 
-def test_config_todo_in_entity_name_is_not_the_scaffold(
-    floe: Run, tmp_path: Path
-) -> None:
+def test_config_todo_in_entity_name_is_not_the_scaffold(floe: Run, tmp_path: Path) -> None:
     config = project(tmp_path, DOMAIN)
     out = tmp_path / "domains/sales"
     book = workbook(tmp_path, "id", "amount", table="TODO_orders")
     assert imp(floe, book, out, "-c", config)[0] == 0
     path = out / "TODO_orders.yml"
-    path.write_text(
-        path.read_text()
-        + "pii:\n  columns:\n    - name: amount\n      strategy: hash\n"
-    )
+    path.write_text(path.read_text() + "pii:\n  columns:\n    - name: amount\n      strategy: hash\n")
     before = path.read_text()
     book = workbook(tmp_path, "id", "total", table="TODO_orders")
     code, _, err = imp(floe, book, out, "-c", config, "--accept-breaking")
@@ -264,7 +256,7 @@ def test_crlf_file_reimports_unchanged(floe: Run, tmp_path: Path) -> None:
 
 def test_config_absolute_include_is_refused(floe: Run, tmp_path: Path) -> None:
     config = project(tmp_path, DOMAIN)
-    config.write_text(f'version: "0.8"\ninclude:\n  domains:\n    - "{tmp_path}/domains/*/_domain.yml"\n')  # fmt: skip
+    config.write_text(f'version: "0.8"\ninclude:\n  domains:\n    - "{tmp_path}/domains/*/_domain.yml"\n')
     out = tmp_path / "domains/sales"
     code, _, err = imp(floe, workbook(tmp_path, "id"), out, "-c", config)
     assert code == 1
@@ -277,30 +269,28 @@ def test_config_keeps_hidden_env_file_yaml(floe: Run, tmp_path: Path) -> None:
     (tmp_path / ".config").mkdir()
     (tmp_path / ".config/vars.yml").write_text("X: y\n")
     config.write_text(config.read_text() + "env:\n  file: .config/vars.yml\n")
-    code, _, err = imp(floe, workbook(tmp_path, "id"), tmp_path / "domains/sales", "-c", config)  # fmt: skip
+    code, _, err = imp(floe, workbook(tmp_path, "id"), tmp_path / "domains/sales", "-c", config)
     assert (code, err) == (0, "")
 
 
-def test_config_validates_symlinked_domain_dir_against_the_plan(floe: Run, tmp_path: Path) -> None:  # fmt: skip
+def test_config_validates_symlinked_domain_dir_against_the_plan(floe: Run, tmp_path: Path) -> None:
     (tmp_path / "shared/sales").mkdir(parents=True)
     (tmp_path / "domains").mkdir()
     (tmp_path / "domains/sales").symlink_to("../shared/sales")
     (tmp_path / "shared/sales/_domain.yml").write_text(DOMAIN)
-    (tmp_path / "config.yml").write_text(
-        'version: "0.8"\ninclude:\n  domains:\n    - "domains/*/_domain.yml"\n'
-    )
+    (tmp_path / "config.yml").write_text('version: "0.8"\ninclude:\n  domains:\n    - "domains/*/_domain.yml"\n')
     out = tmp_path / "domains/sales"
     config = tmp_path / "config.yml"
     assert imp(floe, workbook(tmp_path, "id", "amount"), out, "-c", config)[0] == 0
     path = out / "orders.yml"
-    path.write_text(path.read_text() + "pii:\n  columns:\n    - name: amount\n      strategy: hash\n")  # fmt: skip
-    code, _, err = imp(floe, workbook(tmp_path, "id", "total"), out, "-c", config, "--accept-breaking")  # fmt: skip
+    path.write_text(path.read_text() + "pii:\n  columns:\n    - name: amount\n      strategy: hash\n")
+    code, _, err = imp(floe, workbook(tmp_path, "id", "total"), out, "-c", config, "--accept-breaking")
     assert code == 1
     assert "amount" in err
 
 
-def test_config_refuses_absolute_entities_selector(floe: Run, tmp_path: Path) -> None:  # fmt: skip
-    config = project(tmp_path, DOMAIN + f'entities: "{tmp_path}/domains/sales/*.yml"\n')  # fmt: skip
+def test_config_refuses_absolute_entities_selector(floe: Run, tmp_path: Path) -> None:
+    config = project(tmp_path, DOMAIN + f'entities: "{tmp_path}/domains/sales/*.yml"\n')
     out = tmp_path / "domains/sales"
     code, _, err = imp(floe, workbook(tmp_path, "id"), out, "-c", config)
     assert code == 1
@@ -309,18 +299,16 @@ def test_config_refuses_absolute_entities_selector(floe: Run, tmp_path: Path) ->
 
 
 @pytest.mark.parametrize("mode", ["--dry-run", "--check"])
-def test_config_never_writes_through_an_absolute_symlink(floe: Run, tmp_path: Path, mode: str) -> None:  # fmt: skip
+def test_config_never_writes_through_an_absolute_symlink(floe: Run, tmp_path: Path, mode: str) -> None:
     config = project(tmp_path, DOMAIN)
     out = tmp_path / "domains/sales"
     imp(floe, workbook(tmp_path, "id"), out)
-    target = (
-        out / "orders.target"
-    )  # inside the output dir, so preflight accepts the link
+    target = out / "orders.target"  # inside the output dir, so preflight accepts the link
     target.write_bytes((out / "orders.yml").read_bytes())
     (out / "orders.yml").unlink()
     (out / "orders.yml").symlink_to(target)  # absolute: tmp_path is absolute
     before = target.read_bytes()
-    code, _, err = imp(floe, workbook(tmp_path, "id", "amount"), out, "-c", config, mode)  # fmt: skip
+    code, _, err = imp(floe, workbook(tmp_path, "id", "amount"), out, "-c", config, mode)
     assert code == 1
     assert "-c cannot validate this layout" in err
     assert target.read_bytes() == before

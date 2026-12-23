@@ -93,11 +93,11 @@ def test_an_s3_iceberg_merge_scd2_config_runs_offline_and_writes_only_under_the_
 
     monkeypatch.setattr(socket.socket, "connect", offline)
     monkeypatch.chdir(work)
-    assert floe(monkeypatch, "-c", "config.yml", "--local", str(out), "--input", "sample.csv") == 0  # fmt: skip
+    assert floe(monkeypatch, "-c", "config.yml", "--local", str(out), "--input", "sample.csv") == 0
     assert files(work) == before
-    assert {p.relative_to(out).parts[0] for p in files(out)} == {"report", "sales.orders"}  # fmt: skip
+    assert {p.relative_to(out).parts[0] for p in files(out)} == {"report", "sales.orders"}
     err = capsys.readouterr().err
-    assert "Local run: sales.orders: merge_scd2 → overwrite: merge behaviour not tested\n" in err  # fmt: skip
+    assert "Local run: sales.orders: merge_scd2 → overwrite: merge behaviour not tested\n" in err
     summary = json.loads((out / "report/sales/run_r/run.summary.json").read_text())
     assert summary["local"]["dropped"] == [
         f"storages dropped: every path is local, outputs under {out}",
@@ -114,35 +114,37 @@ def test_an_s3_iceberg_merge_scd2_config_runs_offline_and_writes_only_under_the_
     (work / "hand.yml").write_text(HAND_CONVERTED)
     assert floe(monkeypatch, "-c", str(work / "hand.yml")) == 0
     hand, got = entity_report(work / "hand/report"), entity_report(out / "report")
-    assert [f["validation"]["rules"] for f in got["files"]] == [f["validation"]["rules"] for f in hand["files"]]  # fmt: skip
-    assert "local" not in json.loads((work / "hand/report/sales/run_r/run.summary.json").read_text())  # fmt: skip
+    assert [f["validation"]["rules"] for f in got["files"]] == [f["validation"]["rules"] for f in hand["files"]]
+    assert "local" not in json.loads((work / "hand/report/sales/run_r/run.summary.json").read_text())
 
 
-def test_input_requires_local(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:  # fmt: skip
+def test_input_requires_local(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
     with pytest.raises(SystemExit) as exit_:
         floe(monkeypatch, "-c", "config.yml", "--input", "sample.csv")
     assert exit_.value.code == EX_USAGE
-    assert "floe: error: argument --input: requires --local\n" in capsys.readouterr().err  # fmt: skip
+    assert "floe: error: argument --input: requires --local\n" in capsys.readouterr().err
 
 
-def test_a_recursive_source_still_skips_its_archive(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+def test_a_recursive_source_still_skips_its_archive(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     archived = HAND_CONVERTED.replace("path: sample.csv, options: {", "path: in, options: {recursive: true, ").replace(
         "      rejected:", "      archive: {path: in/archive}\n      rejected:"
-    )  # fmt: skip
+    )
     (tmp_path / "in/archive").mkdir(parents=True)
     (tmp_path / "config.yml").write_text(archived)
     (tmp_path / "in/new.csv").write_text("id,name\n1,a\n")
     (tmp_path / "in/archive/old.csv").write_text("id,name\n2,b\n")
-    assert floe(monkeypatch, "-c", str(tmp_path / "config.yml"), "--local", str(tmp_path / "out")) == 0  # fmt: skip
+    assert floe(monkeypatch, "-c", str(tmp_path / "config.yml"), "--local", str(tmp_path / "out")) == 0
     report = entity_report(tmp_path / "out/report")
     assert [Path(f["input_file"]).name for f in report["files"]] == ["new.csv"]
 
 
-def test_a_remote_archive_needs_no_exclusion(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+def test_a_remote_archive_needs_no_exclusion(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     remote = REMOTE.replace("incremental_mode: file", "incremental_mode: archive").replace(
-        "      rejected:", "      archive: {path: \"s3://warehouse/floe/in/archive\"}\n      rejected:"
-    )  # fmt: skip
+        "      rejected:", '      archive: {path: "s3://warehouse/floe/in/archive"}\n      rejected:'
+    )
     (tmp_path / "config.yml").write_text(remote)
     (tmp_path / "sample.csv").write_text("id,name\n1,a\n")
     monkeypatch.chdir(tmp_path)
-    assert floe(monkeypatch, "-c", "config.yml", "--local", str(tmp_path / "out"), "--input", "sample.csv") == 0  # fmt: skip
+    assert floe(monkeypatch, "-c", "config.yml", "--local", str(tmp_path / "out"), "--input", "sample.csv") == 0

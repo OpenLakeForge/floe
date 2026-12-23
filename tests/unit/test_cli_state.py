@@ -40,9 +40,7 @@ entities:
     return config, tmp_path / "incoming/.floe/state/sales/state.json"
 
 
-def floe(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], *args: str
-) -> tuple[int, str, str]:
+def floe(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], *args: str) -> tuple[int, str, str]:
     monkeypatch.setattr(sys, "argv", ["floe", "state", *args])
     code = main()
     out, err = capsys.readouterr()
@@ -55,7 +53,7 @@ def test_state_inspect_prints_state_summary_and_json(
     config, state = write_config(tmp_path)
     state.parent.mkdir(parents=True)
     state.write_text(V1_STATE)
-    code, out, _ = floe(monkeypatch, capsys, "inspect", "-c", str(config), "--entity", "sales")  # fmt: skip
+    code, out, _ = floe(monkeypatch, capsys, "inspect", "-c", str(config), "--entity", "sales")
     assert code == 0
     head, body = out.split("\n\n", 1)
     assert head.splitlines() == [
@@ -75,7 +73,7 @@ def test_state_inspect_without_state(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     config, state = write_config(tmp_path)
-    code, out, _ = floe(monkeypatch, capsys, "inspect", "-c", str(config), "--entity", "sales")  # fmt: skip
+    code, out, _ = floe(monkeypatch, capsys, "inspect", "-c", str(config), "--entity", "sales")
     assert code == 0
     assert out.splitlines()[2:] == [
         f"State path: local://{state}",
@@ -97,10 +95,7 @@ def test_state_commands_do_not_require_a_runner_profile(
     )
     state.parent.mkdir(parents=True)
     state.write_text(V1_STATE)
-    assert (
-        floe(monkeypatch, capsys, "inspect", "-c", str(config), "--entity", "sales")[0]
-        == 0
-    )
+    assert floe(monkeypatch, capsys, "inspect", "-c", str(config), "--entity", "sales")[0] == 0
     assert (
         floe(
             monkeypatch,
@@ -121,7 +116,7 @@ def test_state_reset_requires_explicit_yes_flag(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     config, _ = write_config(tmp_path)
-    code, _, err = floe(monkeypatch, capsys, "reset", "-c", str(config), "--entity", "sales")  # fmt: skip
+    code, _, err = floe(monkeypatch, capsys, "reset", "-c", str(config), "--entity", "sales")
     assert code == 1
     assert "rerun with --yes to confirm" in err
 
@@ -153,7 +148,7 @@ def test_state_reset_empties_the_state_file(
         "State reset: removed state object",
     ]
     assert "files" in state.read_text() and "not valid" not in state.read_text()
-    assert floe(monkeypatch, capsys, *args)[1].endswith("State reset: no state object found\n")  # fmt: skip
+    assert floe(monkeypatch, capsys, *args)[1].endswith("State reset: no state object found\n")
 
 
 def test_state_inspect_applies_the_profile_variables(
@@ -184,11 +179,7 @@ def test_state_forget_requeues_a_changed_file(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     config, state = write_config(tmp_path)
-    config.write_text(
-        config.read_text().replace(
-            "sink: {accepted", 'sink: {write_mode: "append", accepted'
-        )
-    )
+    config.write_text(config.read_text().replace("sink: {accepted", 'sink: {write_mode: "append", accepted'))
     csv = tmp_path / "incoming/sales.csv"
     csv.write_text("id\n1\n")
     assert run_floe(monkeypatch, config) == 0

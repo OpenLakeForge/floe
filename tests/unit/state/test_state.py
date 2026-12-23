@@ -55,11 +55,7 @@ def _claim(run_id: str, expires_at: str) -> Claim:
 
 def test_writes_and_reads_entity_state(tmp_path: Path) -> None:
     uri, client = str(tmp_path / "incoming/.floe/state/sales/state.json"), LocalClient()
-    files = {
-        "local:///tmp/sales.csv": FileState(
-            "2026-04-20T12:59:14Z", 182731, "2026-04-20T11:30:00Z"
-        )
-    }
+    files = {"local:///tmp/sales.csv": FileState("2026-04-20T12:59:14Z", 182731, "2026-04-20T11:30:00Z")}
     state = EntityState("sales", "2026-04-20T13:00:00Z", files, {})
     assert client.write_conditional(uri, None, dump_state(state)) is not None
     assert read_state(client, uri, "sales") == state
@@ -95,9 +91,7 @@ def test_omitted_optional_fields_default_to_none(tmp_path: Path) -> None:
         "claims": {"b": {"run_id": "r", "acquired_at": "a", "expires_at": "e"}},
     }
     client.write_conditional(uri, None, json.dumps(doc).encode())
-    expected = EntityState(
-        "sales", None, {"a": FileState("t")}, {"b": Claim("r", "a", "e")}
-    )
+    expected = EntityState("sales", None, {"a": FileState("t")}, {"b": Claim("r", "a", "e")})
     assert read_state(client, uri, "sales") == expected
 
 
@@ -142,9 +136,7 @@ def test_reads_state_written_by_rust_0_7() -> None:
         ),
     ],
 )
-def test_state_validation_messages(
-    tmp_path: Path, doc: dict[str, str | None], message: str
-) -> None:
+def test_state_validation_messages(tmp_path: Path, doc: dict[str, str | None], message: str) -> None:
     uri, client = str(tmp_path / "state.json"), LocalClient()
     client.write_conditional(uri, None, json.dumps(doc).encode())
     with pytest.raises(FloeConfigError) as e:
@@ -195,9 +187,7 @@ def test_without_the_barrier_other_files_are_claimed_beside_a_live_claim(
 
 def test_merge_barrier_ignores_expired_claims(tmp_path: Path) -> None:
     uri, client, f = str(tmp_path / "state.json"), LocalClient(), _input()
-    old = EntityState(
-        "sales", None, {}, {f.source_uri: _claim("crashed", "2000-01-01T01:00:00Z")}
-    )
+    old = EntityState("sales", None, {}, {f.source_uri: _claim("crashed", "2000-01-01T01:00:00Z")})
     client.write_conditional(uri, None, dump_state(old))
     got = claim_inputs(client, uri, "sales", "run-b", [f], barrier=True)
     assert got.pending == [f]
@@ -205,9 +195,7 @@ def test_merge_barrier_ignores_expired_claims(tmp_path: Path) -> None:
 
 def test_claim_removes_expired_claims_before_acquiring(tmp_path: Path) -> None:
     uri, client, f = str(tmp_path / "state.json"), LocalClient(), _input()
-    old = EntityState(
-        "sales", None, {}, {f.source_uri: _claim("crashed", "2000-01-01T01:00:00Z")}
-    )
+    old = EntityState("sales", None, {}, {f.source_uri: _claim("crashed", "2000-01-01T01:00:00Z")})
     client.write_conditional(uri, None, dump_state(old))
     outcome = claim_inputs(client, uri, "sales", "run-b", [f])
     assert outcome.pending == [f]
@@ -218,19 +206,17 @@ def test_claim_removes_expired_claims_before_acquiring(tmp_path: Path) -> None:
     assert [c.run_id for c in state.claims.values()] == ["run-b"]
     # a retry killed now must leave the dead run's bound for the next one
     assert state.claims[f.source_uri].acquired_at == "2000-01-01T00:00:00Z"
-    assert (
-        outcome.claimed is not None
-    )  # a fail-closed run puts the dead run's claim back
+    assert outcome.claimed is not None  # a fail-closed run puts the dead run's claim back
     release(client, uri, "run-b", outcome.claimed, outcome.expired)
     restored = read_state(client, uri, "sales")
     assert restored is not None and restored.claims == old.claims
 
 
-def test_reprocess_claims_a_restored_file_whose_dead_claim_held_other_metadata(tmp_path: Path) -> None:  # fmt: skip
+def test_reprocess_claims_a_restored_file_whose_dead_claim_held_other_metadata(tmp_path: Path) -> None:
     """#1624: v1 committed, the run died before `promote`, v0 was restored byte for byte; the record is v0's."""
     uri, client, f = str(tmp_path / "state.json"), LocalClient(), _input()
     v0 = FileState("2026-04-22T09:00:00Z", f.source_size, f.source_mtime)
-    dead = Claim("crashed", "2000-01-01T00:00:00Z", "2000-01-01T01:00:00Z", 43, "2026-04-23T08:00:00Z")  # fmt: skip
+    dead = Claim("crashed", "2000-01-01T00:00:00Z", "2000-01-01T01:00:00Z", 43, "2026-04-23T08:00:00Z")
     seed = EntityState("sales", None, {f.source_uri: v0}, {f.source_uri: dead})
     client.write_conditional(uri, None, dump_state(seed))
     outcome = claim_inputs(client, uri, "sales", "run-b", [f], reprocess=True)
@@ -240,10 +226,10 @@ def test_reprocess_claims_a_restored_file_whose_dead_claim_held_other_metadata(t
     uri = str(tmp_path / "c.json")
     client.write_conditional(uri, None, dump_state(seed))
     assert claim_inputs(client, uri, "sales", "run-c", [f]).pending == []
-    seed.claims[f.source_uri] = Claim("crashed", dead.acquired_at, dead.expires_at, f.source_size, f.source_mtime)  # fmt: skip
+    seed.claims[f.source_uri] = Claim("crashed", dead.acquired_at, dead.expires_at, f.source_size, f.source_mtime)
     uri = str(tmp_path / "d.json")
     client.write_conditional(uri, None, dump_state(seed))
-    assert claim_inputs(client, uri, "sales", "run-d", [f], reprocess=True).pending == []  # fmt: skip
+    assert claim_inputs(client, uri, "sales", "run-d", [f], reprocess=True).pending == []
 
 
 def test_claim_with_unparsable_expiry_is_treated_as_expired(tmp_path: Path) -> None:
@@ -256,9 +242,7 @@ def test_claim_with_unparsable_expiry_is_treated_as_expired(tmp_path: Path) -> N
 def test_claim_reports_already_processed(tmp_path: Path) -> None:
     uri, client, f = str(tmp_path / "state.json"), LocalClient(), _input()
     done = FileState("t", 42, None)
-    client.write_conditional(
-        uri, None, dump_state(EntityState("sales", None, {f.source_uri: done}, {}))
-    )
+    client.write_conditional(uri, None, dump_state(EntityState("sales", None, {f.source_uri: done}, {})))
     outcome = claim_inputs(client, uri, "sales", "run-a", [f])
     assert outcome.pending == []
     assert outcome.claimed is None
@@ -315,12 +299,12 @@ def test_d30_promote_only_advances_in_the_same_write(tmp_path: Path) -> None:
     promote(client, uri, "run-a", outcome.claimed, only={"a"}, advance=advance)
     state = read_state(client, uri, "sales")
     assert state is not None
-    assert (seen, list(state.files), state.watermark) == ([["a"]], ["a"], "2026-10-24")  # fmt: skip
+    assert (seen, list(state.files), state.watermark) == ([["a"]], ["a"], "2026-10-24")
 
 
-def test_d30_release_restores_dead_claims_and_keeps_its_own_expired(tmp_path: Path) -> None:  # fmt: skip
-    uri, client, f, g = str(tmp_path / "state.json"), LocalClient(), _input("f"), _input("g")  # fmt: skip
-    old = EntityState("sales", None, {}, {"f": _claim("crashed", "2000-01-01T01:00:00Z")})  # fmt: skip
+def test_d30_release_restores_dead_claims_and_keeps_its_own_expired(tmp_path: Path) -> None:
+    uri, client, f, g = str(tmp_path / "state.json"), LocalClient(), _input("f"), _input("g")
+    old = EntityState("sales", None, {}, {"f": _claim("crashed", "2000-01-01T01:00:00Z")})
     client.write_conditional(uri, None, dump_state(old))
     outcome = claim_inputs(client, uri, "sales", "run-b", [f, g])
     assert outcome.claimed is not None
@@ -332,21 +316,21 @@ def test_d30_release_restores_dead_claims_and_keeps_its_own_expired(tmp_path: Pa
     assert state.claims["g"].expires_at == state.claims["g"].acquired_at  # expired
 
 
-def test_d30_release_never_restores_a_claim_this_run_promoted_and_pruned(tmp_path: Path) -> None:  # fmt: skip
+def test_d30_release_never_restores_a_claim_this_run_promoted_and_pruned(tmp_path: Path) -> None:
     """The guard promotes a dead run's batch (10-10, 10-24); if 10-10 later leaves `files` (pruning),
     a failure must not put its dead claim back, or the next retry's batch is 10-10 alone and re-appends it.
     """
     uri, client = str(tmp_path / "state.json"), LocalClient()
     old, new, extra = _input("10-10"), _input("10-24"), _input("10-25")
     dead = {u: _claim("dead", "2000-01-01T01:00:00Z") for u in ("10-10", "10-24")}
-    client.write_conditional(uri, None, dump_state(EntityState("sales", None, {}, dead)))  # fmt: skip
+    client.write_conditional(uri, None, dump_state(EntityState("sales", None, {}, dead)))
     outcome = claim_inputs(client, uri, "sales", "run-b", [old, new, extra])
     assert outcome.claimed is not None and set(outcome.expired) == set(dead)
 
     def prune(state: EntityState, promoted: list[str]) -> None:
         state.files.pop("10-10", None)  # older than the new window
 
-    promote(client, uri, "run-b", outcome.claimed, only={"10-10", "10-24"}, advance=prune)  # fmt: skip
+    promote(client, uri, "run-b", outcome.claimed, only={"10-10", "10-24"}, advance=prune)
     release(client, uri, "run-b", outcome.claimed, outcome.expired)  # 10-25 failed
     state = read_state(client, uri, "sales")
     assert state is not None
@@ -381,9 +365,7 @@ class Flaky(LocalClient):
     def __init__(self, conflicts: int) -> None:
         self.conflicts = conflicts
 
-    def write_conditional(
-        self, uri: str, expected_version: str | None, body: bytes
-    ) -> str | None:
+    def write_conditional(self, uri: str, expected_version: str | None, body: bytes) -> str | None:
         if self.conflicts:
             self.conflicts -= 1
             return None
@@ -400,10 +382,7 @@ def test_claim_fails_after_retries(tmp_path: Path) -> None:
     uri = str(tmp_path / "state.json")
     with pytest.raises(FloeRunError) as e:
         claim_inputs(Flaky(99), uri, "sales", "run-a", [_input()])
-    assert (
-        str(e.value)
-        == "entity.name=sales incremental state update conflicted after 8 retries"
-    )
+    assert str(e.value) == "entity.name=sales incremental state update conflicted after 8 retries"
 
 
 def test_promote_reloads_after_conflict(tmp_path: Path) -> None:
@@ -443,7 +422,7 @@ def test_full_refresh_claims_all_and_promote_keeps_only_this_run(
     assert (list(stored.files), stored.claims) == (["a"], {})
 
 
-def test_1665_a_rebinding_full_refresh_drops_a_concurrent_run_of_the_old_binding(tmp_path: Path) -> None:  # fmt: skip
+def test_1665_a_rebinding_full_refresh_drops_a_concurrent_run_of_the_old_binding(tmp_path: Path) -> None:
     """A run to sink A claims a file while a full refresh to B runs: once the refresh rebinds the state to B,
     A's promote must not record the file there, as its rows went to A only."""
     uri, client = str(tmp_path / "state.json"), LocalClient()
@@ -461,7 +440,7 @@ def test_1665_a_rebinding_full_refresh_drops_a_concurrent_run_of_the_old_binding
     assert (stored.binding, list(stored.files), stored.claims) == (b, ["x"], {})
 
 
-def test_1665_a_run_whose_claims_a_rebind_dropped_does_not_advance_the_window(tmp_path: Path) -> None:  # fmt: skip
+def test_1665_a_run_whose_claims_a_rebind_dropped_does_not_advance_the_window(tmp_path: Path) -> None:
     """Its `advance` would move the new binding's `pruned_before` by the old run's lookback."""
     uri, client = str(tmp_path / "state.json"), LocalClient()
     a, b = {"source": "s", "accepted": "A"}, {"source": "s", "accepted": "B"}
@@ -480,7 +459,7 @@ def test_1665_a_run_whose_claims_a_rebind_dropped_does_not_advance_the_window(tm
     assert (after.pruned_before, list(after.files)) == (None, ["x"])
 
 
-def test_1665_a_stale_full_refresh_does_not_rebind_the_state_back(tmp_path: Path) -> None:  # fmt: skip
+def test_1665_a_stale_full_refresh_does_not_rebind_the_state_back(tmp_path: Path) -> None:
     """Refresh A is delayed; refresh B replaces its claims and promotes: A's promote then changes nothing."""
     uri, client = str(tmp_path / "state.json"), LocalClient()
     a, b = {"source": "s", "accepted": "A"}, {"source": "s", "accepted": "B"}
@@ -514,7 +493,7 @@ def test_promote_conflict_carries_a_run_state_conflict_code(tmp_path: Path) -> N
 
 
 def test_claim_all_fails_after_retries(tmp_path: Path) -> None:
-    with pytest.raises(FloeRunError, match="full-refresh state write conflicted after 8 retries"):  # fmt: skip
+    with pytest.raises(FloeRunError, match="full-refresh state write conflicted after 8 retries"):
         claim_all(Flaky(99), str(tmp_path / "state.json"), "sales", "run-a", [_input()])
 
 
@@ -532,9 +511,7 @@ def test_claim_all_conflict_carries_a_code(tmp_path: Path) -> None:
         b'{"schema":"wrong.schema","entity":"other","updated_at":null,"files":{}}',
     ],
 )
-def test_reset_empties_existing_malformed_or_mismatched_state(
-    tmp_path: Path, body: bytes
-) -> None:
+def test_reset_empties_existing_malformed_or_mismatched_state(tmp_path: Path, body: bytes) -> None:
     uri, client = str(tmp_path / "state.json"), LocalClient()
     client.write_conditional(uri, None, body)
     assert reset(client, uri, "sales") is True
@@ -546,15 +523,13 @@ def test_reset_raises_when_state_changes_meanwhile(tmp_path: Path) -> None:
     uri = str(tmp_path / "state.json")
 
     class Racing(LocalClient):
-        def write_conditional(
-            self, uri: str, expected_version: str | None, body: bytes
-        ) -> str | None:
+        def write_conditional(self, uri: str, expected_version: str | None, body: bytes) -> str | None:
             return None
 
     LocalClient().write_conditional(uri, None, b"{}")
     with pytest.raises(FloeRunError) as err:
         reset(Racing(), uri, "sales")
-    assert str(err.value) == f"entity.name=sales remote state changed while resetting: {uri}"  # fmt: skip
+    assert str(err.value) == f"entity.name=sales remote state changed while resetting: {uri}"
 
 
 def test_reset_empties_s3_state_with_its_etag(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -566,9 +541,7 @@ def test_reset_empties_s3_state_with_its_etag(monkeypatch: pytest.MonkeyPatch) -
     with Stubber(client._client) as stub:  # pyright: ignore[reportPrivateUsage]
         body = StreamingBody(io.BytesIO(b"{not valid json"), 15)
         stub.add_response("get_object", {"ETag": '"e1"', "Body": body}, key)  # pyright: ignore[reportUnknownMemberType]
-        stub.add_response(
-            "put_object", {"ETag": '"e2"'}, key | {"Body": empty, "IfMatch": '"e1"'}
-        )  # pyright: ignore[reportUnknownMemberType]
+        stub.add_response("put_object", {"ETag": '"e2"'}, key | {"Body": empty, "IfMatch": '"e1"'})  # pyright: ignore[reportUnknownMemberType]
         body = StreamingBody(io.BytesIO(empty), len(empty))
         stub.add_response("get_object", {"ETag": '"e2"', "Body": body}, key)  # pyright: ignore[reportUnknownMemberType]
         assert reset(client, "s3://b/s/state.json", "sales") is True
@@ -578,9 +551,7 @@ def test_reset_empties_s3_state_with_its_etag(monkeypatch: pytest.MonkeyPatch) -
 
 class NoDelete(LocalClient):
     def delete_conditional(self, uri: str, expected_version: str | None) -> bool:
-        raise AssertionError(
-            "the state is emptied with a conditional put, never deleted"
-        )
+        raise AssertionError("the state is emptied with a conditional put, never deleted")
 
 
 def test_1271_release_and_reset_empty_the_state_without_deleting(
@@ -605,10 +576,7 @@ def test_949_pruned_before_round_trips_and_an_older_state_has_none() -> None:
     state = EntityState("sales", None, {}, {}, "2026-10-24", "2026-10-23")
     assert parse_state("sales", dump_state(state)) == state
     older = dump_state(EntityState("sales", None, {}, {}, "2026-10-24"))
-    assert (
-        b"pruned_before" not in older
-        and parse_state("sales", older).pruned_before is None
-    )
+    assert b"pruned_before" not in older and parse_state("sales", older).pruned_before is None
 
 
 def test_949_an_invalid_pruned_before_is_a_state_error() -> None:
@@ -679,9 +647,7 @@ def test_forget_retries_a_changed_state_and_keeps_both_changes(tmp_path: Path) -
     class Racing(LocalClient):
         raced = False
 
-        def write_conditional(
-            self, uri: str, expected_version: str | None, body: bytes
-        ) -> str | None:
+        def write_conditional(self, uri: str, expected_version: str | None, body: bytes) -> str | None:
             if not self.raced:  # another writer lands between our read and write
                 self.raced = True
                 other = read_state(client, uri, "sales")

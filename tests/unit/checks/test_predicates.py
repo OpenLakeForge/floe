@@ -21,7 +21,7 @@ from floe.config.validate import _level_source  # pyright: ignore[reportPrivateU
 from floe.errors import FloeConfigError
 
 CONFORMANCE = Path(__file__).parents[3] / "conformance"
-COLUMNS = {"start_date": "date", "end_date": "date", "status": "string", "amount": "int64"}  # fmt: skip
+COLUMNS = {"start_date": "date", "end_date": "date", "status": "string", "amount": "int64"}
 FRAME = pl.DataFrame(
     {
         "start_date": ["2024-01-01", "2024-01-05", None, "2024-01-01"],
@@ -34,8 +34,8 @@ FRAME = pl.DataFrame(
 
 def _entity(*checks: PredicateCheck, severity: str = "reject") -> EntityConfig:
     entity = parse_config(CONFORMANCE / "example/standalone/config.yml").entities[0]
-    columns = [ColumnConfig(name=n, source=None, column_type=t, nullable=None) for n, t in COLUMNS.items()]  # fmt: skip
-    schema = entity.schema_.model_copy(update={"columns": columns, "checks": list(checks) or None})  # fmt: skip
+    columns = [ColumnConfig(name=n, source=None, column_type=t, nullable=None) for n, t in COLUMNS.items()]
+    schema = entity.schema_.model_copy(update={"columns": columns, "checks": list(checks) or None})
     policy = entity.policy.model_copy(update={"severity": severity})
     return entity.model_copy(update={"schema_": schema, "policy": policy})
 
@@ -46,46 +46,46 @@ def _check(**keys: Any) -> PredicateCheck:
 
 def _masks(*checks: PredicateCheck) -> list[list[bool]]:
     runtime = {n: n for n in COLUMNS}
-    return [c.mask.to_list() for c in predicate_checks(FRAME, _entity(*checks), runtime)]  # fmt: skip
+    return [c.mask.to_list() for c in predicate_checks(FRAME, _entity(*checks), runtime)]
 
 
 def test_only_a_false_predicate_fails_and_null_passes() -> None:
-    check = _check(name="end_after_start", left="end_date", op="ge", right="start_date")  # fmt: skip
+    check = _check(name="end_after_start", left="end_date", op="ge", right="start_date")
     assert _masks(check) == [[False, True, False, False]]
 
 
 def test_when_gates_the_predicate_and_a_null_or_false_when_passes() -> None:
     when = PredicateCondition(left="status", op="eq", value="cancelled")
-    assert _masks(_check(left="amount", op="eq", value=0, when=when)) == [[False, True, False, False]]  # fmt: skip
+    assert _masks(_check(left="amount", op="eq", value=0, when=when)) == [[False, True, False, False]]
 
 
 def test_unary_operators() -> None:
     when = PredicateCondition(left="status", op="not_null")
-    checks = (_check(left="start_date", op="not_null", when=when), _check(left="status", op="is_null"))  # fmt: skip
+    checks = (_check(left="start_date", op="not_null", when=when), _check(left="status", op="is_null"))
     assert _masks(*checks) == [[False, False, True, False], [True, True, True, False]]
 
 
 def test_the_error_entry_names_the_check_the_left_column_and_the_predicate() -> None:
-    check = _check(name="end_after_start", left="end_date", op="ge", right="start_date")  # fmt: skip
+    check = _check(name="end_after_start", left="end_date", op="ge", right="start_date")
     runtime = {n: n for n in COLUMNS}
-    errors = error_column(
-        FRAME.height, predicate_checks(FRAME, _entity(check), runtime)
-    )
-    assert json.loads(errors[1]) == [{"rule": "end_after_start", "column": "end_date", "message": "end_date >= start_date"}]  # fmt: skip
+    errors = error_column(FRAME.height, predicate_checks(FRAME, _entity(check), runtime))
+    assert json.loads(errors[1]) == [
+        {"rule": "end_after_start", "column": "end_date", "message": "end_date >= start_date"}
+    ]
 
 
 def test_the_message_renders_when_and_the_column_is_the_runtime_name() -> None:
-    check = _check(left="status", op="not_null", when=PredicateCondition(left="amount", op="gt", value=4))  # fmt: skip
+    check = _check(left="status", op="not_null", when=PredicateCondition(left="amount", op="gt", value=4))
     runtime = {n: n.upper() for n in COLUMNS}
     [result] = predicate_checks(FRAME.rename(runtime), _entity(check), runtime)
-    assert (result.column, result.message) == ("STATUS", "status is not null when amount > 4")  # fmt: skip
+    assert (result.column, result.message) == ("STATUS", "status is not null when amount > 4")
     assert result.mask.to_list() == [False, False, False, True]
 
 
 def test_severity_falls_back_to_the_policy() -> None:
-    checks = (_check(left="amount", op="gt", value=0), _check(left="amount", op="gt", value=0, severity="warn"))  # fmt: skip
+    checks = (_check(left="amount", op="gt", value=0), _check(left="amount", op="gt", value=0, severity="warn"))
     entity = _entity(*checks, severity="reject")
-    assert [c.severity for c in predicate_checks(FRAME, entity, {n: n for n in COLUMNS})] == ["reject", "warn"]  # fmt: skip
+    assert [c.severity for c in predicate_checks(FRAME, entity, {n: n for n in COLUMNS})] == ["reject", "warn"]
 
 
 @pytest.mark.parametrize(
@@ -118,13 +118,13 @@ def test_severity_falls_back_to_the_policy() -> None:
         ),
     ],
 )
-def test_an_unknown_column_or_a_bad_literal_raises(keys: dict[str, Any], message: str, code: str) -> None:  # fmt: skip
+def test_an_unknown_column_or_a_bad_literal_raises(keys: dict[str, Any], message: str, code: str) -> None:
     with pytest.raises(FloeConfigError) as e:
         _masks(_check(**keys))
     assert (str(e.value), e.value.code) == (message, code)
 
 
 def test_a_predicate_severity_counts_in_max_level_and_names_its_scope() -> None:
-    entity = _entity(_check(name="big", left="amount", op="lt", value=9, severity="abort"), severity="warn")  # fmt: skip
+    entity = _entity(_check(name="big", left="amount", op="lt", value=9, severity="abort"), severity="warn")
     assert max_level(entity) == "abort"
     assert _level_source(entity, ("abort",)) == "schema.checks[name=big].severity=abort"

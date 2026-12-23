@@ -28,9 +28,7 @@ from floe.run import run
 
 pytestmark = [
     pytest.mark.s3,
-    pytest.mark.skipif(
-        not os.environ.get("FLOE_S3_ENDPOINT"), reason="FLOE_S3_ENDPOINT not set"
-    ),
+    pytest.mark.skipif(not os.environ.get("FLOE_S3_ENDPOINT"), reason="FLOE_S3_ENDPOINT not set"),
 ]
 BUCKET = os.environ.get("FLOE_S3_BUCKET", "warehouse")
 
@@ -61,11 +59,19 @@ report: {{path: ./report}}
 
 
 class Project:
-    def __init__(self, tmp_path: Path, mode: str = "none", write_mode: str = "append") -> None:  # fmt: skip
+    def __init__(self, tmp_path: Path, mode: str = "none", write_mode: str = "append") -> None:
         self.root, self.prefix = tmp_path, f"it-{uuid.uuid4().hex}"
         (tmp_path / "in").mkdir()
         self.config = tmp_path / "config.yml"
-        self.config.write_text(CONFIG.format(bucket=BUCKET, endpoint=os.environ["FLOE_S3_ENDPOINT"], prefix=self.prefix, mode=mode, write_mode=write_mode))  # fmt: skip
+        self.config.write_text(
+            CONFIG.format(
+                bucket=BUCKET,
+                endpoint=os.environ["FLOE_S3_ENDPOINT"],
+                prefix=self.prefix,
+                mode=mode,
+                write_mode=write_mode,
+            )
+        )
         self.uri = f"s3://{BUCKET}/{self.prefix}/out/accepted"
         storages = parse_config(self.config).storages
         assert storages is not None
@@ -73,7 +79,7 @@ class Project:
         self.options = storage_options(lake)
 
     def source(self, rows: list[tuple[int, str]]) -> None:
-        (self.root / "in" / "orders.csv").write_text("id,name\n" + "".join(f"{i},{n}\n" for i, n in rows))  # fmt: skip
+        (self.root / "in" / "orders.csv").write_text("id,name\n" + "".join(f"{i},{n}\n" for i, n in rows))
 
     def run(self, run_id: str) -> dict[str, Any]:
         return run(self.config, parse_config(self.config), run_id=run_id).summary
@@ -127,7 +133,7 @@ def test_an_append_adds_to_the_table(tmp_path: Path) -> None:
     assert p.table().version() == 1
 
 
-def test_a_retry_after_a_commit_that_was_not_promoted_is_already_committed(tmp_path: Path) -> None:  # fmt: skip
+def test_a_retry_after_a_commit_that_was_not_promoted_is_already_committed(tmp_path: Path) -> None:
     """The commit landed on S3, the claims were not promoted; once they expire the retry reads nothing."""
     p = Project(tmp_path, mode="file")
     p.source([(1, "a"), (2, "b")])
@@ -135,9 +141,7 @@ def test_a_retry_after_a_commit_that_was_not_promoted_is_already_committed(tmp_p
     def killed(*_: object, **__: object) -> None:
         raise FloeRunError("killed", code="run_commit_failed")
 
-    with (
-        pytest.MonkeyPatch.context() as patch
-    ):  # not the fixture: `undo` would drop the credentials too
+    with pytest.MonkeyPatch.context() as patch:  # not the fixture: `undo` would drop the credentials too
         patch.setattr(incremental_module, "promote", killed)
         with pytest.raises(FloeRunError, match="killed"):
             p.run("dead")
@@ -145,7 +149,7 @@ def test_a_retry_after_a_commit_that_was_not_promoted_is_already_committed(tmp_p
     doc = json.loads(state.read_text())
     for claim in doc["claims"].values():
         claim["expires_at"] = "2000-01-01T00:00:00Z"
-        claim["acquired_at"] = (datetime.now(UTC) - timedelta(minutes=1)).isoformat().replace("+00:00", "Z")  # fmt: skip
+        claim["acquired_at"] = (datetime.now(UTC) - timedelta(minutes=1)).isoformat().replace("+00:00", "Z")
     state.write_text(json.dumps(doc))
     assert p.ids() == [1, 2]
     p.run("retry")
@@ -155,7 +159,7 @@ def test_a_retry_after_a_commit_that_was_not_promoted_is_already_committed(tmp_p
     assert p.table().version() == 0
 
 
-def test_racing_appends_of_one_batch_commit_it_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+def test_racing_appends_of_one_batch_commit_it_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """`incremental_mode: none`: N runs pass the guard on one snapshot, then write; one conditional PUT wins, the rest see it."""
     p = Project(tmp_path)
     p.source([(1, "a"), (2, "b")])

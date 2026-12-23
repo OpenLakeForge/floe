@@ -14,9 +14,7 @@ from floe.storage.paths import (
 
 
 def test_normalize_local_path_removes_dot_segments_lexically() -> None:
-    assert normalize_local_path(Path("/tmp/floe/./in/../out/file.csv")) == Path(
-        "/tmp/floe/out/file.csv"
-    )
+    assert normalize_local_path(Path("/tmp/floe/./in/../out/file.csv")) == Path("/tmp/floe/out/file.csv")
     assert normalize_local_path(Path("a/./b/../c")) == Path("a/c")
 
 
@@ -56,15 +54,9 @@ def test_parse_s3_uri_errors(uri: str, message: str) -> None:
 
 
 def test_archive_filename_avoids_collisions_across_runs_and_sources() -> None:
-    a = archive_relative_path_for_run(
-        "o", "input.csv", "run-1", "local:///src/a/input.csv"
-    )
-    b = archive_relative_path_for_run(
-        "o", "input.csv", "run-2", "local:///src/a/input.csv"
-    )
-    c = archive_relative_path_for_run(
-        "o", "input.csv", "run-1", "local:///src/b/input.csv"
-    )
+    a = archive_relative_path_for_run("o", "input.csv", "run-1", "local:///src/a/input.csv")
+    b = archive_relative_path_for_run("o", "input.csv", "run-2", "local:///src/a/input.csv")
+    c = archive_relative_path_for_run("o", "input.csv", "run-1", "local:///src/b/input.csv")
     assert len({a, b, c}) == 3
     assert a.startswith("o/input__run-run-1__src-")
     assert a.endswith(".csv")
@@ -79,15 +71,11 @@ def test_archive_relative_path_sanitizes_run_and_keeps_entity() -> None:
     )
     assert rel.startswith("orders/input__run-2026_02_24_run__src-")
     assert rel.endswith(".csv")
-    assert archive_relative_path_for_run("", "input.csv", "r", "u").startswith(
-        "input__run-r"
-    )
+    assert archive_relative_path_for_run("", "input.csv", "r", "u").startswith("input__run-r")
 
 
 def test_archive_filename_bounds_long_names_and_run_ids() -> None:
-    rel = archive_relative_path_for_run(
-        "", "a" * 300 + ".csv", "run-1", "local:///tmp/input.csv"
-    )
+    rel = archive_relative_path_for_run("", "a" * 300 + ".csv", "run-1", "local:///tmp/input.csv")
     assert len(rel) <= 255
     assert "__run-run-1__src-" in rel
     assert rel.endswith(".csv")
@@ -97,10 +85,7 @@ def test_archive_filename_bounds_long_names_and_run_ids() -> None:
 
 def test_archive_fnv1a_hash_matches_rust() -> None:
     # FNV-1a 64 of "a" is af63dc4c8601ec8c
-    assert (
-        archive_relative_path_for_run("", "x.csv", "r", "a")
-        == "x__run-r__src-af63dc4c8601ec8c.csv"
-    )
+    assert archive_relative_path_for_run("", "x.csv", "r", "a") == "x__run-r__src-af63dc4c8601ec8c.csv"
 
 
 def test_archive_filename_counts_extension_bytes() -> None:

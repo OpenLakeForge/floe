@@ -62,9 +62,7 @@ def open_test_catalog() -> Catalog:
 
 
 def ids(*values: int) -> pa.RecordBatchReader:
-    return pa.RecordBatchReader.from_batches(
-        ARROW, [pa.record_batch([pa.array(values, pa.int64())], schema=ARROW)]
-    )
+    return pa.RecordBatchReader.from_batches(ARROW, [pa.record_batch([pa.array(values, pa.int64())], schema=ARROW)])
 
 
 def stored(table: Table) -> list[int]:
@@ -84,17 +82,15 @@ def table(monkeypatch: pytest.MonkeyPatch) -> Iterator[Table]:
 
 
 def test_a_stale_writer_conflicts_then_commits_on_the_fresh_table(table: Table) -> None:
-    write_table(open_test_catalog().load_table(table.name()), ids(1), "append", "rival", "h1")  # fmt: skip
-    result = write_table(
-        table, ids(2), "append", "mine", "h2"
-    )  # `table` still points at the empty snapshot
+    write_table(open_test_catalog().load_table(table.name()), ids(1), "append", "rival", "h1")
+    result = write_table(table, ids(2), "append", "mine", "h2")  # `table` still points at the empty snapshot
     assert not result.already_committed
     assert stored(table) == [1, 2]
     assert len(open_test_catalog().load_table(table.name()).snapshots()) == 2
 
 
 def test_a_rival_copy_of_the_same_batch_is_not_appended_twice(table: Table) -> None:
-    write_table(open_test_catalog().load_table(table.name()), ids(1, 2), "append", "rival", "same")  # fmt: skip
+    write_table(open_test_catalog().load_table(table.name()), ids(1, 2), "append", "rival", "same")
     result = write_table(table, ids(1, 2), "append", "mine", "same")
     assert result.already_committed
     assert stored(table) == [1, 2]
@@ -106,7 +102,7 @@ def test_a_failed_writer_commits_nothing_and_a_retry_lands_once(table: Table) ->
         raise OSError("connection reset")
 
     with pytest.raises(FloeRunError, match="iceberg data write failed"):
-        write_table(table, pa.RecordBatchReader.from_batches(ARROW, broken()), "append", "r1", "h")  # fmt: skip
+        write_table(table, pa.RecordBatchReader.from_batches(ARROW, broken()), "append", "r1", "h")
     assert not list(open_test_catalog().load_table(table.name()).snapshots())
     write_table(table, ids(1, 2), "append", "r1", "h")
     assert stored(table) == [1, 2]

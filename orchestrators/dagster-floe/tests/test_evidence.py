@@ -35,9 +35,14 @@ def _run(tmp_path: Path, events: list[dict[str, Any]], *, exit_code: int, report
         )
         events = [
             *events,
-            {"event": "run_finished", "run_id": "r1", "status": "rejected", "exit_code": exit_code,
-             "summary_uri": f"local://{summary}"},
-        ]  # fmt: skip
+            {
+                "event": "run_finished",
+                "run_id": "r1",
+                "status": "rejected",
+                "exit_code": exit_code,
+                "summary_uri": f"local://{summary}",
+            },
+        ]
     stdout = "\n".join(json.dumps(e) for e in events)
     assets, _, _ = build_floe_asset_defs(
         manifest_path=str(MANIFEST), runner=_StaticRunner(stdout, exit_code=exit_code), entities=["employees"]
@@ -143,7 +148,12 @@ def test_failed_run_with_an_unreadable_failure_report_keeps_the_failure(tmp_path
 
 
 def test_aborted_entity_failure_carries_the_rejection_threshold(tmp_path: Path) -> None:
-    policy = {"severity": "reject", "max_rejection_rate": 0.25, "rejection_rate": 0.5, "max_rejection_rate_exceeded": True}  # fmt: skip
+    policy = {
+        "severity": "reject",
+        "max_rejection_rate": 0.25,
+        "rejection_rate": 0.5,
+        "max_rejection_rate_exceeded": True,
+    }
     result = _run(tmp_path, [], exit_code=2, report={"files": [], "policy": policy})
 
     assert not result.success

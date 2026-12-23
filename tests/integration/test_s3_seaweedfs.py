@@ -17,9 +17,7 @@ from floe.storage.s3 import S3Client
 
 pytestmark = [
     pytest.mark.s3,
-    pytest.mark.skipif(
-        not os.environ.get("FLOE_S3_ENDPOINT"), reason="FLOE_S3_ENDPOINT not set"
-    ),
+    pytest.mark.skipif(not os.environ.get("FLOE_S3_ENDPOINT"), reason="FLOE_S3_ENDPOINT not set"),
 ]
 
 
@@ -77,9 +75,7 @@ def test_list_glob_copy_delete(s3: S3Client, base: str, tmp_path: Path) -> None:
     refs = s3.list(f"{prefix}/a/")
     assert len(refs) == 4
     assert all(r.size and r.last_modified for r in refs)
-    found = resolve_inputs(
-        tmp_path, f"{base}/a/*.csv", "csv", "e", "s3", s3, list_only=True
-    )
+    found = resolve_inputs(tmp_path, f"{base}/a/*.csv", "csv", "e", "s3", s3, list_only=True)
     assert found.listed == [f"{base}/a/x.csv"]
 
     s3.copy(f"{base}/a/x.csv", f"{base}/c.csv")
@@ -99,9 +95,7 @@ def test_localize_downloads_to_temp(s3: S3Client, base: str, tmp_path: Path) -> 
     assert local.local_path.read_bytes() == b"id\n1\n"
 
 
-def test_errors_use_rust_messages(
-    s3: S3Client, base: str, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_errors_use_rust_messages(s3: S3Client, base: str, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "wrong")
     bad = S3Client(s3.bucket, "us-east-1", os.environ["FLOE_S3_ENDPOINT"], True)
     with pytest.raises(FloeStorageError, match="^s3 get object failed: "):

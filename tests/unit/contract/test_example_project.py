@@ -18,13 +18,9 @@ PROJECT = EXAMPLE / "project"
 CASE = ROOT / "conformance/business_contract"
 
 
-def test_example_reimport_is_noop(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_example_reimport_is_noop(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     args = ["floe", "contract", "import", str(EXAMPLE / "domain-template.xlsx")]
-    monkeypatch.setattr(
-        sys, "argv", [*args, "--output-dir", str(PROJECT / "domains/sales"), "--check"]
-    )
+    monkeypatch.setattr(sys, "argv", [*args, "--output-dir", str(PROJECT / "domains/sales"), "--check"])
     assert main() == 0, capsys.readouterr().out
 
 
@@ -32,11 +28,7 @@ def test_golden_case_matches_example_project() -> None:
     """The golden case is a copy of the example (the suite runs from a temp copy of the case)."""
     for part in ("config.yml", "domains", "in"):
         mine, theirs = PROJECT / part, CASE / part
-        files = (
-            [mine]
-            if mine.is_file()
-            else sorted(p for p in mine.rglob("*") if p.is_file())
-        )
+        files = [mine] if mine.is_file() else sorted(p for p in mine.rglob("*") if p.is_file())
         for f in files:
             twin = theirs if mine.is_file() else theirs / f.relative_to(mine)
             assert twin.read_bytes() == f.read_bytes(), f"{twin} differs from {f}"
@@ -64,9 +56,5 @@ def test_example_manifest_carries_keys_and_severities(tmp_path: Path) -> None:
     }
     assert by_name["sales.order_lines"]["policy_rule_severity"] == {"not_null": "warn"}
     assert "policy_rule_severity" not in by_name["sales.customers"]
-    country = next(
-        c
-        for c in by_name["sales.customers"]["schema"]["columns"]
-        if c["name"] == "country_code"
-    )
+    country = next(c for c in by_name["sales.customers"]["schema"]["columns"] if c["name"] == "country_code")
     assert country["rule_severity"] == {"length": "warn", "not_allowed": "warn"}

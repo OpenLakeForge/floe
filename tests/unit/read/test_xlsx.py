@@ -67,7 +67,5 @@ def test_missing_and_invalid_files(tmp_path: Path) -> None:
     bad = tmp_path / "bad.xlsx"
     bad.write_text("not a zip")
     for path in (tmp_path / "none.xlsx", bad):
-        with pytest.raises(
-            FloeIoError, match=f"^xlsx_read_error: failed to open xlsx at {path}"
-        ):
+        with pytest.raises(FloeIoError, match=f"^xlsx_read_error: failed to open xlsx at {path}"):
             read_xlsx(path, opts())

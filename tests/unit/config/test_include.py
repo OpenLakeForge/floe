@@ -78,7 +78,7 @@ def test_domain_entities_glob_loads_entity_files_from_a_subdirectory(
     write(tmp_path, "silver/sales/domain.yml", DOMAIN)
     write(tmp_path, "silver/sales/notes.yml", "not: an entity\n")
     write(tmp_path, "silver/sales/contracts/b.yml", f"name: orders\n{ENTITY}")
-    write(tmp_path, "silver/sales/contracts/a.yml", f"name: customers\ndomain: sales\n{ENTITY}")  # fmt: skip
+    write(tmp_path, "silver/sales/contracts/a.yml", f"name: customers\ndomain: sales\n{ENTITY}")
     config = parse_config(tmp_path / "config.yml")
     assert [d.name for d in config.domains] == ["sales"]
     assert [e.id for e in config.entities] == ["sales.customers", "sales.orders"]
@@ -94,11 +94,9 @@ def test_domain_entities_glob_loads_entity_files_from_a_subdirectory(
 
 
 @pytest.mark.parametrize("pattern", ["*.yml", "**/*.yml", "./domain.yml"])
-def test_domain_entities_glob_never_loads_the_domain_file_itself(
-    tmp_path: Path, pattern: str
-) -> None:
+def test_domain_entities_glob_never_loads_the_domain_file_itself(tmp_path: Path, pattern: str) -> None:
     write(tmp_path, "config.yml", CONTRACTS_ROOT)
-    write(tmp_path, "silver/sales/domain.yml", f"name: sales\nentities: {pattern!r}\n")  # fmt: skip
+    write(tmp_path, "silver/sales/domain.yml", f"name: sales\nentities: {pattern!r}\n")
     write(tmp_path, "silver/sales/orders.yml", f"name: orders\n{ENTITY}")
     config = parse_config(tmp_path / "config.yml")
     expected = [] if pattern == "./domain.yml" else ["sales.orders"]
@@ -190,8 +188,7 @@ def test_included_sources(tmp_path: Path) -> None:
             {
                 "config.yml": ROOT,
                 "domains/s/_domain.yml": "name: s",
-                "domains/s/e.yml": "name: e\npolicy: {severity: loud}\n"
-                + ENTITY.split("policy")[0],
+                "domains/s/e.yml": "name: e\npolicy: {severity: loud}\n" + ENTITY.split("policy")[0],
             },
             "<ROOT>/domains/s/e.yml: entities[0] (entity.name=e): policy.severity=loud is unsupported (allowed: warn, reject, abort)",
         ),
@@ -241,8 +238,7 @@ def test_unreadable_directory_is_an_error_not_a_missing_domain(tmp_path: Path) -
     locked.chmod(0)
     try:
         assert error(tmp_path) == (
-            f"attempting to read `{locked}` resulted in an error: "
-            "Permission denied (os error 13)"
+            f"attempting to read `{locked}` resulted in an error: Permission denied (os error 13)"
         ).replace(str(tmp_path), "<ROOT>")
     finally:
         locked.chmod(0o755)

@@ -36,7 +36,7 @@ CASES = [
     (RUNNER + "  orchestration: {max_concurrent_entities: 3}\n", 1),
     (RUNNER, 1),
     ("", 1),
-]  # fmt: skip
+]
 
 
 @pytest.fixture
@@ -66,30 +66,38 @@ def cli(monkeypatch: pytest.MonkeyPatch, *argv: str) -> int:
 
 
 @pytest.mark.parametrize(("profile", "expected"), CASES)
-def test_a_profile_reaches_the_run_from_the_cli(profile: str, expected: int, seen: list[int], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+def test_a_profile_reaches_the_run_from_the_cli(
+    profile: str, expected: int, seen: list[int], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     config, p = project(tmp_path, profile)
     assert cli(monkeypatch, "run", "-c", str(config), "-p", str(p)) == 0
     assert seen == [expected]
 
 
 @pytest.mark.parametrize(("profile", "expected"), CASES)
-def test_a_profile_reaches_the_run_from_the_python_api(profile: str, expected: int, seen: list[int], tmp_path: Path) -> None:  # fmt: skip
+def test_a_profile_reaches_the_run_from_the_python_api(
+    profile: str, expected: int, seen: list[int], tmp_path: Path
+) -> None:
     config, p = project(tmp_path, profile)
     floe.run(str(config), profile_path=str(p))
     assert seen == [expected]
 
 
 @pytest.mark.parametrize(("profile", "expected"), CASES)
-def test_the_manifest_carries_it_to_the_run(profile: str, expected: int, seen: list[int], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+def test_the_manifest_carries_it_to_the_run(
+    profile: str, expected: int, seen: list[int], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     config, p = project(tmp_path, profile)
     manifest = tmp_path / "m.json"
-    assert cli(monkeypatch, "manifest", "generate", "-c", str(config), "-p", str(p), "-o", str(manifest)) == 0  # fmt: skip
+    assert cli(monkeypatch, "manifest", "generate", "-c", str(config), "-p", str(p), "-o", str(manifest)) == 0
     assert cli(monkeypatch, "run", "--manifest", str(manifest)) == 0
     floe.run_manifest(str(manifest))
     assert seen == [expected, expected]
 
 
-def test_without_a_profile_the_run_is_sequential(seen: list[int], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+def test_without_a_profile_the_run_is_sequential(
+    seen: list[int], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     config, _ = project(tmp_path, "")
     assert cli(monkeypatch, "run", "-c", str(config)) == 0
     assert seen == [1]

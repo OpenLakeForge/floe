@@ -9,9 +9,7 @@ SOURCE = "source: {format: csv, path: in}"
 ENTITY = "name: orders\npolicy: {severity: warn}\nschema: {columns: [{name: id, type: string}]}\n"
 
 
-def settings(
-    tmp_path: Path, defaults: str, entity: str = ENTITY
-) -> list[tuple[str, str]]:
+def settings(tmp_path: Path, defaults: str, entity: str = ENTITY) -> list[tuple[str, str]]:
     (tmp_path / "config.yml").write_text(ROOT)
     domain = tmp_path / "domains" / "sales"
     domain.mkdir(parents=True)

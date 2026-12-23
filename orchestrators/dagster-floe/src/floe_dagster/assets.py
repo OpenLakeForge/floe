@@ -730,7 +730,9 @@ def _make_domain_multi_asset(
             if failure is not None:
                 failures.append(entity.name)
                 # the aggregate Failure below keeps each failed entity's rejection threshold
-                policy_meta.update({f"{entity.name}/{k}": v for k, v in (failure.metadata or {}).items() if "rejection_rate" in k})  # fmt: skip
+                policy_meta.update(
+                    {f"{entity.name}/{k}": v for k, v in (failure.metadata or {}).items() if "rejection_rate" in k}
+                )
         # entity outcomes are kept, but a failed backend (or any non-zero run) still fails the step
         if failures or not_run or run_failed:
             if not_run:

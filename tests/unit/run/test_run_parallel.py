@@ -42,7 +42,7 @@ def setup(tmp_path: Path, names: list[str], **options: str) -> tuple[Path, RootC
     text = 'version: "0.3"\ndomains:\n  - name: d\nentities:\n'
     for n in names:
         (tmp_path / "in" / f"{n}.csv").write_text("id\n1\n2\n")
-        text += ENTITY.format(name=n, mode="overwrite", target=options.get(n, n), severity="reject", extra="")  # fmt: skip
+        text += ENTITY.format(name=n, mode="overwrite", target=options.get(n, n), severity="reject", extra="")
     path = tmp_path / "config.yml"
     path.write_text(text + "report: {path: ./report}\n")
     return path, parse_config(path, {})
@@ -51,7 +51,12 @@ def setup(tmp_path: Path, names: list[str], **options: str) -> tuple[Path, RootC
 class Spy:
     """Events with the thread they came from; `run_entity` sleeps first, and fails the names in `fail`."""
 
-    def __init__(self, monkeypatch: pytest.MonkeyPatch, delays: dict[str, float] | None = None, fail: dict[str, float] | None = None) -> None:  # fmt: skip
+    def __init__(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        delays: dict[str, float] | None = None,
+        fail: dict[str, float] | None = None,
+    ) -> None:
         self.events: list[dict[str, Any]] = []
         self.lock = threading.Lock()
         self.running = 0
@@ -78,9 +83,7 @@ class Spy:
             self.events.append(event)
 
     def window(self, name: str) -> tuple[int, int]:
-        at = {
-            e["event"]: e["ts_ms"] for e in self.events if e.get("name") == f"d.{name}"
-        }
+        at = {e["event"]: e["ts_ms"] for e in self.events if e.get("name") == f"d.{name}"}
         return at["entity_started"], at["entity_finished"]
 
     def started(self) -> list[str]:
@@ -95,7 +98,7 @@ def overlap(spy: Spy, a: str, b: str) -> bool:
     return a0 < b1 and b0 < a1
 
 
-def test_entities_on_different_targets_overlap(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+def test_entities_on_different_targets_overlap(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     path, root = setup(tmp_path, ["a", "b"])
     spy = Spy(monkeypatch)
     run(path, root, observer=spy, workers=2)
@@ -103,30 +106,30 @@ def test_entities_on_different_targets_overlap(tmp_path: Path, monkeypatch: pyte
     assert spy.peak == 2
 
 
-def test_one_worker_runs_them_one_after_another(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+def test_one_worker_runs_them_one_after_another(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     path, root = setup(tmp_path, ["a", "b"])
     spy = Spy(monkeypatch, {"a": 0.05, "b": 0.05})
     run(path, root, observer=spy)
     names = spy.started()
     assert spy.peak == 1 and spy.finished() == names
-    assert [e["event"] for e in spy.events if "name" in e] == ["entity_started", "entity_finished"] * 2  # fmt: skip
+    assert [e["event"] for e in spy.events if "name" in e] == ["entity_started", "entity_finished"] * 2
 
 
-def test_no_more_than_the_workers_run_at_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+def test_no_more_than_the_workers_run_at_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     path, root = setup(tmp_path, ["a", "b", "c", "d", "e"])
     spy = Spy(monkeypatch, dict.fromkeys("abcde", 0.1))
     run(path, root, observer=spy, workers=2)
     assert spy.peak == 2
 
 
-def test_entities_with_the_same_accepted_path_never_overlap(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+def test_entities_with_the_same_accepted_path_never_overlap(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     path, root = setup(tmp_path, ["a", "b", "c"], b="a")
     spy = Spy(monkeypatch, dict.fromkeys("abc", 0.15))
     out = run(path, root, observer=spy, workers=3)
     assert not overlap(spy, "a", "b") and len(out.entity_reports) == 3
 
 
-def test_reports_and_summary_stay_in_config_order(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+def test_reports_and_summary_stay_in_config_order(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     path, root = setup(tmp_path, ["a", "b", "c"])
     spy = Spy(monkeypatch, {"a": 0.4, "b": 0.2, "c": 0.01})
     out = run(path, root, observer=spy, workers=3)
@@ -138,7 +141,9 @@ def test_reports_and_summary_stay_in_config_order(tmp_path: Path, monkeypatch: p
     assert all((Path(out.run_dir) / "d" / n / "run.json").exists() for n in "abc")
 
 
-def test_a_failure_starts_no_new_entity_and_lets_the_running_ones_finish(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+def test_a_failure_starts_no_new_entity_and_lets_the_running_ones_finish(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     path, root = setup(tmp_path, ["a", "b", "c", "d"])
     spy = Spy(monkeypatch, {"a": 0.3}, fail={"b": 0.05})
     with pytest.raises(FloeRunError, match="b failed"):
@@ -148,16 +153,20 @@ def test_a_failure_starts_no_new_entity_and_lets_the_running_ones_finish(tmp_pat
     assert (tmp_path / "out/accepted/a").exists()  # `a` ran to the end
 
 
-def test_the_first_error_in_config_order_is_raised(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+def test_the_first_error_in_config_order_is_raised(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     path, root = setup(tmp_path, ["a", "b"])
     spy = Spy(monkeypatch, fail={"a": 0.3, "b": 0.05})
     with pytest.raises(FloeRunError, match="a failed"):
         run(path, root, observer=spy, workers=2)
 
 
-def test_a_failing_entity_releases_and_the_others_promote_their_claims(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+def test_a_failing_entity_releases_and_the_others_promote_their_claims(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     path, root = setup(tmp_path, ["a", "b"])
-    root = root.model_copy(update={"entities": [e.model_copy(update={"incremental_mode": "file"}) for e in root.entities]})  # fmt: skip
+    root = root.model_copy(
+        update={"entities": [e.model_copy(update={"incremental_mode": "file"}) for e in root.entities]}
+    )
     spy = Spy(monkeypatch, {"a": 0.3}, fail={"b": 0.05})
     with pytest.raises(FloeRunError, match="b failed"):
         run(path, root, observer=spy, workers=2)
@@ -168,7 +177,10 @@ def test_a_failing_entity_releases_and_the_others_promote_their_claims(tmp_path:
 def test_a_policy_abort_fails_only_its_entity(tmp_path: Path) -> None:
     path, root = setup(tmp_path, ["a", "b"])
     (tmp_path / "in/a.csv").write_text("id\nx\n")
-    entities = [e.model_copy(update={"policy": e.policy.model_copy(update={"severity": "abort"})}) if e.name == "a" else e for e in root.entities]  # fmt: skip
+    entities = [
+        e.model_copy(update={"policy": e.policy.model_copy(update={"severity": "abort"})}) if e.name == "a" else e
+        for e in root.entities
+    ]
     out = run(path, root.model_copy(update={"entities": entities}), workers=2)
     assert [r["entity"]["name"] for r in out.entity_reports] == ["d.a", "d.b"]
     assert [r["results"]["errors_total"] > 0 for r in out.entity_reports] == [
@@ -185,11 +197,15 @@ def test_a_parallel_run_matches_the_sequential_one(tmp_path: Path) -> None:
         work.mkdir()
         path, root = setup(work, names)
         out = run(path, root, run_id="r", workers=workers)
-        results.append([(r["entity"]["name"], r["results"], r["accepted_output"]["files_written"]) for r in out.entity_reports])  # fmt: skip
+        results.append(
+            [(r["entity"]["name"], r["results"], r["accepted_output"]["files_written"]) for r in out.entity_reports]
+        )
     assert results[0] == results[1]
 
 
-def test_an_interrupt_in_a_worker_stops_new_entities_and_reaches_the_caller(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+def test_an_interrupt_in_a_worker_stops_new_entities_and_reaches_the_caller(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     path, root = setup(tmp_path, ["a", "b", "c"])
     spy = Spy(monkeypatch, dict.fromkeys("abc", 0.2))
 
@@ -220,7 +236,9 @@ def test_an_observer_error_in_a_worker_does_not_stop_the_run(tmp_path: Path) -> 
     assert run(path, root, observer=broken, workers=2).summary["run"]["exit_code"] == 0
 
 
-def tasks(keys: list[set[str]], workers: int, fail: dict[int, float] | None = None) -> tuple[list[int], int, list[tuple[int, int]]]:  # fmt: skip
+def tasks(
+    keys: list[set[str]], workers: int, fail: dict[int, float] | None = None
+) -> tuple[list[int], int, list[tuple[int, int]]]:
     """`run_parallel` over fake entities: the start order, the peak concurrency, and the (index, index) pairs that overlapped."""
     lock = threading.Lock()
     live: set[int] = set()
@@ -264,9 +282,7 @@ def test_a_blocked_entity_does_not_hold_back_the_ones_after_it() -> None:
 
 
 def test_merge_entities_run_one_at_a_time() -> None:
-    _, peak, overlaps = tasks(
-        [{"merge"}, {"merge", "t1"}, {"merge", "t2"}, {"free"}], 4
-    )
+    _, peak, overlaps = tasks([{"merge"}, {"merge", "t1"}, {"merge", "t2"}, {"free"}], 4)
     assert all(3 in p for p in overlaps) and peak <= 2
 
 
@@ -278,9 +294,7 @@ def test_a_failure_stops_the_schedule() -> None:
 def keys_of(tmp_path: Path, text: str) -> list[frozenset[str]]:
     (tmp_path / "config.yml").write_text(text)
     root = parse_config(tmp_path / "config.yml", {})
-    return [
-        exclusive_keys(e, tmp_path, root.storages, root.catalogs) for e in root.entities
-    ]
+    return [exclusive_keys(e, tmp_path, root.storages, root.catalogs) for e in root.entities]
 
 
 def iceberg_entity(
@@ -318,25 +332,35 @@ entities:
 
 
 def test_the_keys_of_two_entities_on_one_iceberg_table_overlap(tmp_path: Path) -> None:
-    a, b, c = keys_of(tmp_path, ICEBERG + iceberg_entity("a", "t") + iceberg_entity("b", "t") + iceberg_entity("c", "other"))  # fmt: skip
+    a, b, c = keys_of(
+        tmp_path, ICEBERG + iceberg_entity("a", "t") + iceberg_entity("b", "t") + iceberg_entity("c", "other")
+    )
     assert a & b and not a & c and not b & c
     assert "merge" not in a
 
 
-def test_the_keys_of_two_entities_on_one_rejected_iceberg_table_overlap(tmp_path: Path) -> None:  # fmt: skip
+def test_the_keys_of_two_entities_on_one_rejected_iceberg_table_overlap(tmp_path: Path) -> None:
     dlq = "{format: iceberg, path: tables/dlq, iceberg: {table: dlq}}"
-    a, b, c = keys_of(tmp_path, ICEBERG + iceberg_entity("a", "t1", rejected=dlq) + iceberg_entity("b", "t2", rejected=dlq) + iceberg_entity("c", "t3"))  # fmt: skip
+    a, b, c = keys_of(
+        tmp_path,
+        ICEBERG
+        + iceberg_entity("a", "t1", rejected=dlq)
+        + iceberg_entity("b", "t2", rejected=dlq)
+        + iceberg_entity("c", "t3"),
+    )
     assert a & b == {"iceberg://polaris/d/dlq"} and not a & c
 
 
 def test_merge_entities_share_a_key(tmp_path: Path) -> None:
-    a, b = keys_of(tmp_path, ICEBERG + iceberg_entity("a", "t1", "merge_scd1") + iceberg_entity("b", "t2", "merge_scd1"))  # fmt: skip
+    a, b = keys_of(
+        tmp_path, ICEBERG + iceberg_entity("a", "t1", "merge_scd1") + iceberg_entity("b", "t2", "merge_scd1")
+    )
     assert a & b == {"merge"}
 
 
 def test_entities_sharing_a_state_file_share_a_key(tmp_path: Path) -> None:
     state = "incremental_mode: file\n    state: {path: ./shared/state.json}"
-    text = "".join(ENTITY.format(name=n, mode="overwrite", target=n, severity="reject", extra=state) for n in "ab")  # fmt: skip
+    text = "".join(ENTITY.format(name=n, mode="overwrite", target=n, severity="reject", extra=state) for n in "ab")
     a, b = keys_of(tmp_path, 'version: "0.3"\ndomains: [{name: d}]\nentities:\n' + text)
     assert a & b and all(f"local://{tmp_path}/shared/state.json" in k for k in (a, b))
 
@@ -365,20 +389,20 @@ def test_a_symlinked_alias_of_an_accepted_path_shares_its_key(tmp_path: Path) ->
     (tmp_path / "out").mkdir()
     (tmp_path / "alias").symlink_to(tmp_path / "out")
     head = 'version: "0.3"\ndomains: [{name: d}]\nentities:\n'
-    a, b, c = keys_of(tmp_path, head + parquet_entity("a", "./out") + parquet_entity("b", "./alias") + parquet_entity("c", "./other"))  # fmt: skip
+    a, b, c = keys_of(
+        tmp_path, head + parquet_entity("a", "./out") + parquet_entity("b", "./alias") + parquet_entity("c", "./other")
+    )
     assert a & b and not a & c
 
 
-def test_a_trailing_slash_on_a_remote_accepted_path_shares_its_key(tmp_path: Path) -> None:  # fmt: skip
-    head = 'version: "0.3"\nstorages:\n  default: local\n  definitions:\n    - {name: local, type: local}\n    - {name: lake, type: s3, bucket: b, region: us-east-1}\ndomains: [{name: d}]\nentities:\n'  # fmt: skip
+def test_a_trailing_slash_on_a_remote_accepted_path_shares_its_key(tmp_path: Path) -> None:
+    head = 'version: "0.3"\nstorages:\n  default: local\n  definitions:\n    - {name: local, type: local}\n    - {name: lake, type: s3, bucket: b, region: us-east-1}\ndomains: [{name: d}]\nentities:\n'
     lake = ", storage: lake"
-    a, b = keys_of(tmp_path, head + parquet_entity("a", "out", lake) + parquet_entity("b", "out/", lake))  # fmt: skip
+    a, b = keys_of(tmp_path, head + parquet_entity("a", "out", lake) + parquet_entity("b", "out/", lake))
     assert a & b
 
 
-def slow_listing(
-    monkeypatch: pytest.MonkeyPatch, fail: tuple[str, ...] = ()
-) -> list[float]:
+def slow_listing(monkeypatch: pytest.MonkeyPatch, fail: tuple[str, ...] = ()) -> list[float]:
     """Each listing sleeps 0.2 s and fails for the names in `fail`; returns the times the listings end."""
     ends: list[float] = []
     real = sys.modules["floe.run"].list_source
@@ -395,7 +419,9 @@ def slow_listing(
     return ends
 
 
-def test_inputs_are_listed_on_the_workers_before_the_first_entity_starts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+def test_inputs_are_listed_on_the_workers_before_the_first_entity_starts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     path, root = setup(tmp_path, list("abcdefgh"))
     ends = slow_listing(monkeypatch)
     starts: list[float] = []
@@ -410,7 +436,7 @@ def test_inputs_are_listed_on_the_workers_before_the_first_entity_starts(tmp_pat
     assert starts[0] - began < 8 * 0.2 / 2
 
 
-def test_the_first_listing_error_in_config_order_is_raised(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+def test_the_first_listing_error_in_config_order_is_raised(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     path, root = setup(tmp_path, list("abcdefgh"))
     slow_listing(monkeypatch, fail=("c", "g"))
     with pytest.raises(FloeRunError, match="c listing failed"):
@@ -422,7 +448,9 @@ def failure_file(tmp_path: Path) -> Path:
 
 
 @pytest.mark.parametrize("workers", [1, 2])
-def test_a_failing_entity_leaves_a_failure_report(workers: int, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+def test_a_failing_entity_leaves_a_failure_report(
+    workers: int, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     path, root = setup(tmp_path, ["a", "b", "c"])
     spy = Spy(monkeypatch, {"a": 0.3} if workers > 1 else {"a": 0}, fail={"b": 0.05})
     with pytest.raises(FloeRunError, match="b failed"):
@@ -443,10 +471,12 @@ def test_a_failing_entity_leaves_a_failure_report(workers: int, tmp_path: Path, 
     assert (tmp_path / "report/d/run_r1/d/a/run.json").exists()
     assert not (tmp_path / "report/d/run_r1/run.summary.json").exists()
     logs = [e for e in spy.events if e["event"] == "log"]
-    assert [e["message"] for e in logs] == [f"run failure report: {run_dir}/run.failure.json"]  # fmt: skip
+    assert [e["message"] for e in logs] == [f"run failure report: {run_dir}/run.failure.json"]
 
 
-def test_a_failure_report_that_cannot_be_written_does_not_mask_the_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+def test_a_failure_report_that_cannot_be_written_does_not_mask_the_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     path, root = setup(tmp_path, ["a", "b"])
     failure_file(tmp_path).mkdir(parents=True)  # a directory where the file goes
     spy = Spy(monkeypatch, fail={"b": 0.01})
@@ -455,14 +485,14 @@ def test_a_failure_report_that_cannot_be_written_does_not_mask_the_error(tmp_pat
     assert not [e for e in spy.events if e["event"] == "log"]
 
 
-def test_a_listing_failure_leaves_a_failure_report(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+def test_a_listing_failure_leaves_a_failure_report(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     path, root = setup(tmp_path, ["a", "b"])
     slow_listing(monkeypatch, fail=("b",))
     with pytest.raises(FloeRunError, match="b listing failed"):
         run(path, root, run_id="r1")
     doc = json.loads(failure_file(tmp_path).read_text())
     assert doc["error"]["message"] == "b listing failed"
-    assert [(e["name"], e["state"]) for e in doc["entities"]] == [("d.a", "not_started"), ("d.b", "not_started")]  # fmt: skip
+    assert [(e["name"], e["state"]) for e in doc["entities"]] == [("d.a", "not_started"), ("d.b", "not_started")]
 
 
 def test_a_successful_run_writes_no_failure_report(tmp_path: Path) -> None:
@@ -472,7 +502,7 @@ def test_a_successful_run_writes_no_failure_report(tmp_path: Path) -> None:
     assert not failure_file(tmp_path).exists()
 
 
-def test_an_interrupted_sequential_run_leaves_a_failure_report(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+def test_an_interrupted_sequential_run_leaves_a_failure_report(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A KeyboardInterrupt is no Exception; the report is still written and the interrupt re-raised."""
     path, root = setup(tmp_path, ["a", "b", "c"])
     spy = Spy(monkeypatch)
@@ -486,10 +516,14 @@ def test_an_interrupted_sequential_run_leaves_a_failure_report(tmp_path: Path, m
         run(path, root, run_id="r1", observer=interrupt)
     doc = json.loads(failure_file(tmp_path).read_text())
     assert doc["error"]["type"] == "KeyboardInterrupt"
-    assert [(e["name"], e["state"]) for e in doc["entities"]] == [("d.a", "completed"), ("d.b", "unknown"), ("d.c", "not_started")]  # fmt: skip
+    assert [(e["name"], e["state"]) for e in doc["entities"]] == [
+        ("d.a", "completed"),
+        ("d.b", "unknown"),
+        ("d.c", "not_started"),
+    ]
 
 
-def test_a_failed_summary_write_leaves_a_failure_report(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+def test_a_failed_summary_write_leaves_a_failure_report(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     path, root = setup(tmp_path, ["a", "b"])
 
     def broken(*_: object, **__: object) -> None:
@@ -500,5 +534,5 @@ def test_a_failed_summary_write_leaves_a_failure_report(tmp_path: Path, monkeypa
         run(path, root, run_id="r1")
     doc = json.loads(failure_file(tmp_path).read_text())
     assert doc["error"]["message"] == "summary store down"
-    assert [(e["name"], e["state"]) for e in doc["entities"]] == [("d.a", "completed"), ("d.b", "completed")]  # fmt: skip
+    assert [(e["name"], e["state"]) for e in doc["entities"]] == [("d.a", "completed"), ("d.b", "completed")]
     assert not (tmp_path / "report/d/run_r1/run.summary.json").exists()

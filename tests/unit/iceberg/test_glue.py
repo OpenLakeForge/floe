@@ -85,13 +85,13 @@ ENTITY = """\
 """
 
 
-def per_domain_config(tmp_path: Path, database: str, *entities: tuple[str, str | None, str | None]) -> Path:  # fmt: skip
+def per_domain_config(tmp_path: Path, database: str, *entities: tuple[str, str | None, str | None]) -> Path:
     """`entities` are (name, domain, namespace); the Glue `database` is the given template."""
-    head = CONFIG.split("entities:")[0].format(mode="").replace("database: sales_silver", f"database: {database!r}")  # fmt: skip
+    head = CONFIG.split("entities:")[0].format(mode="").replace("database: sales_silver", f"database: {database!r}")
     body = "".join(
         ENTITY.format(name=n, domain=f"domain: {d}" if d else "", namespace=f", namespace: {ns}" if ns else "")
         for n, d, ns in entities
-    )  # fmt: skip
+    )
     path = tmp_path / "floe.yml"
     path.write_text(
         head
@@ -104,29 +104,29 @@ def per_domain_config(tmp_path: Path, database: str, *entities: tuple[str, str |
 def targets(path: Path) -> list[tuple[str, str]]:
     root = parse_config(path)
     validate_config(root)
-    found = [resolve_target(root.storages, root.catalogs, path.parent, e) for e in root.entities]  # fmt: skip
+    found = [resolve_target(root.storages, root.catalogs, path.parent, e) for e in root.entities]
     return [(t.namespace, t.location) for t in found]
 
 
 def test_glue_database_domain_token_expands_per_entity(tmp_path: Path) -> None:
-    path = per_domain_config(tmp_path, "dev_{domain}", ("orders", "sales", None), ("ledger", "finance", None))  # fmt: skip
+    path = per_domain_config(tmp_path, "dev_{domain}", ("orders", "sales", None), ("ledger", "finance", None))
     assert targets(path) == [
         ("dev_sales", "s3://silver-bucket/warehouse/iceberg/sales/orders"),
         ("dev_finance", "s3://silver-bucket/warehouse/iceberg/finance/ledger"),
     ]  # the location keeps the plain namespace, never the template
 
 
-def test_glue_database_domain_token_uses_the_namespace_over_the_domain(tmp_path: Path) -> None:  # fmt: skip
-    path = per_domain_config(tmp_path, "dev_{domain}_silver", ("orders", "sales", "Sales EU"))  # fmt: skip
-    assert targets(path) == [("dev_sales_eu_silver", "s3://silver-bucket/warehouse/iceberg/sales_eu/orders")]  # fmt: skip
+def test_glue_database_domain_token_uses_the_namespace_over_the_domain(tmp_path: Path) -> None:
+    path = per_domain_config(tmp_path, "dev_{domain}_silver", ("orders", "sales", "Sales EU"))
+    assert targets(path) == [("dev_sales_eu_silver", "s3://silver-bucket/warehouse/iceberg/sales_eu/orders")]
 
 
 def test_glue_database_without_the_token_is_unchanged(tmp_path: Path) -> None:
-    path = per_domain_config(tmp_path, "fixed", ("orders", "sales", None), ("ledger", "finance", None))  # fmt: skip
+    path = per_domain_config(tmp_path, "fixed", ("orders", "sales", None), ("ledger", "finance", None))
     assert [db for db, _ in targets(path)] == ["fixed", "fixed"]
 
 
-def test_glue_database_domain_token_needs_a_namespace_or_domain(tmp_path: Path) -> None:  # fmt: skip
+def test_glue_database_domain_token_needs_a_namespace_or_domain(tmp_path: Path) -> None:
     path = per_domain_config(tmp_path, "dev_{domain}", ("orders", None, None))
     with pytest.raises(FloeConfigError) as err:
         validate_config(parse_config(path))
@@ -157,16 +157,20 @@ class _NoNamespace:
 def test_missing_glue_database_is_not_created_when_disabled() -> None:
     with pytest.raises(FloeRunError) as err:
         ensure_table(
-            cast(Catalog, _NoNamespace()), "sales_silver", "orders", Schema(), "orders",
+            cast(Catalog, _NoNamespace()),
+            "sales_silver",
+            "orders",
+            Schema(),
+            "orders",
             create_namespace=False,
-        )  # fmt: skip
+        )
     assert str(err.value) == (
         "entity.name=orders iceberg namespace sales_silver does not exist and create_database_if_missing is false"
     )
 
 
 def test_glue_merges_are_rejected_at_validate(tmp_path: Path) -> None:
-    with pytest.raises(FloeConfigError, match="sink.write_mode=merge_scd1 requires a rest catalog"):  # fmt: skip
+    with pytest.raises(FloeConfigError, match="sink.write_mode=merge_scd1 requires a rest catalog"):
         validate_config(parse_config(config(tmp_path, "merge_scd1")))
     root = parse_config(config(tmp_path))
     assert root.catalogs is not None
@@ -181,5 +185,8 @@ def test_glue_catalog_survives_the_manifest(tmp_path: Path) -> None:
     assert root.catalogs is not None
     [glue] = root.catalogs.definitions
     assert (glue.type, glue.region, glue.database, glue.create_database_if_missing) == (
-        "glue", "eu-west-1", "sales_silver", False,
-    )  # fmt: skip
+        "glue",
+        "eu-west-1",
+        "sales_silver",
+        False,
+    )

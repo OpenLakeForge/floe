@@ -19,9 +19,12 @@ from floe.checks.unique import UniqueTracker, resolve_unique_keys
 
 CASE = Path(__file__).parents[3] / "conformance" / "unique_pii"
 COLUMNS = {
-    "customer_id": "int64", "email": "string", "region": "string",
-    "order_no": "int64", "amount": "number",
-}  # fmt: skip
+    "customer_id": "int64",
+    "email": "string",
+    "region": "string",
+    "order_no": "int64",
+    "amount": "number",
+}
 KEYS = [["customer_id"], ["region", "order_no"]]
 
 
@@ -35,40 +38,26 @@ def run_case() -> tuple[list[pl.DataFrame], UniqueTracker]:
         masks = raw.select(c[1] for c in casts)
         checks = [not_null_check(typed, n, "reject") for n in ("customer_id", "amount")]
         checks += [
-            RowCheck(
-                "cast_error", n, CAST_ERROR_MESSAGE, masks[f"_e_cast_{n}"], "reject"
-            )
+            RowCheck("cast_error", n, CAST_ERROR_MESSAGE, masks[f"_e_cast_{n}"], "reject")
             for n, k in COLUMNS.items()
             if k != "string"
         ]
-        rejected.append(
-            split_rows(
-                typed, checks + tracker.check(typed, reject_mask(checks, typed.height))
-            )[1]
-        )
+        rejected.append(split_rows(typed, checks + tracker.check(typed, reject_mask(checks, typed.height)))[1])
     return rejected, tracker
 
 
 def test_unique_pii_case_matches_the_recorded_rejected_rows() -> None:
     rejected, _ = run_case()
     for frame, name in zip(rejected, ("part-UUID.csv", "part-UUID-2.csv"), strict=True):
-        expected = pl.read_csv(
-            CASE / "expected" / "rejected" / "orders" / name, infer_schema=False
-        )
+        expected = pl.read_csv(CASE / "expected" / "rejected" / "orders" / name, infer_schema=False)
         assert frame["__floe_errors"].to_list() == expected["__floe_errors"].to_list()
-        assert frame["__floe_row_index"].cast(pl.String).to_list() == (
-            expected["__floe_row_index"].to_list()
-        )
+        assert frame["__floe_row_index"].cast(pl.String).to_list() == (expected["__floe_row_index"].to_list())
     assert [f.height for f in rejected] == [4, 6]
 
 
 def test_unique_pii_case_matches_the_recorded_report_samples() -> None:
     _, tracker = run_case()
-    report = json.loads(
-        (
-            CASE / "expected/reports/report/spike/run_ID/spike/orders/run.json"
-        ).read_text()
-    )
+    report = json.loads((CASE / "expected/reports/report/spike/run_ID/spike/orders/run.json").read_text())
     got = [
         {
             "columns": r.columns,
@@ -77,10 +66,7 @@ def test_unique_pii_case_matches_the_recorded_report_samples() -> None:
         }
         for r in tracker.results()
     ]
-    want = [
-        {k: c[k] for k in ("columns", "duplicates_count", "samples")}
-        for c in report["unique_constraints"]
-    ]
+    want = [{k: c[k] for k in ("columns", "duplicates_count", "samples")} for c in report["unique_constraints"]]
     assert got == want
 
 
@@ -99,9 +85,7 @@ def test_null_keys_are_skipped_and_ties_sort_on_the_typed_key() -> None:
 
 def test_resolve_unique_keys_matches_rust() -> None:
     assert resolve_unique_keys(None, [" b", ""]) == [["b", ""]]
-    assert resolve_unique_keys([["a", "b"], [" a", "b "], []], ["a", "b"]) == [
-        ["a", "b"]
-    ]
+    assert resolve_unique_keys([["a", "b"], [" a", "b "], []], ["a", "b"]) == [["a", "b"]]
 
 
 def test_key_columns_named_like_temporaries_or_selectors_stay_literal() -> None:
@@ -124,10 +108,7 @@ def test_float_samples_use_rust_display() -> None:
 
 def test_float_keys_compare_by_bits() -> None:
     # Rust `UniqueKey::F64` compares `to_bits()`: 0.0 and -0.0 differ, as do NaN payloads
-    quiet, payload = (
-        struct.unpack("<d", struct.pack("<Q", bits))[0]
-        for bits in (0x7FF8 << 48, 0x7FF8 << 48 | 1)
-    )
+    quiet, payload = (struct.unpack("<d", struct.pack("<Q", bits))[0] for bits in (0x7FF8 << 48, 0x7FF8 << 48 | 1))
     tracker = UniqueTracker([["f"]], "reject")
     df = pl.DataFrame({"f": [0.0, -0.0, quiet, payload, 0.0, quiet]})
     assert tracker.check(df)[0].mask.to_list() == [False] * 4 + [True] * 2
@@ -148,9 +129,7 @@ def test_string_ties_sort_by_code_point() -> None:
 
 
 def test_datetime_samples_print_the_fraction_only_when_not_zero() -> None:
-    raw = pl.DataFrame(
-        {"t": ["2024-01-01T12:34:56.123"] * 2 + ["2024-01-02T00:00:00"] * 2}
-    )
+    raw = pl.DataFrame({"t": ["2024-01-01T12:34:56.123"] * 2 + ["2024-01-02T00:00:00"] * 2})
     typed, _ = cast_column("t", "datetime")
     tracker = UniqueTracker([["t"]], "reject")
     tracker.check(raw.with_columns(typed))
@@ -160,18 +139,12 @@ def test_datetime_samples_print_the_fraction_only_when_not_zero() -> None:
 
 def test_all_null_files_neither_fail_nor_remember_keys() -> None:
     tracker = UniqueTracker([["k"]], "reject")
-    assert (
-        tracker.check(pl.DataFrame({"k": [None, None]}))[0].mask.to_list()
-        == [False] * 2
-    )
+    assert tracker.check(pl.DataFrame({"k": [None, None]}))[0].mask.to_list() == [False] * 2
     assert tracker.check(pl.DataFrame({"k": ["a", "a"]}))[0].mask.to_list() == [
         False,
         True,
     ]
-    assert (
-        tracker.check(pl.DataFrame({"k": [None, None]}))[0].mask.to_list()
-        == [False] * 2
-    )
+    assert tracker.check(pl.DataFrame({"k": [None, None]}))[0].mask.to_list() == [False] * 2
 
 
 def test_seeded_keys_count_as_target_duplicates() -> None:
@@ -212,7 +185,7 @@ def test_a_row_rejected_by_one_unique_constraint_claims_no_key_in_another() -> N
     by_id, by_code = tracker.check(df)
     assert by_id.mask.to_list() == [False, True, False]
     assert by_code.mask.to_list() == [False, False, False]
-    assert tracker.check(pl.DataFrame({"id": ["C"], "code": ["Y"]}))[1].mask.to_list() == [True]  # fmt: skip
+    assert tracker.check(pl.DataFrame({"id": ["C"], "code": ["Y"]}))[1].mask.to_list() == [True]
 
 
 def test_a_later_row_sees_only_the_keys_of_accepted_earlier_rows() -> None:
@@ -228,8 +201,10 @@ def test_a_rejected_row_is_flagged_by_every_key_an_accepted_earlier_row_holds() 
     """Row 4 repeats id A of row 1 and code Y of row 3, both accepted; chunking changes nothing."""
     rows = {"id": ["A", "A", "B", "A"], "code": ["X", "Y", "Y", "Y"]}
     whole = UniqueTracker([["id"], ["code"]], "reject").check(pl.DataFrame(rows))
-    assert [c.mask.to_list() for c in whole] == [[False, True, False, True], [False, False, False, True]]  # fmt: skip
+    assert [c.mask.to_list() for c in whole] == [[False, True, False, True], [False, False, False, True]]
     split = UniqueTracker([["id"], ["code"]], "reject")
     head = split.check(pl.DataFrame(rows)[:3])
     tail = split.check(pl.DataFrame(rows)[3:])
-    assert [h.mask.to_list() + t.mask.to_list() for h, t in zip(head, tail, strict=True)] == [c.mask.to_list() for c in whole]  # fmt: skip
+    assert [h.mask.to_list() + t.mask.to_list() for h, t in zip(head, tail, strict=True)] == [
+        c.mask.to_list() for c in whole
+    ]

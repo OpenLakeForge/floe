@@ -41,44 +41,38 @@ def check_case(
 ) -> tuple[pl.DataFrame, pl.DataFrame]:
     """Runs the checks of a case; returns `(rejected, expected)` without the unique-error rows."""
     names = [name for name, _ in columns]
-    read = pl.read_csv(
-        CONFORMANCE / case / "in" / input_file, separator=separator, infer_schema=False
-    )
-    raw = read.select(
-        pl.col(n) if n in read.columns else pl.lit(None, pl.String).alias(n)
-        for n in names
-    )
+    read = pl.read_csv(CONFORMANCE / case / "in" / input_file, separator=separator, infer_schema=False)
+    raw = read.select(pl.col(n) if n in read.columns else pl.lit(None, pl.String).alias(n) for n in names)
     typed_columns = [(n, kind) for n, kind in columns if kind != "string"]
     casts = [cast_column(n, kind) for n, kind in typed_columns]
     typed = raw.with_columns(c[0] for c in casts)
     masks = raw.select(c[1] for c in casts)
     checks = [not_null_check(typed, n, "reject") for n in required] + [
-        RowCheck("cast_error", n, CAST_ERROR_MESSAGE, masks[f"_e_cast_{n}"], "reject")
-        for n, _ in typed_columns
+        RowCheck("cast_error", n, CAST_ERROR_MESSAGE, masks[f"_e_cast_{n}"], "reject") for n, _ in typed_columns
     ]
     _, rejected, _ = split_rows(typed, checks)
-    expected = pl.read_csv(
-        CONFORMANCE / case / "expected" / "rejected" / expected_file, infer_schema=False
-    )
+    expected = pl.read_csv(CONFORMANCE / case / "expected" / "rejected" / expected_file, infer_schema=False)
     no_unique = pl.col("__floe_errors").str.contains('"rule":"unique"').not_()
     return rejected.filter(no_unique), expected.filter(no_unique)
 
 
 def assert_same_errors(rejected: pl.DataFrame, expected: pl.DataFrame) -> None:
     assert rejected["__floe_errors"].to_list() == expected["__floe_errors"].to_list()
-    assert rejected["__floe_row_index"].cast(pl.String).to_list() == (
-        expected["__floe_row_index"].to_list()
-    )
+    assert rejected["__floe_row_index"].cast(pl.String).to_list() == (expected["__floe_row_index"].to_list())
 
 
 def test_casts_case_matches_rust_rejected_rows() -> None:
     columns = [
-        ("id", "string"), ("qty", "int64"), ("price", "number"), ("active", "boolean"),
-        ("day", "date"), ("ts", "datetime"), ("small", "int32"), ("note", "string"),
-    ]  # fmt: skip
-    rejected, expected = check_case(
-        "casts", "casts.csv", "casts/part-UUID.csv", columns, ["id", "qty"]
-    )
+        ("id", "string"),
+        ("qty", "int64"),
+        ("price", "number"),
+        ("active", "boolean"),
+        ("day", "date"),
+        ("ts", "datetime"),
+        ("small", "int32"),
+        ("note", "string"),
+    ]
+    rejected, expected = check_case("casts", "casts.csv", "casts/part-UUID.csv", columns, ["id", "qty"])
     assert expected.height == 18
     assert_same_errors(rejected, expected)
     assert rejected["id"].to_list() == expected["id"].to_list()
@@ -98,9 +92,13 @@ def test_not_null_case_matches_rust_rejected_rows() -> None:
 
 def test_primary_key_case_matches_rust_rejected_rows() -> None:
     columns = [
-        ("tenant", "string"), ("code", "int64"), ("phone", "string"),
-        ("score", "number"), ("signup", "date"), ("missing_col", "string"),
-    ]  # fmt: skip
+        ("tenant", "string"),
+        ("code", "int64"),
+        ("phone", "string"),
+        ("score", "number"),
+        ("signup", "date"),
+        ("missing_col", "string"),
+    ]
     rejected, expected = check_case(
         "mismatch",
         "customers.csv",
@@ -115,9 +113,12 @@ def test_primary_key_case_matches_rust_rejected_rows() -> None:
 
 def test_unique_pii_case_matches_rust_rejected_rows() -> None:
     columns = [
-        ("customer_id", "int64"), ("email", "string"), ("region", "string"),
-        ("order_no", "int64"), ("amount", "number"),
-    ]  # fmt: skip
+        ("customer_id", "int64"),
+        ("email", "string"),
+        ("region", "string"),
+        ("order_no", "int64"),
+        ("amount", "number"),
+    ]
     rejected, expected = check_case(
         "unique_pii",
         "a.csv",
@@ -159,7 +160,7 @@ def test_split_rows_keeps_source_row_index_and_column_order() -> None:
     assert rejected["__floe_errors"].null_count() == 0
 
 
-def test_split_rows_rejects_only_on_a_reject_level_failure_and_lists_warn_ones_too() -> None:  # fmt: skip
+def test_split_rows_rejects_only_on_a_reject_level_failure_and_lists_warn_ones_too() -> None:
     df = pl.DataFrame({"id": ["a", "b", "c"]})
     checks = [
         RowCheck("not_null", "id", "w", pl.Series([False, True, True]), "warn"),
@@ -167,7 +168,7 @@ def test_split_rows_rejects_only_on_a_reject_level_failure_and_lists_warn_ones_t
     ]
     accepted, rejected, warned = split_rows(df, checks, "text")
     assert accepted["id"].to_list() == ["a", "b"]
-    assert rejected.select("id", "__floe_errors").rows() == [("c", '"not_null:id w; unique:id r"')]  # fmt: skip
+    assert rejected.select("id", "__floe_errors").rows() == [("c", '"not_null:id w; unique:id r"')]
     assert warned.rows() == [(1, '"not_null:id w"')]
 
 
@@ -196,9 +197,7 @@ def test_split_rows_when_no_check_fires_matches_a_rejected_row_schema() -> None:
 
 
 def test_error_entry_escapes_like_rust() -> None:
-    assert error_entry('we"ird\\', "c\n", "m\t\r") == (
-        '{"rule":"we\\"ird\\\\","column":"c\\n","message":"m\\t\\r"}'
-    )
+    assert error_entry('we"ird\\', "c\n", "m\t\r") == ('{"rule":"we\\"ird\\\\","column":"c\\n","message":"m\\t\\r"}')
     df = pl.DataFrame({'a"b': [None]})
     assert error_column(1, [not_null_check(df, 'a"b', "reject")]).to_list() == [
         '[{"rule":"not_null","column":"a\\"b","message":"required value missing"}]'
@@ -248,9 +247,7 @@ def test_error_entry_escapes_every_control_character() -> None:
         ),
     ],
 )
-def test_formatters_match_rust(
-    formatter: Formatter, sources: dict[str, str] | None, expected: str
-) -> None:
+def test_formatters_match_rust(formatter: Formatter, sources: dict[str, str] | None, expected: str) -> None:
     df = pl.DataFrame({"id": [None]}, schema={"id": pl.String})
     checks = [
         not_null_check(df, "id", "reject"),
@@ -277,9 +274,7 @@ def test_1509_errors_name_the_output_column_not_its_source() -> None:
             ("qty", "id"),
         ),
         # a column literally named `[qty]` is not a composite key: no rename inside it
-        RowCheck(
-            "cast_error", "[qty]", CAST_ERROR_MESSAGE, pl.Series([True]), "reject"
-        ),
+        RowCheck("cast_error", "[qty]", CAST_ERROR_MESSAGE, pl.Series([True]), "reject"),
     ]
     names = {"qty": "quantity"}
     entries = json.loads(error_column(1, checks, "json", {"qty": "qty"}, names)[0])

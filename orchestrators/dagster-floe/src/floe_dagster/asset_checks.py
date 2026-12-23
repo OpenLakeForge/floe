@@ -40,8 +40,12 @@ def policy_metadata(policy: object) -> dict[str, Any]:
     """`floe/<key>` for the rejection-threshold keys of a report's `policy` block; absent keys add nothing."""
     if not isinstance(policy, Mapping):
         return {}
-    wrap = {"max_rejection_rate": MetadataValue.float, "rejection_rate": MetadataValue.float, "max_rejection_rate_exceeded": MetadataValue.bool}  # fmt: skip
-    return {f"floe/{k}": w(policy[k]) for k, w in wrap.items() if isinstance(policy.get(k), (bool, int, float))}  # fmt: skip
+    wrap = {
+        "max_rejection_rate": MetadataValue.float,
+        "rejection_rate": MetadataValue.float,
+        "max_rejection_rate_exceeded": MetadataValue.bool,
+    }
+    return {f"floe/{k}": w(policy[k]) for k, w in wrap.items() if isinstance(policy.get(k), (bool, int, float))}
 
 
 @dataclass(frozen=True)
@@ -275,7 +279,7 @@ def _make_file_status_check_result(
     if ctx.run_status in _TERMINAL_RUN_STATUSES:
         description = f"Floe run status is {ctx.run_status}; treating file status check as failed."
     if isinstance(ctx.policy, Mapping) and ctx.policy.get("max_rejection_rate_exceeded") is True:
-        description += f" Rejection rate {ctx.policy.get('rejection_rate')} exceeds max_rejection_rate {ctx.policy.get('max_rejection_rate')}."  # fmt: skip
+        description += f" Rejection rate {ctx.policy.get('rejection_rate')} exceeds max_rejection_rate {ctx.policy.get('max_rejection_rate')}."
 
     return AssetCheckResult(
         asset_key=list(ctx.asset_key),

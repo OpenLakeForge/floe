@@ -16,9 +16,7 @@ CONFIG = REPO / "example/standalone/config.yml"
 PROFILE = REPO / "example/profiles/dev.yml"
 
 
-def floe(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], *args: str
-) -> tuple[int, str, str]:
+def floe(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], *args: str) -> tuple[int, str, str]:
     monkeypatch.setattr(sys, "argv", ["floe", *args])
     code = main()
     out, err = capsys.readouterr()
@@ -47,21 +45,15 @@ def test_validate_default_output_is_human_text(
 def test_validate_with_profile_includes_profile_in_next_command(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    code, out, _ = floe(
-        monkeypatch, capsys, "validate", "-c", str(CONFIG), "--profile", str(PROFILE)
-    )
+    code, out, _ = floe(monkeypatch, capsys, "validate", "-c", str(CONFIG), "--profile", str(PROFILE))
     assert code == 0
-    assert out.endswith(
-        f"Next: floe run -c {os.path.realpath(CONFIG)} -p {os.path.realpath(PROFILE)}\n"
-    )
+    assert out.endswith(f"Next: floe run -c {os.path.realpath(CONFIG)} -p {os.path.realpath(PROFILE)}\n")
 
 
 def test_validate_with_output_flag_is_rejected(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    code, _, err = floe(
-        monkeypatch, capsys, "validate", "-c", str(CONFIG), "--output", "json"
-    )
+    code, _, err = floe(monkeypatch, capsys, "validate", "-c", str(CONFIG), "--output", "json")
     assert code == 64  # EX_USAGE: 2 is an aborted run
     assert err.startswith("error: unexpected argument '--output' found\n")
 
@@ -69,11 +61,17 @@ def test_validate_with_output_flag_is_rejected(
 @pytest.mark.parametrize(
     ("argv", "message"),
     [
-        (("state", "inspect", "-c", "x.yml"), "floe state inspect: error: the following arguments are required: --entity\n"),
-        (("maintain", "-c", "x.yml", "--retain-last", "two"), "floe maintain: error: argument --retain-last: invalid int value: 'two'\n"),
+        (
+            ("state", "inspect", "-c", "x.yml"),
+            "floe state inspect: error: the following arguments are required: --entity\n",
+        ),
+        (
+            ("maintain", "-c", "x.yml", "--retain-last", "two"),
+            "floe maintain: error: argument --retain-last: invalid int value: 'two'\n",
+        ),
         (("nope",), "floe: error: argument command: invalid choice: 'nope'"),
     ],
-)  # fmt: skip
+)
 def test_a_usage_error_exits_64_not_the_aborted_code(
     argv: tuple[str, ...],
     message: str,
@@ -93,7 +91,7 @@ def test_validate_invalid_config_sets_exit_1_and_error_text(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     (tmp_path / "invalid.yml").write_text('version: "0.2"\nentities: []\n')
-    code, _, err = floe(monkeypatch, capsys, "validate", "-c", str(tmp_path / "invalid.yml"))  # fmt: skip
+    code, _, err = floe(monkeypatch, capsys, "validate", "-c", str(tmp_path / "invalid.yml"))
     assert code == 1
     assert err.startswith("Error: ")
 
@@ -103,9 +101,7 @@ def test_validate_profile_only_output_is_human_text(
 ) -> None:
     code, out, _ = floe(monkeypatch, capsys, "validate", "--profile", str(PROFILE))
     assert code == 0
-    assert (
-        out == "Profile valid: dev\nSchema: floe/v1/EnvironmentProfile\nCatalogs: 0\n"
-    )
+    assert out == "Profile valid: dev\nSchema: floe/v1/EnvironmentProfile\nCatalogs: 0\n"
 
 
 def test_validate_without_config_or_profile_fails(
@@ -113,15 +109,13 @@ def test_validate_without_config_or_profile_fails(
 ) -> None:
     code, _, err = floe(monkeypatch, capsys, "validate")
     assert code == 1
-    assert err == "Error: floe validate requires --config unless --profile is provided\n"  # fmt: skip
+    assert err == "Error: floe validate requires --config unless --profile is provided\n"
 
 
 def test_validate_checks_the_entity_selection(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    code, _, err = floe(
-        monkeypatch, capsys, "validate", "-c", str(CONFIG), "--entities", "orders,zz"
-    )
+    code, _, err = floe(monkeypatch, capsys, "validate", "-c", str(CONFIG), "--entities", "orders,zz")
     assert code == 1
     assert err == "Error: entities not found: zz\n"
 
@@ -129,21 +123,14 @@ def test_validate_checks_the_entity_selection(
 def test_validate_accepts_the_tutorial_example_config(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    code, _, err = floe(
-        monkeypatch, capsys, "validate", "-c", str(REPO / "example/config.yml")
-    )
+    code, _, err = floe(monkeypatch, capsys, "validate", "-c", str(REPO / "example/config.yml"))
     assert (code, err) == (0, "")
 
 
-def test_validate_remote_config_is_refused(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_validate_remote_config_is_refused(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     code, _, err = floe(monkeypatch, capsys, "validate", "-c", "s3://b/config.yml")
     assert code == 1
-    assert (
-        err
-        == "Error: s3://b/config.yml: a config must be a local path; download it first\n"
-    )
+    assert err == "Error: s3://b/config.yml: a config must be a local path; download it first\n"
 
 
 def test_a_cli_usage_error_carries_a_code() -> None:
@@ -162,7 +149,7 @@ entities:
     policy: {severity: warn}
     schema: {columns: [{name: id, type: string}]}
 """
-ARCHIVE_WARNING = "warn: entity.name=orders sink.archive deletes source files under profile dev; turn it off when the source is shared or read-only\n"  # fmt: skip
+ARCHIVE_WARNING = "warn: entity.name=orders sink.archive deletes source files under profile dev; turn it off when the source is shared or read-only\n"
 
 
 @pytest.mark.parametrize("command", ["validate", "run"])
@@ -177,11 +164,13 @@ def test_1668_an_archive_under_a_profile_warns(
     (tmp_path / "in").mkdir()
     (tmp_path / "in/a.csv").write_text("id\n1\n")
     (tmp_path / "config.yml").write_text(ARCHIVE_CONFIG)
-    (tmp_path / "p.yml").write_text("apiVersion: floe/v1\nkind: EnvironmentProfile\nmetadata: {name: dev}\n")  # fmt: skip
+    (tmp_path / "p.yml").write_text("apiVersion: floe/v1\nkind: EnvironmentProfile\nmetadata: {name: dev}\n")
     extra = ["--dry-run"] if command == "run" else []
-    code, _, err = floe(monkeypatch, capsys, command, "-c", str(tmp_path / "config.yml"), *extra)  # fmt: skip
+    code, _, err = floe(monkeypatch, capsys, command, "-c", str(tmp_path / "config.yml"), *extra)
     assert code == 0
     assert "sink.archive" not in err
-    code, _, err = floe(monkeypatch, capsys, command, "-c", str(tmp_path / "config.yml"), "-p", str(tmp_path / "p.yml"), *extra)  # fmt: skip
+    code, _, err = floe(
+        monkeypatch, capsys, command, "-c", str(tmp_path / "config.yml"), "-p", str(tmp_path / "p.yml"), *extra
+    )
     assert code == 0
     assert ARCHIVE_WARNING in err

@@ -24,8 +24,7 @@ def test_pattern_error_text() -> None:
     with pytest.raises(PatternError) as e:
         Pattern("a/**b")
     assert str(e.value) == (
-        "Pattern syntax error near position 4: "
-        "recursive wildcards must form a single path component"
+        "Pattern syntax error near position 4: recursive wildcards must form a single path component"
     )
     assert e.value.msg == "recursive wildcards must form a single path component"
     with pytest.raises(
@@ -217,8 +216,13 @@ def test_walker_order_and_relative_paths(tree: Path) -> None:
     assert glob("*/*.csv") == [".h/5.csv", "a/1.csv", "d/4.csv"]
     assert glob("./a/*") == ["a/1.csv", "a/b"]
     assert glob("**/*.csv") == [
-        ".h/5.csv", "a/1.csv", "a/b/2.csv", "a/b/c/3.csv", "d/4.csv", "z.csv",
-    ]  # fmt: skip
+        ".h/5.csv",
+        "a/1.csv",
+        "a/b/2.csv",
+        "a/b/c/3.csv",
+        "d/4.csv",
+        "z.csv",
+    ]
     assert glob("a/**") == ["a/b", "a/b/c"]  # trailing ** yields directories only
     assert glob("a/b/2.csv") == ["a/b/2.csv"]
     assert glob("missing/*") == []
@@ -268,9 +272,7 @@ def test_unreadable_dir_under_double_star_raises(locked: Path) -> None:
 
 @unix_only
 def test_unreadable_sibling_under_star_raises(locked: Path) -> None:
-    with pytest.raises(
-        FloeError, match="^attempting to read `a` resulted in an error: "
-    ):
+    with pytest.raises(FloeError, match="^attempting to read `a` resulted in an error: "):
         glob("*/*.csv")
 
 

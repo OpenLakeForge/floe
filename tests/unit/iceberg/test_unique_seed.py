@@ -117,17 +117,9 @@ class _Commits:
         )
 
 
-def local_table(
-    tmp: Path, rows: Sequence[Row], partitioned: bool, schema: Schema = SCHEMA
-) -> Table:
-    spec = (
-        PartitionSpec(PartitionField(1, 1000, BucketTransform(4), "id_bucket"))
-        if partitioned
-        else PartitionSpec()
-    )
-    metadata = new_table_metadata(
-        schema, spec, UNSORTED_SORT_ORDER, f"file://{tmp}", {}
-    )
+def local_table(tmp: Path, rows: Sequence[Row], partitioned: bool, schema: Schema = SCHEMA) -> Table:
+    spec = PartitionSpec(PartitionField(1, 1000, BucketTransform(4), "id_bucket")) if partitioned else PartitionSpec()
+    metadata = new_table_metadata(schema, spec, UNSORTED_SORT_ORDER, f"file://{tmp}", {})
     table = Table(
         ("ns", "history"),
         metadata,
@@ -145,18 +137,14 @@ def frame(rows: Sequence[Row]) -> pl.DataFrame:
     return pl.DataFrame(rows, schema=schema, orient="row")
 
 
-def reference(
-    history: Sequence[Row], incoming: Sequence[Row], cols: Sequence[str]
-) -> dict[int, str]:
+def reference(history: Sequence[Row], incoming: Sequence[Row], cols: Sequence[str]) -> dict[int, str]:
     """Brute force (`reference.py`): Rust's tracker, floats keyed by their bits."""
 
     def key(row: Row) -> tuple[object, ...] | None:
         values = [row[NAMES.index(c)] for c in cols]
         if any(v is None for v in values):
             return None
-        return tuple(
-            struct.pack("<d", v) if isinstance(v, float) else v for v in values
-        )
+        return tuple(struct.pack("<d", v) if isinstance(v, float) else v for v in values)
 
     seeded = {k for row in history if (k := key(row)) is not None}
     seen, flagged = set(seeded), dict[int, str]()
@@ -170,9 +158,7 @@ def reference(
     return flagged
 
 
-def seed_from_table(
-    tracker: UniqueTracker, table: Table, batch: pl.DataFrame, stored: Mapping[str, str]
-) -> None:
+def seed_from_table(tracker: UniqueTracker, table: Table, batch: pl.DataFrame, stored: Mapping[str, str]) -> None:
     """What a run does per entity: cache the table's key columns, then seed from the cache."""
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "keys.parquet"
@@ -180,9 +166,7 @@ def seed_from_table(
             seed_from_history(tracker, pl.scan_parquet(path), batch, stored)
 
 
-def check(
-    table: Table, incoming: Sequence[Row], cols: Sequence[str]
-) -> tuple[list[int], int]:
+def check(table: Table, incoming: Sequence[Row], cols: Sequence[str]) -> tuple[list[int], int]:
     """The flagged rows and how many of them hit the target, as `UniqueTracker` reports them."""
     tracker = UniqueTracker([list(cols)], "reject")
     batch = frame(incoming)
@@ -197,9 +181,7 @@ def expect(flagged: dict[int, str]) -> tuple[list[int], int]:
 
 @pytest.mark.parametrize("partitioned", [False, True])
 @pytest.mark.parametrize("cols", list(EXPECTED))
-def test_golden_fixture(
-    tmp_path: Path, cols: tuple[str, ...], partitioned: bool
-) -> None:
+def test_golden_fixture(tmp_path: Path, cols: tuple[str, ...], partitioned: bool) -> None:
     assert reference(HISTORY, INCOMING, cols) == EXPECTED[cols]
     table = local_table(tmp_path, HISTORY, partitioned)
     assert check(table, INCOMING, cols) == expect(EXPECTED[cols])
@@ -226,9 +208,7 @@ def test_random_fixtures_match_the_brute_force(tmp_path: Path, seed: int) -> Non
     history, incoming = random_rows(rng, 600), random_rows(rng, 400)
     table = local_table(tmp_path, history, partitioned=seed == 0)
     for cols in CONSTRAINTS:
-        assert check(table, incoming, cols) == expect(
-            reference(history, incoming, cols)
-        ), cols
+        assert check(table, incoming, cols) == expect(reference(history, incoming, cols)), cols
 
 
 def test_stored_names_are_scanned_and_renamed_back(tmp_path: Path) -> None:
@@ -307,11 +287,15 @@ def add_delete_file(
     path = tmp / f"delete-{uuid.uuid4()}.parquet"
     pq.write_table(rows, path)
     delete = DataFile.from_args(
-        content=content, file_path=str(path), file_format=FileFormat.PARQUET,
-        partition=Record(), record_count=rows.num_rows,
-        file_size_in_bytes=path.stat().st_size, equality_ids=equality_ids,
+        content=content,
+        file_path=str(path),
+        file_format=FileFormat.PARQUET,
+        partition=Record(),
+        record_count=rows.num_rows,
+        file_size_in_bytes=path.stat().st_size,
+        equality_ids=equality_ids,
         _table_format_version=2,
-    )  # fmt: skip
+    )
     delete.spec_id = 0
     with table.transaction() as tx, tx.update_snapshot().fast_append() as snap:
         process = snap._process_manifests  # pyright: ignore[reportPrivateUsage] -- the only hook to add a manifest
@@ -319,33 +303,35 @@ def add_delete_file(
         def with_deletes(manifests: list[ManifestFile]) -> list[ManifestFile]:
             out = table.io.new_output(str(tmp / f"deletes-{uuid.uuid4()}.avro"))
             snapshot_id = snap._snapshot_id  # pyright: ignore[reportPrivateUsage] -- the snapshot being written
-            with _DeletesWriter(PartitionSpec(), SCHEMA, out, snapshot_id, "deflate") as writer:  # fmt: skip
-                writer.add(ManifestEntry.from_args(status=ManifestEntryStatus.ADDED, snapshot_id=snapshot_id, data_file=delete))  # fmt: skip
+            with _DeletesWriter(PartitionSpec(), SCHEMA, out, snapshot_id, "deflate") as writer:
+                writer.add(
+                    ManifestEntry.from_args(status=ManifestEntryStatus.ADDED, snapshot_id=snapshot_id, data_file=delete)
+                )
             return process(manifests) + [writer.to_manifest_file()]
 
         snap._process_manifests = with_deletes  # pyright: ignore[reportPrivateUsage, reportAttributeAccessIssue] -- see above
 
 
 def _field(name: str, kind: pa.DataType, field_id: int) -> pa.Field:
-    return pa.field(name, kind, nullable=False, metadata={"PARQUET:field_id": str(field_id)})  # fmt: skip
+    return pa.field(name, kind, nullable=False, metadata={"PARQUET:field_id": str(field_id)})
 
 
 def test_rows_removed_by_a_positional_delete_are_not_seeded(tmp_path: Path) -> None:
     """DuckDB merges write positional deletes: a deleted key is not a target duplicate."""
-    table = local_table(tmp_path, [(1, "a", 1, 0.0), (2, "a", 2, 0.0)], partitioned=False)  # fmt: skip
+    table = local_table(tmp_path, [(1, "a", 1, 0.0), (2, "a", 2, 0.0)], partitioned=False)
     (task,) = table.scan().plan_files()
-    position = pa.schema([_field("file_path", pa.string(), 2147483546), _field("pos", pa.int64(), 2147483545)])  # fmt: skip
-    deletes = pa.table({"file_path": [task.file.file_path], "pos": [1]}, schema=position)  # fmt: skip
+    position = pa.schema([_field("file_path", pa.string(), 2147483546), _field("pos", pa.int64(), 2147483545)])
+    deletes = pa.table({"file_path": [task.file.file_path], "pos": [1]}, schema=position)
     add_delete_file(table, tmp_path, DataFileContent.POSITION_DELETES, deletes)
     assert [len(t.delete_files) for t in table.scan().plan_files()] == [1]
     assert check(table, [(1, "b", 9, None), (2, "b", 9, None)], ["id"]) == ([0], 1)
 
 
-def test_an_equality_delete_fails_instead_of_seeding_deleted_keys(tmp_path: Path) -> None:  # fmt: skip
-    table = local_table(tmp_path, [(1, "a", 1, 0.0), (2, "a", 2, 0.0)], partitioned=False)  # fmt: skip
+def test_an_equality_delete_fails_instead_of_seeding_deleted_keys(tmp_path: Path) -> None:
+    table = local_table(tmp_path, [(1, "a", 1, 0.0), (2, "a", 2, 0.0)], partitioned=False)
     deletes = pa.table({"id": [2]}, schema=pa.schema([_field("id", pa.int64(), 1)]))
     add_delete_file(table, tmp_path, DataFileContent.EQUALITY_DELETES, deletes, [1])
-    with pytest.raises(FloeRunError, match="^iceberg unique seed scan failed: .*equality deletes"):  # fmt: skip
+    with pytest.raises(FloeRunError, match="^iceberg unique seed scan failed: .*equality deletes"):
         check(table, [(2, "b", 9, None)], ["id"])
 
 
@@ -363,7 +349,7 @@ def test_a_key_column_the_table_lacks_seeds_nothing(tmp_path: Path) -> None:
     """`add_columns` adds the column on write: historical rows hold NULL there, never a duplicate."""
     table = local_table(tmp_path, HISTORY, partitioned=False)
     tracker = UniqueTracker([["qty"], ["id"]], "reject")
-    batch = frame(INCOMING).with_columns(qty=pl.Series([None, 1, 1] + [None] * 7, dtype=pl.Int32))  # fmt: skip
+    batch = frame(INCOMING).with_columns(qty=pl.Series([None, 1, 1] + [None] * 7, dtype=pl.Int32))
     seed_from_table(tracker, table, batch, {})
     qty, ident = tracker.check(batch)
     assert qty.mask.arg_true().to_list() == [2]  # the in-batch check still runs
@@ -395,7 +381,7 @@ def test_millisecond_batch_keys_meet_the_microsecond_table_keys(tmp_path: Path) 
     days = pl.Series("ts", ["2024-01-01", "2024-01-02"]).str.to_datetime(time_unit="us")
     table.append(days.to_frame().to_arrow().cast(schema.as_arrow()))
     tracker = UniqueTracker([["ts"]], "reject")
-    batch = pl.Series("ts", ["2024-01-02", "2024-01-03"]).str.to_datetime(time_unit="ms").to_frame()  # fmt: skip
+    batch = pl.Series("ts", ["2024-01-02", "2024-01-03"]).str.to_datetime(time_unit="ms").to_frame()
     seed_from_table(tracker, table, batch, {})
     assert tracker.check(batch)[0].mask.to_list() == [True, False]
 
@@ -403,7 +389,7 @@ def test_millisecond_batch_keys_meet_the_microsecond_table_keys(tmp_path: Path) 
 def test_a_float_key_named_like_a_temporary_is_seeded(tmp_path: Path) -> None:
     schema = Schema(*SCHEMA.fields[:3], NestedField(4, "_bits0", DoubleType()))
     table = local_table(tmp_path, [], partitioned=False, schema=schema)
-    table.append(frame(HISTORY).rename({"f": "_bits0"}).to_arrow().cast(schema.as_arrow()))  # fmt: skip
+    table.append(frame(HISTORY).rename({"f": "_bits0"}).to_arrow().cast(schema.as_arrow()))
     tracker = UniqueTracker([["_bits0"]], "reject")
     batch = frame(INCOMING).rename({"f": "_bits0"})
     seed_from_table(tracker, table, batch, {})

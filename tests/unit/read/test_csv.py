@@ -34,9 +34,7 @@ def write(tmp_path: Path, content: bytes) -> Path:
     return path
 
 
-def read(
-    path: Path, options: SourceOptions, chunk_rows: int = 1_000_000
-) -> list[pl.DataFrame]:
+def read(path: Path, options: SourceOptions, chunk_rows: int = 1_000_000) -> list[pl.DataFrame]:
     return [c.df for c in read_csv(path, options, chunk_rows=chunk_rows)]
 
 
@@ -45,9 +43,7 @@ def test_conformance_inputs_are_raw_strings(name: str, separator: str) -> None:
     path = CONFORMANCE / name
     with path.open(newline="", encoding="utf-8") as handle:
         header, *rows = csv.reader(handle, delimiter=separator)
-    expected = [
-        [v or None for v in row] for row in rows
-    ]  # Rust default null_values: [""]
+    expected = [[v or None for v in row] for row in rows]  # Rust default null_values: [""]
     [df] = read(path, opts(separator=separator))
     assert df.columns == header
     assert set(df.dtypes) == {pl.String}

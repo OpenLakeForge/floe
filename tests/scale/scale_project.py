@@ -46,10 +46,7 @@ defaults:
   policy: {{severity: reject}}
 """
 PARQUET = '{format: parquet, path: "./out/accepted/{{domain.name}}/{{entity.name}}"}'
-ICEBERG = (
-    '{format: iceberg, path: "{{domain.name}}/{{entity.name}}", storage: lake,'
-    " iceberg: {catalog: polaris}}"
-)
+ICEBERG = '{format: iceberg, path: "{{domain.name}}/{{entity.name}}", storage: lake, iceberg: {catalog: polaris}}'
 ENTITY = """\
 name: {name}
 source: {{ref: {fmt}_drop}}
@@ -65,7 +62,7 @@ def write_input(path: Path, fmt: str, ids: list[int | None]) -> None:
     frame = pl.DataFrame(
         {"id": ids, "name": [f"n{i}" for i in range(len(ids))], "amount": [i / 4 for i in range(len(ids))]},
         schema={"id": pl.Int64, "name": pl.String, "amount": pl.Float64},
-    )  # fmt: skip
+    )
     if fmt == "csv":
         frame.write_csv(path)
     elif fmt == "json":
@@ -87,36 +84,29 @@ def generate(
     `tag` prefixes the domain names; `iceberg` is extra root YAML (storages and catalogs) that switches the
     domain defaults to an Iceberg accepted sink.
     """
-    names = [
-        f"{tag}{DOMAINS[d % len(DOMAINS)]}{d // len(DOMAINS) or ''}"
-        for d in range(domains)
-    ]
+    names = [f"{tag}{DOMAINS[d % len(DOMAINS)]}{d // len(DOMAINS) or ''}" for d in range(domains)]
     (out / "domains").mkdir(parents=True)
     (out / "config.yml").write_text(ROOT.format(n=entities, extra=iceberg))
     (out / "sources.yml").write_text(SOURCES)
     for name in names:
         (out / "domains" / name).mkdir()
-        (out / "domains" / name / "_domain.yml").write_text(DOMAIN.format(name=name, accepted=ICEBERG if iceberg else PARQUET))  # fmt: skip
+        (out / "domains" / name / "_domain.yml").write_text(
+            DOMAIN.format(name=name, accepted=ICEBERG if iceberg else PARQUET)
+        )
     ids: list[str] = []
     for k in range(entities):
         domain, fmt = names[k % domains], FORMATS[k % len(FORMATS)]
         name = f"{fmt}_{k:03d}"
-        (out / "domains" / domain / f"{name}.yml").write_text(
-            ENTITY.format(name=name, fmt=fmt)
-        )
+        (out / "domains" / domain / f"{name}.yml").write_text(ENTITY.format(name=name, fmt=fmt))
         source = out / "in" / fmt / name
         source.mkdir(parents=True)
         for f in range(FILES):
-            rows: list[int | None] = list(
-                range(k * 100 + f * ROWS, k * 100 + (f + 1) * ROWS)
-            )
+            rows: list[int | None] = list(range(k * 100 + f * ROWS, k * 100 + (f + 1) * ROWS))
             for at in range(REJECTS[f]):
                 rows[at * 5 + 3] = None
             write_input(source / f"part-{f}.{fmt}", fmt, rows)
         ids.append(f"{domain}.{name}")
-    return sorted(
-        ids
-    )  # domain files load in name order, then each domain's entity files
+    return sorted(ids)  # domain files load in name order, then each domain's entity files
 
 
 if __name__ == "__main__":

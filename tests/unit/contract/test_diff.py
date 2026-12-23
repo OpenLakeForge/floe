@@ -13,7 +13,7 @@ from floe.contract.diff import diff_entity, render_diff
 from floe.errors import FloeRunError
 
 
-def findings(tmp_path: Path, source: str, schema: str, sample: str, ext: str = "csv") -> list[tuple[str, str]]:  # fmt: skip
+def findings(tmp_path: Path, source: str, schema: str, sample: str, ext: str = "csv") -> list[tuple[str, str]]:
     data = tmp_path / f"sample.{ext}"
     data.write_text(sample)
     config = tmp_path / "config.yml"
@@ -53,10 +53,10 @@ def test_each_finding_kind(tmp_path: Path) -> None:
 
 
 def test_kinds_are_the_ones_import_gives_the_implied_contract_edit() -> None:
-    old: dict[str, object] = {
-        "schema": {"columns": [{"name": "id", "type": "int64", "nullable": False}]}
+    old: dict[str, object] = {"schema": {"columns": [{"name": "id", "type": "int64", "nullable": False}]}}
+    new: dict[str, object] = {
+        "schema": {"columns": [{"name": "id", "type": "string", "nullable": True}, {"name": "x"}]}
     }
-    new: dict[str, object] = {"schema": {"columns": [{"name": "id", "type": "string", "nullable": True}, {"name": "x"}]}}  # fmt: skip
     assert sorted((c.kind, c.path) for c in classify(old, new)) == [
         ("additive", "schema.columns[x]"),
         ("breaking", "schema.columns[id].type"),
@@ -95,9 +95,7 @@ def test_json_nested_selectors_match_their_top_level_key(tmp_path: Path) -> None
         ("additive", "schema.columns[promo]"),
     ]
     gone = '{"order": {"id": "o1"}, "note": "x"}\n'
-    assert findings(tmp_path, source, schema, gone, "json") == [
-        ("breaking", "schema.columns[total]")
-    ]
+    assert findings(tmp_path, source, schema, gone, "json") == [("breaking", "schema.columns[total]")]
 
 
 def test_coerce_mode_reports_no_cast_finding(tmp_path: Path) -> None:
@@ -141,30 +139,23 @@ entities:
             },
         ],
     }
-    assert (
-        render_diff("orders", "s.csv", [], "text")
-        == "orders: s.csv matches the contract"
-    )
+    assert render_diff("orders", "s.csv", [], "text") == "orders: s.csv matches the contract"
 
 
 def test_json_selector_with_xml_path_characters_is_a_top_level_key(
     tmp_path: Path,
 ) -> None:
     source = "{format: json, path: in}"
-    schema = '{columns: [{name: ab, type: int64, source: "a/b"}, {name: c, type: string, source: "x@y"}]}'  # fmt: skip
+    schema = '{columns: [{name: ab, type: int64, source: "a/b"}, {name: c, type: string, source: "x@y"}]}'
     assert findings(tmp_path, source, schema, '[{"a/b": 1, "x@y": "z"}]', "json") == []
 
 
 def test_ragged_csv_rows_are_breaking(tmp_path: Path) -> None:
     schema = "{columns: [{name: id, type: int64}]}"
-    assert findings(tmp_path, CSV, schema, "id\n1,unexpected\n2\n") == [
-        ("breaking", "file")
-    ]
+    assert findings(tmp_path, CSV, schema, "id\n1,unexpected\n2\n") == [("breaking", "file")]
 
 
-def test_csv_is_read_chunk_by_chunk(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_csv_is_read_chunk_by_chunk(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from floe.contract import diff
     from floe.read.csv import read_csv
 
@@ -191,39 +182,33 @@ XML = "{format: xml, path: in, options: {row_tag: row}}"
 ORDER_ID = "{columns: [{name: oid, source: order/id, type: int64}]}"
 
 
-def test_xml_nested_selector_present_in_a_later_row_is_not_missing(tmp_path: Path) -> None:  # fmt: skip
+def test_xml_nested_selector_present_in_a_later_row_is_not_missing(tmp_path: Path) -> None:
     sample = "<rows><row/><row><order><id>1</id></order></row></rows>"
     assert findings(tmp_path, XML, ORDER_ID, sample, "xml") == []
 
 
-def test_xml_nested_selector_absent_from_the_sample_is_missing(tmp_path: Path) -> None:  # fmt: skip
-    assert findings(tmp_path, XML, ORDER_ID, "<rows><row/></rows>", "xml") == [
-        ("breaking", "schema.columns[oid]")
-    ]
+def test_xml_nested_selector_absent_from_the_sample_is_missing(tmp_path: Path) -> None:
+    assert findings(tmp_path, XML, ORDER_ID, "<rows><row/></rows>", "xml") == [("breaking", "schema.columns[oid]")]
 
 
-def test_xml_nested_selector_normalising_to_its_root_is_still_missing(tmp_path: Path) -> None:  # fmt: skip
-    schema = "{columns: [{name: o, source: order/_, type: string}], normalize_columns: {enabled: true, strategy: snake_case}}"  # fmt: skip
-    assert findings(tmp_path, XML, schema, "<rows><row/></rows>", "xml") == [
-        ("breaking", "schema.columns[o]")
-    ]
+def test_xml_nested_selector_normalising_to_its_root_is_still_missing(tmp_path: Path) -> None:
+    schema = "{columns: [{name: o, source: order/_, type: string}], normalize_columns: {enabled: true, strategy: snake_case}}"
+    assert findings(tmp_path, XML, schema, "<rows><row/></rows>", "xml") == [("breaking", "schema.columns[o]")]
 
 
-def test_xml_top_level_column_absent_from_the_first_row_is_missing_as_in_the_run(tmp_path: Path) -> None:  # fmt: skip
+def test_xml_top_level_column_absent_from_the_first_row_is_missing_as_in_the_run(tmp_path: Path) -> None:
     schema = "{columns: [{name: id, type: int64}]}"
     sample = "<rows><row/><row><id>1</id></row></rows>"
-    assert findings(tmp_path, XML, schema, sample, "xml") == [
-        ("breaking", "schema.columns[id]")
-    ]
+    assert findings(tmp_path, XML, schema, sample, "xml") == [("breaking", "schema.columns[id]")]
 
 
-def test_xml_attribute_selector_is_not_judged_by_element_names(tmp_path: Path) -> None:  # fmt: skip
+def test_xml_attribute_selector_is_not_judged_by_element_names(tmp_path: Path) -> None:
     schema = "{columns: [{name: id, source: '@id', type: int64}]}"
     assert findings(tmp_path, XML, schema, '<rows><row id="1"/></rows>', "xml") == []
 
 
 def test_xml_type_and_null_checks(tmp_path: Path) -> None:
-    schema = "{columns: [{name: id, type: int64}, {name: n, type: string, nullable: false}]}"  # fmt: skip
+    schema = "{columns: [{name: id, type: int64}, {name: n, type: string, nullable: false}]}"
     sample = "<rows><row><id>x</id><n/></row></rows>"
     assert findings(tmp_path, XML, schema, sample, "xml") == [
         ("breaking", "schema.columns[id].type"),
@@ -234,9 +219,7 @@ def test_xml_type_and_null_checks(tmp_path: Path) -> None:
 def test_coerce_mode_counts_nulls_after_the_cast(tmp_path: Path) -> None:
     source = '{format: csv, path: in, options: {separator: ","}, cast_mode: coerce}'
     schema = "{columns: [{name: id, type: int64, nullable: false}]}"
-    assert findings(tmp_path, source, schema, "id\nabc\n") == [
-        ("loosening", "schema.columns[id].nullable")
-    ]
+    assert findings(tmp_path, source, schema, "id\nabc\n") == [("loosening", "schema.columns[id].nullable")]
 
 
 def test_a_cast_polars_cannot_do_is_a_run_error(tmp_path: Path) -> None:

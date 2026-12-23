@@ -56,8 +56,7 @@ def _cell(row: int, col: int, cell: Cell) -> str:
 
 def _sheet(rows: Rows) -> str:
     body = "".join(
-        f'<row r="{r + 1}">{"".join(_cell(r, c, v) for c, v in enumerate(row))}</row>'
-        for r, row in enumerate(rows)
+        f'<row r="{r + 1}">{"".join(_cell(r, c, v) for c, v in enumerate(row))}</row>' for r, row in enumerate(rows)
     )
     return (
         '<?xml version="1.0" encoding="UTF-8"?>'
@@ -94,10 +93,7 @@ def write_book(path: Path, sheets: Mapping[str, Rows]) -> Path:
         z.writestr(
             "xl/workbook.xml",
             f'<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="{ns}"><sheets>'
-            + "".join(
-                f'<sheet name="{escape(n)}" sheetId="{i}" r:id="rId{i}"/>'
-                for i, n in enumerate(names, 1)
-            )
+            + "".join(f'<sheet name="{escape(n)}" sheetId="{i}" r:id="rId{i}"/>' for i, n in enumerate(names, 1))
             + "</sheets></workbook>",
         )
         z.writestr(

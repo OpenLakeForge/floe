@@ -73,24 +73,33 @@ def test_d30_list_passes_start_after(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_endpoint_ignores_a_trailing_slash() -> None:
     """The same-store check compares endpoints to tell two stores apart: `http://minio:9000/` is the same store."""
-    assert S3Client("b", "us-east-1", "http://minio:9000/").endpoint == S3Client("b", "us-east-1", "http://minio:9000").endpoint  # fmt: skip
+    assert (
+        S3Client("b", "us-east-1", "http://minio:9000/").endpoint
+        == S3Client("b", "us-east-1", "http://minio:9000").endpoint
+    )
 
 
-def test_939_source_mtime_reads_the_legacy_copy_metadata(monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+def test_939_source_mtime_reads_the_legacy_copy_metadata(monkeypatch: pytest.MonkeyPatch) -> None:
     """An archive copy no longer sets metadata (a plain server-side copy), but one written before still carries it."""
     monkeypatch.setenv("AWS_ACCESS_KEY_ID", "k")
     monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "s")
     client = S3Client("b", "us-east-1")
     meta = {"owner": "x", "floe-source-mtime": "2026-10-24T10:00:00Z"}
     with Stubber(client._client) as stub:  # pyright: ignore[reportPrivateUsage]
-        stub.add_response("copy_object", {}, {"Bucket": "b", "Key": "arch/a.csv", "CopySource": {"Bucket": "b", "Key": "in/a.csv"}})  # pyright: ignore[reportUnknownMemberType]  # fmt: skip
-        stub.add_response("head_object", {"Metadata": meta}, {"Bucket": "b", "Key": "arch/a.csv"})  # pyright: ignore[reportUnknownMemberType]  # fmt: skip
-        stub.add_response("head_object", {"Metadata": {}}, {"Bucket": "b", "Key": "arch/old.csv"})  # pyright: ignore[reportUnknownMemberType]  # fmt: skip
-        stub.add_response("head_object", {"Metadata": {"Floe-Source-Mtime": "2026-10-24T10:00:00Z"}}, {"Bucket": "b", "Key": "arch/go.csv"})  # pyright: ignore[reportUnknownMemberType]  # fmt: skip
+        stub.add_response(
+            "copy_object", {}, {"Bucket": "b", "Key": "arch/a.csv", "CopySource": {"Bucket": "b", "Key": "in/a.csv"}}
+        )  # pyright: ignore[reportUnknownMemberType]
+        stub.add_response("head_object", {"Metadata": meta}, {"Bucket": "b", "Key": "arch/a.csv"})  # pyright: ignore[reportUnknownMemberType]
+        stub.add_response("head_object", {"Metadata": {}}, {"Bucket": "b", "Key": "arch/old.csv"})  # pyright: ignore[reportUnknownMemberType]
+        stub.add_response(
+            "head_object",
+            {"Metadata": {"Floe-Source-Mtime": "2026-10-24T10:00:00Z"}},
+            {"Bucket": "b", "Key": "arch/go.csv"},
+        )  # pyright: ignore[reportUnknownMemberType]
         client.copy("s3://b/in/a.csv", "s3://b/arch/a.csv")
         assert client.source_mtime("s3://b/arch/a.csv") == "2026-10-24T10:00:00Z"
         assert client.source_mtime("s3://b/arch/old.csv") is None
-        assert client.source_mtime("s3://b/arch/go.csv") == "2026-10-24T10:00:00Z"  # header case kept by botocore  # fmt: skip
+        assert client.source_mtime("s3://b/arch/go.csv") == "2026-10-24T10:00:00Z"  # header case kept by botocore
         stub.assert_no_pending_responses()
 
 
@@ -111,7 +120,7 @@ def test_1432_conditional_puts_send_no_expect_continue(
         expect.append(request.headers.get("Expect"))
         raise _Sent
 
-    client._client.meta.events.register_last("before-send.s3.PutObject", capture)  # pyright: ignore[reportPrivateUsage, reportUnknownMemberType]  # fmt: skip
+    client._client.meta.events.register_last("before-send.s3.PutObject", capture)  # pyright: ignore[reportPrivateUsage, reportUnknownMemberType]
     for expected in (None, '"etag"'):
         with pytest.raises(_Sent):
             client.write_conditional("s3://b/state.json", expected, b"x")

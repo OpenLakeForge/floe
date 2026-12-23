@@ -88,9 +88,7 @@ def test_source_names_use_source_and_detect_collisions(tmp_path: Path) -> None:
     ).schema_.columns
     with pytest.raises(
         FloeConfigError,
-        match=re.escape(
-            "column source collision: a (source A B) and b (source a_b) -> a_b"
-        ),
+        match=re.escape("column source collision: a (source A B) and b (source a_b) -> a_b"),
     ):
         source_names(dup, "snakecase")
 

@@ -11,10 +11,7 @@ LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
 def _cells(sheet: str, row: int, record: type, **values: str) -> dict[str, Cell]:
     names = [f.name for f in fields(record)][1:]
-    return {
-        n: Cell(values.get(n), f"{sheet}!{LETTERS[i]}{row}")
-        for i, n in enumerate(names)
-    }
+    return {n: Cell(values.get(n), f"{sheet}!{LETTERS[i]}{row}") for i, n in enumerate(names)}
 
 
 def compile_one(
@@ -41,9 +38,7 @@ def compile_one(
 def test_default_severity_inheritance() -> None:
     out, _ = compile_one([{"target_column": "id"}], default="warn")
     assert out["policy"] == {"severity": "warn"}
-    out, _ = compile_one(
-        [{"target_column": "id"}], {"default_severity": "abort"}, "warn"
-    )
+    out, _ = compile_one([{"target_column": "id"}], {"default_severity": "abort"}, "warn")
     assert out["policy"]["severity"] == "abort"
     assert out["columns"] == {}
 
@@ -57,9 +52,7 @@ def test_unique_severity_is_entity_wide() -> None:
         {"unique_severity": "warn"},
     )
     assert out["policy"]["rule_severity"] == {"unique": "warn"}
-    assert all(
-        "unique" not in c.get("rule_severity", {}) for c in out["columns"].values()
-    )
+    assert all("unique" not in c.get("rule_severity", {}) for c in out["columns"].values())
 
 
 def test_cast_severity_maps_to_cast_error() -> None:
@@ -71,9 +64,7 @@ def test_cast_severity_maps_to_cast_error() -> None:
 
 
 def test_pk_not_null_without_explicit_x() -> None:
-    out, errors = compile_one(
-        [{"target_column": "id", "primary_key": "X", "not_null_severity": "abort"}]
-    )
+    out, errors = compile_one([{"target_column": "id", "primary_key": "X", "not_null_severity": "abort"}])
     assert errors == []
     assert out["columns"]["id"] == {"rule_severity": {"not_null": "abort"}}
 
@@ -122,9 +113,7 @@ def test_allowed_values_typed_per_target_type() -> None:
         "allowed_values": ["a", "b"],
         "rule_severity": {"not_allowed": "warn"},
     }
-    _, errors = compile_one(
-        [{"target_column": "f", "target_type": "float64", "allowed_values": "1|2"}]
-    )
+    _, errors = compile_one([{"target_column": "f", "target_type": "float64", "allowed_values": "1|2"}])
     assert len(errors) == 1 and errors[0].startswith("Columns!Q2:")
 
 

@@ -27,9 +27,7 @@ def opts(**kwargs: object) -> SourceOptions:
     return SourceOptions.model_validate({"row_tag": "item", **kwargs})
 
 
-def read(
-    path: Path, options: SourceOptions, *columns: ColumnConfig, chunk_rows: int = 1000
-) -> list[XmlChunk]:
+def read(path: Path, options: SourceOptions, *columns: ColumnConfig, chunk_rows: int = 1000) -> list[XmlChunk]:
     return list(read_xml(path, options, columns, chunk_rows))
 
 
@@ -71,9 +69,7 @@ def test_namespace_and_prefix(tmp_path: Path) -> None:
 
 
 def test_chunks_have_whole_file_offsets(tmp_path: Path) -> None:
-    path = write(
-        tmp_path, "<r>" + "".join(f"<item><n>{i}</n></item>" for i in range(5)) + "</r>"
-    )
+    path = write(tmp_path, "<r>" + "".join(f"<item><n>{i}</n></item>" for i in range(5)) + "</r>")
     chunks = read(path, opts(), column("n"), chunk_rows=2)
     assert [(c.offset, c.df.height) for c in chunks] == [(0, 2), (2, 2), (4, 1)]
 
@@ -103,24 +99,16 @@ def test_selector_errors(selector: str, message: str) -> None:
 
 def test_dtd_and_entities_are_refused(tmp_path: Path) -> None:
     bomb = '<!DOCTYPE r [<!ENTITY a "aaaa"><!ENTITY b "&a;&a;&a;&a;">]><r><item><n>&b;</n></item></r>'
-    with pytest.raises(
-        FloeIoError, match="DTDs and external entities are not supported"
-    ):
+    with pytest.raises(FloeIoError, match="DTDs and external entities are not supported"):
         read(write(tmp_path, bomb), opts(), column("n"))
-    external = (
-        '<!DOCTYPE r [<!ENTITY x SYSTEM "file:///etc/passwd">]><r><item>&x;</item></r>'
-    )
-    with pytest.raises(
-        FloeIoError, match="DTDs and external entities are not supported"
-    ):
+    external = '<!DOCTYPE r [<!ENTITY x SYSTEM "file:///etc/passwd">]><r><item>&x;</item></r>'
+    with pytest.raises(FloeIoError, match="DTDs and external entities are not supported"):
         read(write(tmp_path, external), opts(), column("n"))
 
 
 def test_probe_refuses_a_dtd_before_expanding_entities(tmp_path: Path) -> None:
     bomb = '<!DOCTYPE r [<!ENTITY a "aaaa"><!ENTITY b "&a;&a;&a;&a;">]><r><item><n>&b;</n></item></r>'
-    with pytest.raises(
-        FloeIoError, match="DTDs and external entities are not supported"
-    ):
+    with pytest.raises(FloeIoError, match="DTDs and external entities are not supported"):
         xml_columns(write(tmp_path, bomb), opts())
 
 
