@@ -1,6 +1,7 @@
 """A missing optional extra fails with the install hint: at validation, and at import for a manifest run."""
 
 import importlib
+import subprocess
 import sys
 from pathlib import Path
 
@@ -71,14 +72,6 @@ def test_s3_client_names_the_s3_extra(monkeypatch: pytest.MonkeyPatch) -> None:
     assert str(err.value) == S3
 
 
-def test_core_modules_import_without_boto(monkeypatch: pytest.MonkeyPatch) -> None:
-    for name in ("boto3", "botocore", "botocore.exceptions", "botocore.config"):
-        monkeypatch.setitem(sys.modules, name, None)
-    for name in ("floe.storage.s3", "floe.iceberg.catalog"):
-        monkeypatch.delitem(sys.modules, name, raising=False)
-        importlib.import_module(name)
-
-
 MERGE = "entity.name=orders sink.write_mode=merge_scd1 needs the floe[merge] extra: pip install 'floe-python[merge]'"
 
 
@@ -114,13 +107,6 @@ def test_open_duckdb_names_the_merge_extra(monkeypatch: pytest.MonkeyPatch) -> N
     )
 
 
-def test_core_modules_import_without_duckdb(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setitem(sys.modules, "duckdb", None)
-    for name in ("floe", "floe.run", "floe.maintain", "floe.iceberg.sink", "floe.iceberg.catalog"):
-        monkeypatch.delitem(sys.modules, name, raising=False)
-        importlib.import_module(name)
-
-
 ICEBERG = (
     "entity.name=orders sink.accepted.format=iceberg needs the floe[iceberg] extra: pip install 'floe-python[iceberg]'"
 )
@@ -149,10 +135,18 @@ entities:
     assert str(err.value) == ICEBERG
 
 
-def test_core_modules_import_without_pyiceberg(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setitem(sys.modules, "pyiceberg", None)
-    for name in list(sys.modules):
-        if name == "floe" or name.startswith("floe."):
-            monkeypatch.delitem(sys.modules, name)
-    for name in ("floe", "floe.run", "floe.maintain", "floe._cli"):
-        importlib.import_module(name)
+@pytest.mark.parametrize(
+    ("missing", "modules"),
+    [
+        ("boto3 botocore", "floe.storage.s3 floe.iceberg.catalog"),
+        ("duckdb", "floe floe.run floe.maintain floe.iceberg.sink floe.iceberg.catalog"),
+        ("pyiceberg", "floe floe.run floe.maintain floe._cli"),
+    ],
+)
+def test_core_modules_import_without(missing: str, modules: str) -> None:
+    # In its own process: importing floe again in this one leaves two copies of its modules for later tests.
+    code = f"import sys; sys.modules.update(dict.fromkeys({missing.split()}))\n" + "".join(
+        f"import {name}\n" for name in modules.split()
+    )
+    done = subprocess.run([sys.executable, "-c", code], check=False, capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
