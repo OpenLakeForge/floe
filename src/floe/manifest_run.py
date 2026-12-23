@@ -1,8 +1,7 @@
 """Rebuild the `RootConfig` a run needs from a manifest.
 
-The manifest was validated and resolved when it was generated: nothing is re-validated here. A
-malformed option block is dropped, but a field whose fallback would weaken the run fails closed: a
-malformed `pii` block, and a `write_mode`, `policy_severity` or `incremental_mode` outside its values.
+The manifest was validated and resolved when it was generated: the config rules are not checked again here.
+A malformed block, and a `write_mode`, `policy_severity` or `incremental_mode` outside its values, fail closed.
 """
 
 import json
@@ -69,18 +68,6 @@ def _omitted_as_none(model: type[BaseModel], value: object) -> object:
     return filled
 
 
-def _lenient(model: type[_M], value: object) -> _M | None:
-    """Validate `value` as `model`; fails open: None for a missing value or one that does not validate, so a malformed optional field is dropped, not fatal."""
-    try:
-        return (
-            None
-            if value is None
-            else model.model_validate(_omitted_as_none(model, value))
-        )
-    except ValidationError:
-        return None
-
-
 def _pick(value: object, allowed: tuple[str, ...], default: str, entity: str, field: str) -> str:  # fmt: skip
     """An absent value is the default; a present one, `null` included, must be one of `allowed`, exactly."""
     if value is _ABSENT:
@@ -114,8 +101,8 @@ def _storage(name: str, named_local: bool) -> str | None:
 
 
 def _sink(t: Json, write_mode: str, named_local: bool, entity: str, target: str) -> Json:  # fmt: skip
-    merge = _lenient(MergeOptions, t.get("merge"))
-    if write_mode == "merge_scd1" and merge and merge.compare_columns is not None:
+    merge = _omitted_as_none(MergeOptions, t.get("merge"))
+    if write_mode == "merge_scd1" and isinstance(merge, dict) and cast(Json, merge).get("compare_columns") is not None:  # fmt: skip
         raise FloeConfigError(
             f"sink.accepted.merge.compare_columns with sink.write_mode=merge_scd1 {NOT_SUPPORTED}",
             code="config_not_supported",
@@ -124,13 +111,12 @@ def _sink(t: Json, write_mode: str, named_local: bool, entity: str, target: str)
         "format": t["format"],
         "path": t["path"],
         "storage": _storage(t["storage"], named_local),
-        "options": _lenient(SinkOptions, t.get("options")),
-        "merge": _lenient(MergeOptions, t.get("merge")),
-        "iceberg": _lenient(IcebergSinkOptions, t.get("iceberg")),
-        # strict, never `_lenient`: a bad block fails EntityConfig validation
+        "options": _omitted_as_none(SinkOptions, t.get("options")),
+        "merge": merge,
+        "iceberg": _omitted_as_none(IcebergSinkOptions, t.get("iceberg")),
         "delta": (d := t.get("delta")) and _omitted_as_none(DeltaSinkOptions, d),
         "partition_by": t.get("partition_by"),
-        # validated when generated, so not lenient; `num_buckets` may be omitted
+        # `num_buckets` may be omitted
         "partition_spec": (spec := t.get("partition_spec"))
         and [_omitted_as_none(IcebergPartitionField, f) for f in spec],
         "write_mode": _pick(
@@ -165,12 +151,13 @@ def _schema(s: Json) -> Json:
         ],
         "primary_key": s["primary_key"] or None,
         "unique_keys": s["unique_keys"] or None,
-        "normalize_columns": _lenient(
+        "normalize_columns": _omitted_as_none(
             NormalizeColumnsConfig, s.get("normalize_columns")
         ),
-        "mismatch": _lenient(SchemaMismatchConfig, s.get("mismatch")),
-        "schema_evolution": _lenient(SchemaEvolutionConfig, s.get("schema_evolution")),
-        # strict, never `_lenient`: a malformed check fails EntityConfig validation
+        "mismatch": _omitted_as_none(SchemaMismatchConfig, s.get("mismatch")),
+        "schema_evolution": _omitted_as_none(
+            SchemaEvolutionConfig, s.get("schema_evolution")
+        ),
         "checks": s.get("checks"),
     }
 
@@ -198,13 +185,13 @@ def _entity(m: Json, named_local: bool) -> EntityConfig:
         "format": src["format"],
         "path": src["path"],
         "storage": _storage(src["storage"], named_local),
-        "options": _lenient(SourceOptions, src.get("options")) or SourceOptions(),
+        "options": SourceOptions()
+        if src.get("options") is None
+        else _omitted_as_none(SourceOptions, src["options"]),
         "cast_mode": src.get("cast_mode") or "strict",
         "source_ref": src.get("ref"),
         "resource": src.get("resource"),
-        "partitioning": _omitted_as_none(
-            SourcePartitioning, src.get("partitioning")
-        ),  # validated when generated, so not lenient
+        "partitioning": _omitted_as_none(SourcePartitioning, src.get("partitioning")),
     }
     sink = {
         "write_mode": write_mode,
@@ -253,7 +240,6 @@ def _entity(m: Json, named_local: bool) -> EntityConfig:
                 "max_rejection_rate": m.get("policy_max_rejection_rate"),
                 "min_rows": m.get("policy_min_rows"),
                 "min_rows_per_file": m.get("policy_min_rows_per_file"),
-                # strict, never `_lenient`: a bad level fails EntityConfig validation
                 "rule_severity": m.get("policy_rule_severity"),
             },
             "schema": _schema(m["schema"]),
