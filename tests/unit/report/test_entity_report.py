@@ -19,7 +19,7 @@ import polars as pl
 import pytest
 
 from floe.checks.cast import CAST_ERROR_MESSAGE, cast_column
-from floe.checks.mismatch import apply_mismatch, declared_names, plan_mismatch
+from floe.checks.mismatch import declared_names, plan_mismatch
 from floe.checks.normalize import (
     normalize_columns,
     resolve_strategy,
@@ -95,7 +95,6 @@ def run_entity(case: str, entity: EntityConfig, tmp: Path) -> tuple[str, str]:
             raw = f"<ROOT>/out/rejected/{entity.name}/{path.name}"
             files.append(file_report(entity, uri, 0, 0, [], plan, raw))
             continue
-        df = apply_mismatch(df, plan)
         df = df.select(
             pl.col(n) if n in df.columns else pl.lit(None, pl.String).alias(n)
             for n in names

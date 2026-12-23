@@ -4,8 +4,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-import polars as pl
-
 from floe.checks.normalize import normalize_name, resolve_strategy, source_names
 from floe.config.types import EntityConfig, rule_level
 from floe.errors import FloeConfigError, FloeIoError
@@ -27,8 +25,6 @@ class MismatchOutcome:
     errors: int
     missing: list[str]
     extra: list[str]
-    fill_missing: bool
-    ignore_extra: bool
 
 
 def declared_names(entity: EntityConfig) -> list[str]:
@@ -106,22 +102,8 @@ def plan_mismatch(
         report["warning"] = warning
     return MismatchOutcome(
         report, rejected, aborted, int(bool(warning)), int(rejected or aborted),
-        missing, extra, fill, ignore,
+        missing, extra,
     )  # fmt: skip
-
-
-def apply_mismatch(df: pl.DataFrame, plan: MismatchOutcome) -> pl.DataFrame:
-    """Add the missing columns as nulls and drop the extra ones, as the plan says."""
-    if plan.fill_missing:
-        # a column the reader already produced (an XML `a:id` selector the probe names `id`) stays
-        df = df.with_columns(
-            pl.lit(None, pl.String).alias(n)
-            for n in plan.missing
-            if n not in df.columns
-        )
-    if plan.ignore_extra:
-        df = df.drop(plan.extra, strict=False)
-    return df
 
 
 def json_probe(

@@ -14,7 +14,6 @@ import pytest
 
 from floe.checks.mismatch import (
     MismatchOutcome,
-    apply_mismatch,
     declared_names,
     json_input_columns,
     plan_mismatch,
@@ -112,8 +111,6 @@ def test_missing_fill_nulls_accepts(tmp_path: Path) -> None:
     out = plan(ent, ["id"])
     assert out.report["mismatch_action"] == "filled_nulls"
     assert not out.rejected and out.errors == 0
-    df = apply_mismatch(pl.DataFrame({"id": ["1"]}), out)
-    assert df["name"].null_count() == 1 and df["name"].dtype == pl.String
 
 
 def test_missing_reject_file_rejects(tmp_path: Path) -> None:
@@ -130,8 +127,6 @@ def test_extra_ignore_drops(tmp_path: Path) -> None:
     out = plan(entity(tmp_path, "{extra_columns: ignore}"), ["id", "name", "z", "a"])
     assert out.report["mismatch_action"] == "ignored_extras"
     assert out.report["extra_columns"] == ["a", "z"]
-    df = pl.DataFrame({"id": ["1"], "name": ["n"], "z": ["x"], "a": ["y"]})
-    assert apply_mismatch(df, out).columns == ["id", "name"]
 
 
 def test_extra_reject_file_aborts(tmp_path: Path) -> None:
@@ -207,6 +202,3 @@ def test_mismatch_case_matches_rust_report() -> None:
     run = CONFORMANCE / "expected/reports/report/spike/run_ID/spike/customers/run.json"
     expected = json.loads(run.read_text())["files"][0]["mismatch"]
     assert out.report == expected
-    df = apply_mismatch(chunk.df, out)
-    assert df.columns == ["tenant", "code", "phone", "score", "signup", "missing_col"]
-    assert df["missing_col"].null_count() == df.height
