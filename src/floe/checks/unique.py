@@ -193,8 +193,10 @@ class UniqueTracker:
         """Rows whose key was recorded by an earlier file or the sink."""
         if not (valid.any() and c.seen.width):  # all-null (Null dtype) frames cannot join the seen keys
             return pl.Series([False] * keys.height, dtype=pl.Boolean)
+        # the join hashes its right side: only the seen keys this chunk holds, not all of them
+        near = c.seen.join(keys, on=keys.columns, how="semi")
         hit = keys.join(
-            c.seen.with_columns(pl.lit(True).alias(_SEEN)),
+            near.with_columns(pl.lit(True).alias(_SEEN)),
             on=keys.columns,
             how="left",
             maintain_order="left",
