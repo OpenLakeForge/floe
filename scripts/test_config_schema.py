@@ -1,3 +1,6 @@
+# pyright: basic
+# strict reports about 1,300 errors here: the helpers pass untyped dicts to jsonschema
+
 import dataclasses
 import unittest
 from copy import deepcopy
@@ -8,7 +11,6 @@ from jsonschema import Draft202012Validator, validators
 
 from floe import pii
 from floe.config import project, storage, types
-
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = yaml.safe_load((ROOT / "schemas/project.schema.yaml").read_text())
@@ -53,16 +55,18 @@ class ConfigSchemaTest(unittest.TestCase):
             schema = yaml.safe_load((ROOT / f"schemas/{name}.schema.yaml").read_text())
             schemas[name] = schema
             Draft202012Validator.check_schema(schema)
-            def check_refs(node):
+
+            def check_refs(node, defs=schema["$defs"]):
                 if isinstance(node, dict):
                     if "$ref" in node:
                         self.assertTrue(node["$ref"].startswith("#/$defs/"), node["$ref"])
-                        self.assertIn(node["$ref"].split("/")[-1], schema["$defs"])
+                        self.assertIn(node["$ref"].split("/")[-1], defs)
                     for value in node.values():
                         check_refs(value)
                 elif isinstance(node, list):
                     for value in node:
                         check_refs(value)
+
             check_refs(schema)
         self.assert_invalid(ROOT_VALIDATOR, {"sources": []})
         self.assert_invalid(validator_for("sources_file"), {"name": "crm"})
@@ -88,31 +92,56 @@ class ConfigSchemaTest(unittest.TestCase):
 
     def test_model_field_coverage(self):
         bindings = {
-            project.RootConfig: None, project.ProjectMetadata: "project_metadata",
-            project.LineageConfig: "lineage", project.EnvConfig: "env",
-            project.DomainConfig: "domain", types.EntityConfig: "entity_base",
-            types.PiiConfig: "pii", pii.PiiColumn: "pii_column",
-            types.EntityMetadata: "entity_metadata", types.EntityStateConfig: "entity_state",
+            project.RootConfig: None,
+            project.ProjectMetadata: "project_metadata",
+            project.LineageConfig: "lineage",
+            project.EnvConfig: "env",
+            project.DomainConfig: "domain",
+            types.EntityConfig: "entity_base",
+            types.PiiConfig: "pii",
+            pii.PiiColumn: "pii_column",
+            types.EntityMetadata: "entity_metadata",
+            types.EntityStateConfig: "entity_state",
             types.IncrementalConfig: "entity_incremental",
-            types.SourceConfig: "source_fragment", types.SourceOptions: "source_options",
+            types.SourceConfig: "source_fragment",
+            types.SourceOptions: "source_options",
             types.SourcePartitioning: "source_partitioning",
-            types.SinkConfig: "sink", types.SinkTarget: "sink_accepted_fragment",
-            types.SinkOptions: "sink_accepted_fragment", types.MergeOptions: "merge",
-            types.MergeScd2Options: "merge_scd2", types.IcebergPartitionField: "partition_field",
-            types.IcebergSinkOptions: "iceberg", types.DeltaSinkOptions: "delta", storage.StoragesConfig: "storages",
-            storage.StorageDefinition: "storage_definition", storage.CatalogsConfig: "catalogs",
-            storage.CatalogDefinition: "catalog_definition", project.ReportConfig: "report",
-            types.ArchiveTarget: "archive_target", types.PolicyConfig: "policy_fragment",
-            types.SchemaConfig: "schema", types.NormalizeColumnsConfig: "normalize_columns",
-            types.SchemaEvolutionConfig: "schema_evolution", types.SchemaMismatchConfig: "schema_mismatch",
-            types.ColumnConfig: "column", types.PredicateCheck: "predicate_check",
+            types.SinkConfig: "sink",
+            types.SinkTarget: "sink_accepted_fragment",
+            types.SinkOptions: "sink_accepted_fragment",
+            types.MergeOptions: "merge",
+            types.MergeScd2Options: "merge_scd2",
+            types.IcebergPartitionField: "partition_field",
+            types.IcebergSinkOptions: "iceberg",
+            types.DeltaSinkOptions: "delta",
+            storage.StoragesConfig: "storages",
+            storage.StorageDefinition: "storage_definition",
+            storage.CatalogsConfig: "catalogs",
+            storage.CatalogDefinition: "catalog_definition",
+            project.ReportConfig: "report",
+            types.ArchiveTarget: "archive_target",
+            types.PolicyConfig: "policy_fragment",
+            types.SchemaConfig: "schema",
+            types.NormalizeColumnsConfig: "normalize_columns",
+            types.SchemaEvolutionConfig: "schema_evolution",
+            types.SchemaMismatchConfig: "schema_mismatch",
+            types.ColumnConfig: "column",
+            types.PredicateCheck: "predicate_check",
             types.PredicateCondition: "predicate_condition",
         }  # `duckdb` stays raw in the model (D1) and has no binding.
-        internal = {project.RootConfig: {"config_files", "entity_workers", "local"}, project.DomainConfig: {"resolved_incoming_dir"}, types.EntityConfig: {"id"}, types.SourceConfig: {"exclude"}, types.SinkTarget: {"write_mode"}, types.EntityStateConfig: {"storage"}}
+        internal = {
+            project.RootConfig: {"config_files", "entity_workers", "local"},
+            project.DomainConfig: {"resolved_incoming_dir"},
+            types.EntityConfig: {"id"},
+            types.SourceConfig: {"exclude"},
+            types.SinkTarget: {"write_mode"},
+            types.EntityStateConfig: {"storage"},
+        }
         aliases = {types.SourceConfig: {"source_ref": "ref"}, types.ColumnConfig: {"column_type": "type"}}
         wire_extras = {
             project.RootConfig: {"sources", "include", "filesystems"},
-            types.SourceConfig: {"filesystem"}, types.SinkTarget: {"filesystem"},
+            types.SourceConfig: {"filesystem"},
+            types.SinkTarget: {"filesystem"},
             # `type` picks the catalog kind before the model; `allow_takeover` is accepted and ignored (D42).
             storage.CatalogDefinition: {"type", "allow_takeover"},
         }
@@ -152,18 +181,32 @@ class ConfigSchemaTest(unittest.TestCase):
         self.assert_invalid(ROOT_VALIDATOR, {"version": "0.3", "entities": [{**fragment, "domain": None}]})
         entity = complete_entity()
         defaults = {key: entity[key] for key in ("source", "sink", "policy")}
-        self.assert_valid(ROOT_VALIDATOR, {
-            "version": "0.3",
-            "domains": [{"name": "sales", "defaults": defaults}],
-            "entities": [{**fragment, "domain": "sales"}],
-        })
+        self.assert_valid(
+            ROOT_VALIDATOR,
+            {
+                "version": "0.3",
+                "domains": [{"name": "sales", "defaults": defaults}],
+                "entities": [{**fragment, "domain": "sales"}],
+            },
+        )
 
     def test_source_option_constraints_follow_the_source_format(self):
         sources_validator = validator_for("sources_file")
-        document = {"sources": [{"name": "shared", "format": "csv", "options": {
-            "separator": ",", "encoding": "LOSSY_UTF_8", "json_mode": "ignored",
-            "header_row": 0, "data_row": 0,
-        }}]}
+        document = {
+            "sources": [
+                {
+                    "name": "shared",
+                    "format": "csv",
+                    "options": {
+                        "separator": ",",
+                        "encoding": "LOSSY_UTF_8",
+                        "json_mode": "ignored",
+                        "header_row": 0,
+                        "data_row": 0,
+                    },
+                }
+            ]
+        }
         self.assert_valid(sources_validator, document)
         document["sources"][0]["options"]["separator"] = "||"
         self.assert_invalid(sources_validator, document)
@@ -188,8 +231,13 @@ class ConfigSchemaTest(unittest.TestCase):
         document["sources"][0]["options"]["data_row"] = 2
 
         document["sources"][0]["options"] = {
-            "header": None, "separator": None, "encoding": None, "json_mode": None,
-            "sheet": None, "header_row": None, "data_row": None,
+            "header": None,
+            "separator": None,
+            "encoding": None,
+            "json_mode": None,
+            "sheet": None,
+            "header_row": None,
+            "data_row": None,
         }
         document["sources"][0]["format"] = "csv"
         self.assert_valid(sources_validator, document)
@@ -198,11 +246,19 @@ class ConfigSchemaTest(unittest.TestCase):
         entity["source"]["options"] = {"separator": ",\n"}
         self.assert_invalid(ROOT_VALIDATOR, {"version": "0.3", "entities": [entity]})
         self.assert_invalid(validator_for("entity_file"), entity)
-        self.assert_invalid(validator_for("domain_file"), {
-            "name": "sales", "defaults": {"source": {
-                "format": "csv", "path": "in.csv", "options": {"separator": ",\n"},
-            }},
-        })
+        self.assert_invalid(
+            validator_for("domain_file"),
+            {
+                "name": "sales",
+                "defaults": {
+                    "source": {
+                        "format": "csv",
+                        "path": "in.csv",
+                        "options": {"separator": ",\n"},
+                    }
+                },
+            },
+        )
 
     def test_csv_encoding_rejects_terminal_newline_in_every_schema_copy(self):
         invalid_encoding = "utf8\n"
@@ -214,22 +270,48 @@ class ConfigSchemaTest(unittest.TestCase):
         legacy_entity["source"]["options"] = {"encoding": invalid_encoding}
         self.assert_invalid(ROOT_VALIDATOR, {"version": "0.2", "entities": [legacy_entity]})
 
-        self.assert_invalid(ROOT_VALIDATOR, {
-            "version": "0.3", "entities": [complete_entity()],
-            "sources": [{"name": "shared", "format": "csv", "options": {"encoding": invalid_encoding}}],
-        })
-        self.assert_invalid(validator_for("entity_file"), {
-            "name": "orders", "domain": "sales", "schema": {"columns": []},
-            "source": {"format": "csv", "path": "in.csv", "options": {"encoding": invalid_encoding}},
-        })
-        self.assert_invalid(validator_for("domain_file"), {
-            "name": "sales", "defaults": {"source": {
-                "format": "csv", "path": "in.csv", "options": {"encoding": invalid_encoding},
-            }},
-        })
-        self.assert_invalid(validator_for("sources_file"), {"sources": [{
-            "name": "shared", "format": "csv", "options": {"encoding": invalid_encoding},
-        }]})
+        self.assert_invalid(
+            ROOT_VALIDATOR,
+            {
+                "version": "0.3",
+                "entities": [complete_entity()],
+                "sources": [{"name": "shared", "format": "csv", "options": {"encoding": invalid_encoding}}],
+            },
+        )
+        self.assert_invalid(
+            validator_for("entity_file"),
+            {
+                "name": "orders",
+                "domain": "sales",
+                "schema": {"columns": []},
+                "source": {"format": "csv", "path": "in.csv", "options": {"encoding": invalid_encoding}},
+            },
+        )
+        self.assert_invalid(
+            validator_for("domain_file"),
+            {
+                "name": "sales",
+                "defaults": {
+                    "source": {
+                        "format": "csv",
+                        "path": "in.csv",
+                        "options": {"encoding": invalid_encoding},
+                    }
+                },
+            },
+        )
+        self.assert_invalid(
+            validator_for("sources_file"),
+            {
+                "sources": [
+                    {
+                        "name": "shared",
+                        "format": "csv",
+                        "options": {"encoding": invalid_encoding},
+                    }
+                ]
+            },
+        )
 
     def test_evolution_version_and_local_sink(self):
         entity = complete_entity()
@@ -256,7 +338,8 @@ class ConfigSchemaTest(unittest.TestCase):
             "duckdb": {"table": "orders", "connection": "md:lake"},
         }
         document = {
-            "version": "0.3", "entities": [entity],
+            "version": "0.3",
+            "entities": [entity],
             "storages": {"default": "local", "definitions": [{"name": "local", "type": "local"}]},
             "catalogs": {"definitions": [{"name": "rest", "type": "rest", "uri": "https://catalog.example"}]},
             "lineage": {"url": "https://lineage.example", "namespace": "floe"},
@@ -269,7 +352,9 @@ class ConfigSchemaTest(unittest.TestCase):
         base = {"version": "0.3", "entities": [complete_entity()]}
         mutations = [
             lambda doc: doc["entities"][0]["sink"].update(archive={"filesystem": "local"}),
-            lambda doc: doc["entities"][0]["sink"]["accepted"].update(format="iceberg", partition_spec=[{"column": "id", "transform": "bucket[16]"}]),
+            lambda doc: doc["entities"][0]["sink"]["accepted"].update(
+                format="iceberg", partition_spec=[{"column": "id", "transform": "bucket[16]"}]
+            ),
             lambda doc: doc["entities"][0]["sink"].update(rejected={"format": "json", "path": "out"}),
             lambda doc: doc.update(storages={"definitions": [{"name": "local", "type": "local"}]}),
             lambda doc: doc.update(catalogs={"definitions": []}),
@@ -294,7 +379,7 @@ class ConfigSchemaTest(unittest.TestCase):
 
     def test_mask_tokens_follow_runtime_syntax(self):
         entity = complete_entity()
-        column = {"name": "id", "strategy": "mask", "mask_pattern": "****"}
+        column: dict[str, str | None] = {"name": "id", "strategy": "mask", "mask_pattern": "****"}
         entity["pii"] = {"columns": [column]}
         document = {"version": "0.3", "entities": [entity]}
         column["mask_pattern"] = None
@@ -306,8 +391,12 @@ class ConfigSchemaTest(unittest.TestCase):
             with self.subTest(pattern=pattern):
                 self.assert_invalid(ROOT_VALIDATOR, document)
         for pattern in (
-            "****{last4}", "{first03}***", "{first+3}", "{firstx}{last2}",
-            "{first+00018446744073709551615}", "{last18446744073709551615}",
+            "****{last4}",
+            "{first03}***",
+            "{first+3}",
+            "{firstx}{last2}",
+            "{first+00018446744073709551615}",
+            "{last18446744073709551615}",
         ):
             column["mask_pattern"] = pattern
             with self.subTest(pattern=pattern):
@@ -330,23 +419,38 @@ class ConfigSchemaTest(unittest.TestCase):
         for schema_name in ("entity", "domain", "project"):
             for blocks in combinations:
                 if schema_name == "entity":
-                    valid = validator_for("entity_file").is_valid({
-                        "name": "orders", "domain": "sales", "schema": {"columns": []},
-                        "sink": {"accepted": blocks},
-                    })
+                    valid = validator_for("entity_file").is_valid(
+                        {
+                            "name": "orders",
+                            "domain": "sales",
+                            "schema": {"columns": []},
+                            "sink": {"accepted": blocks},
+                        }
+                    )
                 elif schema_name == "domain":
-                    valid = validator_for("domain_file").is_valid({
-                        "name": "sales", "defaults": {"sink": {"accepted": blocks}},
-                    })
+                    valid = validator_for("domain_file").is_valid(
+                        {
+                            "name": "sales",
+                            "defaults": {"sink": {"accepted": blocks}},
+                        }
+                    )
                 else:
-                    valid = ROOT_VALIDATOR.is_valid({
-                        "version": "0.3",
-                        "domains": [{"name": "sales", "defaults": {
-                            "source": {"format": "csv", "path": "in.csv"},
-                            "sink": {"accepted": blocks}, "policy": {"severity": "warn"},
-                        }}],
-                        "entities": [{"name": "orders", "domain": "sales", "schema": {"columns": []}}],
-                    })
+                    valid = ROOT_VALIDATOR.is_valid(
+                        {
+                            "version": "0.3",
+                            "domains": [
+                                {
+                                    "name": "sales",
+                                    "defaults": {
+                                        "source": {"format": "csv", "path": "in.csv"},
+                                        "sink": {"accepted": blocks},
+                                        "policy": {"severity": "warn"},
+                                    },
+                                }
+                            ],
+                            "entities": [{"name": "orders", "domain": "sales", "schema": {"columns": []}}],
+                        }
+                    )
                 with self.subTest(schema=schema_name, blocks=blocks):
                     self.assertFalse(valid, blocks)
 
@@ -360,9 +464,13 @@ class ConfigSchemaTest(unittest.TestCase):
             target[alias] = None
             self.assert_valid(ROOT_VALIDATOR, document)
             self.assert_valid(validator_for("entity_file"), entity)
-            self.assert_valid(validator_for("domain_file"), {
-                "name": "sales", "defaults": {"sink": {"accepted": target}},
-            })
+            self.assert_valid(
+                validator_for("domain_file"),
+                {
+                    "name": "sales",
+                    "defaults": {"sink": {"accepted": target}},
+                },
+            )
             target.pop(alias)
         target["duckdb"]["connection"] = None
         self.assert_invalid(ROOT_VALIDATOR, document)
@@ -380,52 +488,107 @@ class ConfigSchemaTest(unittest.TestCase):
     def test_motherduck_storage_conflicts_in_fragments(self):
         for alias in ("storage", "filesystem"):
             target = {
-                "format": "duckdb", alias: "local",
+                "format": "duckdb",
+                alias: "local",
                 "duckdb": {"table": "orders", "connection": "md:lake"},
             }
-            entity = {"name": "orders", "domain": "sales", "schema": {"columns": []},
-                      "sink": {"accepted": target}}
+            entity = {"name": "orders", "domain": "sales", "schema": {"columns": []}, "sink": {"accepted": target}}
             with self.subTest(alias=alias):
                 self.assert_invalid(validator_for("entity_file"), entity)
-                self.assert_invalid(validator_for("domain_file"), {
-                    "name": "sales", "defaults": {"sink": {"accepted": target}},
-                })
-                self.assert_invalid(ROOT_VALIDATOR, {
-                    "version": "0.3", "domains": [{"name": "sales"}], "entities": [entity],
-                })
+                self.assert_invalid(
+                    validator_for("domain_file"),
+                    {
+                        "name": "sales",
+                        "defaults": {"sink": {"accepted": target}},
+                    },
+                )
+                self.assert_invalid(
+                    ROOT_VALIDATOR,
+                    {
+                        "version": "0.3",
+                        "domains": [{"name": "sales"}],
+                        "entities": [entity],
+                    },
+                )
                 complete = complete_entity()
                 complete.update(domain="sales")
                 complete["sink"]["accepted"] = target
-                self.assert_invalid(ROOT_VALIDATOR, {
-                    "version": "0.3", "domains": [{"name": "sales"}], "entities": [complete],
-                })
+                self.assert_invalid(
+                    ROOT_VALIDATOR,
+                    {
+                        "version": "0.3",
+                        "domains": [{"name": "sales"}],
+                        "entities": [complete],
+                    },
+                )
 
     def test_partition_formats_are_checked_in_sink_fragments(self):
-        entity = {"name": "orders", "domain": "sales", "schema": {"columns": []}, "sink": {
-            "accepted": {"format": "parquet", "partition_by": ["id"]},
-        }}
+        entity = {
+            "name": "orders",
+            "domain": "sales",
+            "schema": {"columns": []},
+            "sink": {
+                "accepted": {"format": "parquet", "partition_by": ["id"]},
+            },
+        }
         self.assert_invalid(validator_for("entity_file"), entity)
-        self.assert_invalid(validator_for("domain_file"), {"name": "sales", "defaults": {
-            "sink": {"accepted": {"format": "parquet", "partition_by": ["id"]}},
-        }})
-        self.assert_invalid(ROOT_VALIDATOR, {
-            "version": "0.3", "domains": [{"name": "sales"}], "entities": [entity],
-        })
+        self.assert_invalid(
+            validator_for("domain_file"),
+            {
+                "name": "sales",
+                "defaults": {
+                    "sink": {"accepted": {"format": "parquet", "partition_by": ["id"]}},
+                },
+            },
+        )
+        self.assert_invalid(
+            ROOT_VALIDATOR,
+            {
+                "version": "0.3",
+                "domains": [{"name": "sales"}],
+                "entities": [entity],
+            },
+        )
         entity["sink"]["accepted"]["format"] = "delta"
         self.assert_valid(validator_for("entity_file"), entity)
 
-        entity["sink"]["accepted"] = {"format": "delta", "partition_spec": [{
-            "column": "id", "transform": "identity",
-        }]}
+        entity["sink"]["accepted"] = {
+            "format": "delta",
+            "partition_spec": [
+                {
+                    "column": "id",
+                    "transform": "identity",
+                }
+            ],
+        }
         self.assert_invalid(validator_for("entity_file"), entity)
-        self.assert_invalid(validator_for("domain_file"), {"name": "sales", "defaults": {
-            "sink": {"accepted": {"format": "delta", "partition_spec": [{
-                "column": "id", "transform": "identity",
-            }]}},
-        }})
-        self.assert_invalid(ROOT_VALIDATOR, {
-            "version": "0.3", "domains": [{"name": "sales"}], "entities": [entity],
-        })
+        self.assert_invalid(
+            validator_for("domain_file"),
+            {
+                "name": "sales",
+                "defaults": {
+                    "sink": {
+                        "accepted": {
+                            "format": "delta",
+                            "partition_spec": [
+                                {
+                                    "column": "id",
+                                    "transform": "identity",
+                                }
+                            ],
+                        }
+                    },
+                },
+            },
+        )
+        self.assert_invalid(
+            ROOT_VALIDATOR,
+            {
+                "version": "0.3",
+                "domains": [{"name": "sales"}],
+                "entities": [entity],
+            },
+        )
         entity["sink"]["accepted"]["format"] = "iceberg"
         self.assert_valid(validator_for("entity_file"), entity)
 
@@ -433,15 +596,27 @@ class ConfigSchemaTest(unittest.TestCase):
             ("partition_by", "delta", ["id"]),
             ("partition_spec", "iceberg", [{"column": "id", "transform": "identity"}]),
         ):
-            defaults = {"source": {"format": "csv", "path": "in.csv"}, "policy": {"severity": "warn"},
-                        "sink": {"accepted": {"path": "out", field: values}}}
-            fragment = {"name": "orders", "domain": "sales", "sink": {
-                "accepted": {"format": format_name},
-            }, "schema": {"columns": [{"name": "id", "type": "string"}]}}
-            self.assert_valid(ROOT_VALIDATOR, {
-                "version": "0.3", "domains": [{"name": "sales", "defaults": defaults}],
-                "entities": [fragment],
-            })
+            defaults = {
+                "source": {"format": "csv", "path": "in.csv"},
+                "policy": {"severity": "warn"},
+                "sink": {"accepted": {"path": "out", field: values}},
+            }
+            fragment = {
+                "name": "orders",
+                "domain": "sales",
+                "sink": {
+                    "accepted": {"format": format_name},
+                },
+                "schema": {"columns": [{"name": "id", "type": "string"}]},
+            }
+            self.assert_valid(
+                ROOT_VALIDATOR,
+                {
+                    "version": "0.3",
+                    "domains": [{"name": "sales", "defaults": defaults}],
+                    "entities": [fragment],
+                },
+            )
 
     def test_format_option_blocks_follow_local_sink_fragment_format(self):
         formats = ("parquet", "delta", "iceberg", "duckdb")
@@ -449,12 +624,17 @@ class ConfigSchemaTest(unittest.TestCase):
 
         for schema_name in ("entity", "domain", "project"):
             for option_format, options in option_blocks.items():
-                def validate(target):
+
+                def validate(target, schema_name=schema_name):
                     if schema_name == "entity":
-                        return validator_for("entity_file").is_valid({
-                            "name": "orders", "domain": "sales", "schema": {"columns": []},
-                            "sink": {"accepted": target},
-                        })
+                        return validator_for("entity_file").is_valid(
+                            {
+                                "name": "orders",
+                                "domain": "sales",
+                                "schema": {"columns": []},
+                                "sink": {"accepted": target},
+                            }
+                        )
                     defaults = {"sink": {"accepted": target}}
                     if schema_name == "domain":
                         return validator_for("domain_file").is_valid({"name": "sales", "defaults": defaults})
@@ -462,10 +642,13 @@ class ConfigSchemaTest(unittest.TestCase):
                         source={"format": "csv", "path": "in.csv"},
                         policy={"severity": "warn"},
                     )
-                    return ROOT_VALIDATOR.is_valid({
-                        "version": "0.3", "domains": [{"name": "sales", "defaults": defaults}],
-                        "entities": [{"name": "orders", "domain": "sales", "schema": {"columns": []}}],
-                    })
+                    return ROOT_VALIDATOR.is_valid(
+                        {
+                            "version": "0.3",
+                            "domains": [{"name": "sales", "defaults": defaults}],
+                            "entities": [{"name": "orders", "domain": "sales", "schema": {"columns": []}}],
+                        }
+                    )
 
                 matching = {"format": option_format, option_format: options}
                 with self.subTest(schema=schema_name, format=option_format):
@@ -516,7 +699,10 @@ class ConfigSchemaTest(unittest.TestCase):
         defaults = {"pii": {"columns": [{"name": "id", "strategy": "hash"}]}, "policy": {"severity": "abort"}}
         self.assert_valid(validator_for("domain_file"), {"name": "sales", "defaults": defaults})
         entity["domain"] = "sales"
-        self.assert_valid(ROOT_VALIDATOR, {"version": "0.3", "domains": [{"name": "sales", "defaults": defaults}], "entities": [entity]})
+        self.assert_valid(
+            ROOT_VALIDATOR,
+            {"version": "0.3", "domains": [{"name": "sales", "defaults": defaults}], "entities": [entity]},
+        )
 
     def test_qualified_entity_ids(self):
         for field in ("name", "domain"):
@@ -534,14 +720,23 @@ class ConfigSchemaTest(unittest.TestCase):
         for name in ("", "sales/orders", "sales.orders", "sales\\orders"):
             with self.subTest(name=name):
                 self.assert_invalid(validator_for("domain_file"), {"name": name})
-                self.assert_invalid(ROOT_VALIDATOR, {
-                    "version": "0.3", "domains": [{"name": name}], "entities": [complete_entity()],
-                })
+                self.assert_invalid(
+                    ROOT_VALIDATOR,
+                    {
+                        "version": "0.3",
+                        "domains": [{"name": name}],
+                        "entities": [complete_entity()],
+                    },
+                )
         self.assert_valid(validator_for("domain_file"), {"name": "sales west"})
-        self.assert_valid(ROOT_VALIDATOR, {
-            "version": "0.2", "domains": [{"name": "sales/orders", "incoming_dir": "incoming"}],
-            "entities": [complete_entity()],
-        })
+        self.assert_valid(
+            ROOT_VALIDATOR,
+            {
+                "version": "0.2",
+                "domains": [{"name": "sales/orders", "incoming_dir": "incoming"}],
+                "entities": [complete_entity()],
+            },
+        )
 
     def test_format_specific_numeric_limits_match_runtime(self):
         entity = complete_entity()
@@ -557,13 +752,26 @@ class ConfigSchemaTest(unittest.TestCase):
         entity["source"]["options"] = {"header_row": 1, "data_row": 1}
         self.assert_invalid(ROOT_VALIDATOR, document)
         self.assert_invalid(validator_for("entity_file"), entity)
-        fragment = {"name": "orders", "domain": "sales", "schema": {"columns": []}, "source": {
-            "format": "xlsx", "path": "in.xlsx", "options": {"header_row": 1, "data_row": 1},
-        }}
+        fragment = {
+            "name": "orders",
+            "domain": "sales",
+            "schema": {"columns": []},
+            "source": {
+                "format": "xlsx",
+                "path": "in.xlsx",
+                "options": {"header_row": 1, "data_row": 1},
+            },
+        }
         self.assert_invalid(validator_for("entity_file"), fragment)
-        self.assert_invalid(validator_for("domain_file"), {"name": "sales", "defaults": {
-            "source": {"format": "xlsx", "path": "in.xlsx", "options": {"header_row": 1, "data_row": 1}},
-        }})
+        self.assert_invalid(
+            validator_for("domain_file"),
+            {
+                "name": "sales",
+                "defaults": {
+                    "source": {"format": "xlsx", "path": "in.xlsx", "options": {"header_row": 1, "data_row": 1}},
+                },
+            },
+        )
         entity["source"]["options"] = {"header_row": 1, "data_row": 2}
         entity["source"]["options"] = {"header_row": 0, "data_row": 1}
         self.assert_invalid(ROOT_VALIDATOR, document)
@@ -583,13 +791,21 @@ class ConfigSchemaTest(unittest.TestCase):
             cases.append((field, document, ROOT_VALIDATOR, ("entities", 0, "sink", "accepted", "options", field)))
 
         for field in ("timeout_secs", "max_failures"):
-            document = {"version": "0.3", "entities": [complete_entity()], "lineage": {
-                "url": "https://lineage.example", "namespace": "floe", field: 1.0,
-            }}
+            document = {
+                "version": "0.3",
+                "entities": [complete_entity()],
+                "lineage": {
+                    "url": "https://lineage.example",
+                    "namespace": "floe",
+                    field: 1.0,
+                },
+            }
             cases.append((field, document, ROOT_VALIDATOR, ("lineage", field)))
 
         sources = {"sources": [{"name": "shared", "format": "xlsx", "options": {"header_row": 1.0}}]}
-        cases.append(("sources.header_row", sources, validator_for("sources_file"), ("sources", 0, "options", "header_row")))
+        cases.append(
+            ("sources.header_row", sources, validator_for("sources_file"), ("sources", 0, "options", "header_row"))
+        )
 
         for name, document, validator, path in cases:
             parsed = yaml.safe_load(yaml.safe_dump(document))
@@ -610,9 +826,14 @@ class ConfigSchemaTest(unittest.TestCase):
         entity["schema"]["unique_keys"] = [["\t"]]
         self.assert_invalid(ROOT_VALIDATOR, document)
 
-        config = {"version": "0.3", "entities": [complete_entity()], "storages": {
-            "default": None, "definitions": [{"name": "local", "type": "local"}],
-        }}
+        config = {
+            "version": "0.3",
+            "entities": [complete_entity()],
+            "storages": {
+                "default": None,
+                "definitions": [{"name": "local", "type": "local"}],
+            },
+        }
         self.assert_invalid(ROOT_VALIDATOR, config)
         config["storages"]["default"] = "local"
         config["storages"]["definitions"][0].update(bucket=None, region=None)
@@ -637,14 +858,23 @@ class ConfigSchemaTest(unittest.TestCase):
         self.assert_valid(validator_for("entity_file"), entity)
         entity["source"] = {"format": "xml", "path": "orders.xml", "options": {"row_tag": None}}
         entity["domain"] = "sales"
-        document["domains"] = [{"name": "sales", "defaults": {
-            "source": {"format": "xml", "path": "orders.xml", "options": {"row_tag": "order"}},
-        }}]
+        document["domains"] = [
+            {
+                "name": "sales",
+                "defaults": {
+                    "source": {"format": "xml", "path": "orders.xml", "options": {"row_tag": "order"}},
+                },
+            }
+        ]
         self.assert_invalid(ROOT_VALIDATOR, document)
 
     def test_xml_source_options_cannot_be_blank_in_fragments(self):
-        entity = {"name": "orders", "domain": "sales", "schema": {"columns": []},
-                  "source": {"format": "xml", "options": {"namespace": " "}}}
+        entity = {
+            "name": "orders",
+            "domain": "sales",
+            "schema": {"columns": []},
+            "source": {"format": "xml", "options": {"namespace": " "}},
+        }
         self.assert_invalid(validator_for("entity_file"), entity)
         entity["source"]["options"] = {"value_tag": "\t"}
         self.assert_invalid(validator_for("entity_file"), entity)
@@ -659,15 +889,26 @@ class ConfigSchemaTest(unittest.TestCase):
         self.assert_invalid(validator_for("sources_file"), source)
         source["sources"][0]["options"] = {}
         self.assert_valid(validator_for("sources_file"), source)
-        self.assert_invalid(validator_for("domain_file"), {
-            "name": "sales", "defaults": {"source": {"format": "xml", "options": {"namespace": " "}}},
-        })
-        self.assert_invalid(validator_for("domain_file"), {
-            "name": "sales", "defaults": {"source": {"format": "xml", "options": {"row_tag": None}}},
-        })
-        self.assert_invalid(validator_for("sources_file"), {
-            "sources": [{"name": "xml", "format": "xml", "options": {"row_tag": None}}],
-        })
+        self.assert_invalid(
+            validator_for("domain_file"),
+            {
+                "name": "sales",
+                "defaults": {"source": {"format": "xml", "options": {"namespace": " "}}},
+            },
+        )
+        self.assert_invalid(
+            validator_for("domain_file"),
+            {
+                "name": "sales",
+                "defaults": {"source": {"format": "xml", "options": {"row_tag": None}}},
+            },
+        )
+        self.assert_invalid(
+            validator_for("sources_file"),
+            {
+                "sources": [{"name": "xml", "format": "xml", "options": {"row_tag": None}}],
+            },
+        )
 
     def test_free_form_metadata(self):
         entity = complete_entity()
@@ -678,7 +919,11 @@ class ConfigSchemaTest(unittest.TestCase):
         self.assert_valid(validator_for("domain_file"), {"name": "sales", "defaults": {"metadata": entity["metadata"]}})
 
     def test_empty_catalog_name_matches_runtime(self):
-        document = {"version": "0.3", "entities": [complete_entity()], "catalogs": {"definitions": [{"name": "", "type": "rest", "uri": "https://catalog.example"}]}}
+        document = {
+            "version": "0.3",
+            "entities": [complete_entity()],
+            "catalogs": {"definitions": [{"name": "", "type": "rest", "uri": "https://catalog.example"}]},
+        }
         self.assert_valid(ROOT_VALIDATOR, document)
 
     def test_xlsx_sheet_names_are_not_blank(self):
@@ -747,16 +992,24 @@ class ConfigSchemaTest(unittest.TestCase):
 
     def test_archive_conflict_is_checked_on_entity_fragments(self):
         entity = {
-            "name": "orders", "domain": "sales", "incremental_mode": "file",
-            "sink": {"archive": {"path": "archive"}}, "schema": {"columns": []},
+            "name": "orders",
+            "domain": "sales",
+            "incremental_mode": "file",
+            "sink": {"archive": {"path": "archive"}},
+            "schema": {"columns": []},
         }
         document = {
             "version": "0.3",
-            "domains": [{"name": "sales", "defaults": {
-                "source": {"format": "csv", "path": "in.csv"},
-                "sink": {"accepted": {"format": "parquet", "path": "out"}},
-                "policy": {"severity": "warn"},
-            }}],
+            "domains": [
+                {
+                    "name": "sales",
+                    "defaults": {
+                        "source": {"format": "csv", "path": "in.csv"},
+                        "sink": {"accepted": {"format": "parquet", "path": "out"}},
+                        "policy": {"severity": "warn"},
+                    },
+                }
+            ],
             "entities": [entity],
         }
         self.assert_invalid(ROOT_VALIDATOR, document)
@@ -791,33 +1044,62 @@ class ConfigSchemaTest(unittest.TestCase):
 
     def test_fragments_reject_write_modes_unsupported_by_local_sink_format(self):
         entity = {
-            "name": "orders", "domain": "sales",
+            "name": "orders",
+            "domain": "sales",
             "sink": {"write_mode": "merge_scd1", "accepted": {"format": "parquet", "path": "out"}},
             "schema": {"columns": [{"name": "id", "type": "string"}], "primary_key": ["id"]},
         }
         self.assert_invalid(validator_for("entity_file"), entity)
         entity["sink"].update(write_mode=None)
         self.assert_valid(validator_for("entity_file"), entity)
-        self.assert_invalid(validator_for("domain_file"), {
-            "name": "sales", "defaults": {"sink": {
-                "write_mode": "merge_scd2", "accepted": {"format": "iceberg", "path": "out"},
-            }},
-        })
-        self.assert_valid(validator_for("domain_file"), {
-            "name": "sales", "defaults": {"sink": {
-                "write_mode": "merge_scd1", "accepted": {"path": "out"},
-            }},
-        })
-        self.assert_valid(validator_for("entity_file"), {
-            "name": "orders", "domain": "sales", "sink": {
-                "write_mode": "APPEND", "accepted": {"format": "parquet"},
-            }, "schema": {"columns": []},
-        })
-        self.assert_valid(validator_for("domain_file"), {
-            "name": "sales", "defaults": {"sink": {
-                "write_mode": "APPEND", "accepted": {"format": "parquet"},
-            }},
-        })
+        self.assert_invalid(
+            validator_for("domain_file"),
+            {
+                "name": "sales",
+                "defaults": {
+                    "sink": {
+                        "write_mode": "merge_scd2",
+                        "accepted": {"format": "iceberg", "path": "out"},
+                    }
+                },
+            },
+        )
+        self.assert_valid(
+            validator_for("domain_file"),
+            {
+                "name": "sales",
+                "defaults": {
+                    "sink": {
+                        "write_mode": "merge_scd1",
+                        "accepted": {"path": "out"},
+                    }
+                },
+            },
+        )
+        self.assert_valid(
+            validator_for("entity_file"),
+            {
+                "name": "orders",
+                "domain": "sales",
+                "sink": {
+                    "write_mode": "APPEND",
+                    "accepted": {"format": "parquet"},
+                },
+                "schema": {"columns": []},
+            },
+        )
+        self.assert_valid(
+            validator_for("domain_file"),
+            {
+                "name": "sales",
+                "defaults": {
+                    "sink": {
+                        "write_mode": "APPEND",
+                        "accepted": {"format": "parquet"},
+                    }
+                },
+            },
+        )
         defaults = {"sink": {"write_mode": "merge_scd1", "accepted": {"path": "out"}}}
         entity = complete_entity()
         entity.update(domain="sales")
@@ -827,16 +1109,25 @@ class ConfigSchemaTest(unittest.TestCase):
         self.assert_valid(ROOT_VALIDATOR, document)
 
     def test_locally_formatted_sink_fragments_reject_null_paths(self):
-        entity = {"name": "orders", "domain": "sales", "sink": {
-            "accepted": {"format": "delta", "path": None},
-        }, "schema": {"columns": []}}
+        entity = {
+            "name": "orders",
+            "domain": "sales",
+            "sink": {
+                "accepted": {"format": "delta", "path": None},
+            },
+            "schema": {"columns": []},
+        }
         self.assert_invalid(validator_for("entity_file"), entity)
         complete = complete_entity()
         complete["sink"]["accepted"].update(format="delta", path=None)
         self.assert_invalid(ROOT_VALIDATOR, {"version": "0.3", "entities": [complete]})
-        self.assert_invalid(validator_for("domain_file"), {
-            "name": "sales", "defaults": {"sink": {"accepted": {"format": "iceberg", "path": None}}},
-        })
+        self.assert_invalid(
+            validator_for("domain_file"),
+            {
+                "name": "sales",
+                "defaults": {"sink": {"accepted": {"format": "iceberg", "path": None}}},
+            },
+        )
         entity["sink"]["accepted"]["path"] = "out"
         self.assert_valid(validator_for("entity_file"), entity)
 
@@ -855,23 +1146,50 @@ class ConfigSchemaTest(unittest.TestCase):
             with self.subTest(field=field):
                 self.assert_invalid(ROOT_VALIDATOR, document)
                 self.assert_invalid(validator_for("entity_file"), entity)
-                self.assert_invalid(validator_for("domain_file"), {"name": "sales", "defaults": {
-                    "sink": {"accepted": {"format": "delta", "options": {field: -1}}},
-                }})
-        self.assert_invalid(validator_for("sources_file"), {"sources": [{
-            "name": "shared", "format": "csv", "options": {"header_row": -1},
-        }]})
-        self.assert_invalid(validator_for("domain_file"), {"name": "sales", "defaults": {
-            "source": {"options": {"data_row": -1}},
-            "sink": {"accepted": {"format": "parquet", "options": {"row_group_size": -1}}},
-        }})
+                self.assert_invalid(
+                    validator_for("domain_file"),
+                    {
+                        "name": "sales",
+                        "defaults": {
+                            "sink": {"accepted": {"format": "delta", "options": {field: -1}}},
+                        },
+                    },
+                )
+        self.assert_invalid(
+            validator_for("sources_file"),
+            {
+                "sources": [
+                    {
+                        "name": "shared",
+                        "format": "csv",
+                        "options": {"header_row": -1},
+                    }
+                ]
+            },
+        )
+        self.assert_invalid(
+            validator_for("domain_file"),
+            {
+                "name": "sales",
+                "defaults": {
+                    "source": {"options": {"data_row": -1}},
+                    "sink": {"accepted": {"format": "parquet", "options": {"row_group_size": -1}}},
+                },
+            },
+        )
 
     def test_fragments_reject_merge_options_with_non_merge_write_modes(self):
         entity = {
-            "name": "orders", "domain": "sales",
-            "sink": {"write_mode": "overwrite", "accepted": {
-                "format": "delta", "path": "out", "merge": {},
-            }},
+            "name": "orders",
+            "domain": "sales",
+            "sink": {
+                "write_mode": "overwrite",
+                "accepted": {
+                    "format": "delta",
+                    "path": "out",
+                    "merge": {},
+                },
+            },
             "schema": {"columns": [{"name": "id", "type": "string"}]},
         }
         self.assert_invalid(validator_for("entity_file"), entity)
@@ -880,11 +1198,18 @@ class ConfigSchemaTest(unittest.TestCase):
         entity["sink"].update(write_mode="merge_scd1")
         entity["sink"]["accepted"]["merge"] = {"scd2": {}}
         self.assert_invalid(validator_for("entity_file"), entity)
-        self.assert_invalid(validator_for("domain_file"), {
-            "name": "sales", "defaults": {"sink": {
-                "write_mode": "overwrite", "accepted": {"format": "delta", "path": "out", "merge": {}},
-            }},
-        })
+        self.assert_invalid(
+            validator_for("domain_file"),
+            {
+                "name": "sales",
+                "defaults": {
+                    "sink": {
+                        "write_mode": "overwrite",
+                        "accepted": {"format": "delta", "path": "out", "merge": {}},
+                    }
+                },
+            },
+        )
 
     def test_scd2_system_columns_are_not_blank(self):
         entity = complete_entity()
@@ -923,18 +1248,26 @@ class ConfigSchemaTest(unittest.TestCase):
         entity["schema"]["normalize_columns"]["strategy"] = "snake case"
         self.assert_invalid(ROOT_VALIDATOR, document)
         self.assert_invalid(validator_for("entity_file"), entity)
-        self.assert_valid(validator_for("domain_file"), {
-            "name": "sales", "defaults": {"schema": {"normalize_columns": {"strategy": "CAMEL-CASE"}}},
-        })
+        self.assert_valid(
+            validator_for("domain_file"),
+            {
+                "name": "sales",
+                "defaults": {"schema": {"normalize_columns": {"strategy": "CAMEL-CASE"}}},
+            },
+        )
 
     def test_runtime_normalized_enums_match_the_schema(self):
         entity = complete_entity()
         entity["incremental_mode"] = " FILE "
         entity["sink"]["write_mode"] = " MERGE_SCD1 "
         entity["sink"]["accepted"].update(format="delta", merge={"ignore_columns": []})
-        entity["schema"].update(primary_key=["id"], schema_evolution={
-            "mode": " ADD_COLUMNS ", "on_incompatible": " FAIL ",
-        })
+        entity["schema"].update(
+            primary_key=["id"],
+            schema_evolution={
+                "mode": " ADD_COLUMNS ",
+                "on_incompatible": " FAIL ",
+            },
+        )
         document = {"version": "0.3", "entities": [entity]}
         self.assert_valid(ROOT_VALIDATOR, document)
         self.assert_valid(validator_for("entity_file"), entity)
@@ -955,23 +1288,41 @@ class ConfigSchemaTest(unittest.TestCase):
         entity["source"].update(storage=None, filesystem="local", options={"header": None, "encoding": None})
         entity["sink"].update(write_mode="merge_scd2")
         entity["sink"]["accepted"].update(
-            format="delta", storage=None, filesystem=None,
+            format="delta",
+            storage=None,
+            filesystem=None,
             options={"compression": None, "row_group_size": None, "max_size_per_file": None},
-            merge={"ignore_columns": None, "compare_columns": None, "scd2": {
-                "current_flag_column": None, "valid_from_column": None, "valid_to_column": None,
-            }},
+            merge={
+                "ignore_columns": None,
+                "compare_columns": None,
+                "scd2": {
+                    "current_flag_column": None,
+                    "valid_from_column": None,
+                    "valid_to_column": None,
+                },
+            },
             partition_by=None,
         )
-        entity["schema"].update(primary_key=["id"], unique_keys=None, normalize_columns={
-            "enabled": None, "strategy": None,
-        }, mismatch={"missing_columns": None, "extra_columns": None}, schema_evolution={
-            "mode": None, "on_incompatible": None,
-        })
-        document = {"version": "0.3", "metadata": {"project": None, "tags": None},
-                    "report": {"path": None, "formatter": None, "storage": None},
-                    "lineage": {"url": "https://lineage.example", "namespace": "floe",
-                                "endpoint": None, "timeout_secs": None},
-                    "entities": [entity]}
+        entity["schema"].update(
+            primary_key=["id"],
+            unique_keys=None,
+            normalize_columns={
+                "enabled": None,
+                "strategy": None,
+            },
+            mismatch={"missing_columns": None, "extra_columns": None},
+            schema_evolution={
+                "mode": None,
+                "on_incompatible": None,
+            },
+        )
+        document = {
+            "version": "0.3",
+            "metadata": {"project": None, "tags": None},
+            "report": {"path": None, "formatter": None, "storage": None},
+            "lineage": {"url": "https://lineage.example", "namespace": "floe", "endpoint": None, "timeout_secs": None},
+            "entities": [entity],
+        }
         self.assert_valid(ROOT_VALIDATOR, document)
         self.assert_valid(validator_for("entity_file"), entity)
         entity["sink"]["accepted"]["merge"]["scd2"]["current_flag_column"] = " "
@@ -1034,7 +1385,9 @@ class ConfigSchemaTest(unittest.TestCase):
                 self.assert_invalid(ROOT_VALIDATOR, {"version": "0.3", "entities": [entity]})
                 self.assert_invalid(validator_for("entity_file"), entity)
                 if case != "S8":  # domain defaults cannot declare primary_key
-                    defaults = {"schema": fields} if kind == "schema" else {"sink": {**(sink_extra or {}), "accepted": fields}}
+                    defaults = (
+                        {"schema": fields} if kind == "schema" else {"sink": {**(sink_extra or {}), "accepted": fields}}
+                    )
                     self.assert_invalid(validator_for("domain_file"), {"name": "sales", "defaults": defaults})
                     self.assert_invalid(
                         ROOT_VALIDATOR,
@@ -1060,16 +1413,26 @@ class ConfigSchemaTest(unittest.TestCase):
 
     def test_merge_mode_fragments_require_local_primary_key(self):
         entity = {
-            "name": "orders", "domain": "sales",
+            "name": "orders",
+            "domain": "sales",
             "sink": {"write_mode": "merge_scd1"},
             "schema": {"columns": [{"name": "id", "type": "string"}]},
         }
         self.assert_invalid(validator_for("entity_file"), entity)
-        document = {"version": "0.3", "domains": [{"name": "sales", "defaults": {
-            "source": {"format": "csv", "path": "in.csv"},
-            "sink": {"accepted": {"format": "delta", "path": "out"}},
-            "policy": {"severity": "warn"},
-        }}], "entities": [entity]}
+        document = {
+            "version": "0.3",
+            "domains": [
+                {
+                    "name": "sales",
+                    "defaults": {
+                        "source": {"format": "csv", "path": "in.csv"},
+                        "sink": {"accepted": {"format": "delta", "path": "out"}},
+                        "policy": {"severity": "warn"},
+                    },
+                }
+            ],
+            "entities": [entity],
+        }
         self.assert_invalid(ROOT_VALIDATOR, document)
         entity["schema"]["primary_key"] = ["id"]
         self.assert_valid(validator_for("entity_file"), entity)
@@ -1078,28 +1441,57 @@ class ConfigSchemaTest(unittest.TestCase):
         self.assert_invalid(validator_for("entity_file"), entity)
         self.assert_invalid(ROOT_VALIDATOR, document)
         entity["schema"]["primary_key"] = ["id"]
-        self.assert_invalid(validator_for("domain_file"), {
-            "name": "sales", "defaults": {"schema": {"primary_key": ["id"]}},
-        })
+        self.assert_invalid(
+            validator_for("domain_file"),
+            {
+                "name": "sales",
+                "defaults": {"schema": {"primary_key": ["id"]}},
+            },
+        )
 
     def test_empty_inline_entities_are_allowed_with_domain_includes(self):
-        self.assert_valid(ROOT_VALIDATOR, {
-            "version": "0.3", "entities": [], "include": {"domains": ["domains/*/_domain.yml"]},
-        })
-        self.assert_valid(ROOT_VALIDATOR, {
-            "version": "0.3", "entities": [complete_entity()], "include": {"domains": []},
-        })
-        self.assert_invalid(ROOT_VALIDATOR, {
-            "version": "0.3", "entities": [], "include": {"domains": []},
-        })
+        self.assert_valid(
+            ROOT_VALIDATOR,
+            {
+                "version": "0.3",
+                "entities": [],
+                "include": {"domains": ["domains/*/_domain.yml"]},
+            },
+        )
+        self.assert_valid(
+            ROOT_VALIDATOR,
+            {
+                "version": "0.3",
+                "entities": [complete_entity()],
+                "include": {"domains": []},
+            },
+        )
+        self.assert_invalid(
+            ROOT_VALIDATOR,
+            {
+                "version": "0.3",
+                "entities": [],
+                "include": {"domains": []},
+            },
+        )
         self.assert_invalid(ROOT_VALIDATOR, {"version": "0.3", "entities": []})
 
     def test_optional_lineage_values_allow_yaml_null(self):
-        document = {"version": "0.3", "entities": [complete_entity()], "lineage": {
-            "url": "https://lineage.example", "namespace": "floe", "endpoint": None, "api_key": None,
-            "dataset_namespace": None, "producer": None, "job_name": None, "timeout_secs": None,
-            "max_failures": None,
-        }}
+        document = {
+            "version": "0.3",
+            "entities": [complete_entity()],
+            "lineage": {
+                "url": "https://lineage.example",
+                "namespace": "floe",
+                "endpoint": None,
+                "api_key": None,
+                "dataset_namespace": None,
+                "producer": None,
+                "job_name": None,
+                "timeout_secs": None,
+                "max_failures": None,
+            },
+        }
         self.assert_valid(ROOT_VALIDATOR, document)
         for field in ("url", "namespace"):
             document["lineage"][field] = None
@@ -1110,7 +1502,9 @@ class ConfigSchemaTest(unittest.TestCase):
     def test_sink_options_are_constrained_only_for_parquet(self):
         entity = complete_entity()
         entity["sink"]["accepted"]["options"] = {
-            "compression": "brotli", "row_group_size": 0, "max_size_per_file": 0,
+            "compression": "brotli",
+            "row_group_size": 0,
+            "max_size_per_file": 0,
         }
         document = {"version": "0.3", "entities": [entity]}
         entity["sink"]["accepted"]["format"] = "delta"
@@ -1120,7 +1514,9 @@ class ConfigSchemaTest(unittest.TestCase):
         self.assert_invalid(ROOT_VALIDATOR, document)
         self.assert_invalid(validator_for("entity_file"), entity)
         entity["sink"]["accepted"]["options"] = {
-            "compression": None, "row_group_size": None, "max_size_per_file": None,
+            "compression": None,
+            "row_group_size": None,
+            "max_size_per_file": None,
         }
         self.assert_valid(ROOT_VALIDATOR, document)
         self.assert_valid(validator_for("entity_file"), entity)
@@ -1138,9 +1534,15 @@ class ConfigSchemaTest(unittest.TestCase):
         self.assert_invalid(ROOT_VALIDATOR, document)
         entity["source"]["options"] = {"header_row": 1, "data_row": 9223372036854775808}
         self.assert_invalid(ROOT_VALIDATOR, document)
-        self.assert_valid(validator_for("domain_file"), {"name": "sales", "defaults": {
-            "source": {"options": {"header_row": 9223372036854775807}},
-        }})
+        self.assert_valid(
+            validator_for("domain_file"),
+            {
+                "name": "sales",
+                "defaults": {
+                    "source": {"options": {"header_row": 9223372036854775807}},
+                },
+            },
+        )
 
     def test_standalone_document(self):
         path = ROOT / "example/standalone/config.yml"
@@ -1153,12 +1555,23 @@ class ConfigSchemaTest(unittest.TestCase):
         entity = {"name": "orders", "schema": {"columns": []}}
         fragment = {"name": "orders", "domain": "sales", "schema": {"columns": [{"name": "id", "type": "string"}]}}
         for source, check in (({"ref": "crm"}, self.assert_valid), ({"resource": "orders"}, self.assert_invalid)):
-            check(ROOT_VALIDATOR, {"version": "0.3", "domains": [{"name": "sales", "defaults": {"source": source}}], "entities": [fragment]})
+            check(
+                ROOT_VALIDATOR,
+                {
+                    "version": "0.3",
+                    "domains": [{"name": "sales", "defaults": {"source": source}}],
+                    "entities": [fragment],
+                },
+            )
         for source in ({"format": "csv", "path": "in.csv", "resource": "orders"}, {"ref": "crm", "resource": "orders"}):
             self.assert_valid(validator_for("entity_file"), {**entity, "source": source})
 
     def test_source_partitioning(self):  # D28: Python-only
-        partitioning = {"pattern": "year={yyyy}/{MM}/{dd}/{HH}/{batch}", "date_column": "ingest_date", "batch_column": "batch_id"}
+        partitioning = {
+            "pattern": "year={yyyy}/{MM}/{dd}/{HH}/{batch}",
+            "date_column": "ingest_date",
+            "batch_column": "batch_id",
+        }
         cases = (
             ({}, True),
             ({"batch_column": None}, True),
@@ -1190,22 +1603,56 @@ class ConfigSchemaTest(unittest.TestCase):
         self.assert_valid(named, {"sources": [{"name": "crm", "partitioning": {"pattern": "{yyyy}/{MM}/{dd}"}}]})
 
     def test_inherited_schema_evolution(self):
-        self.assert_valid(validator_for("domain_file"), {"name": "sales", "defaults": {"schema": {"schema_evolution": {"mode": "add_columns"}}}})
-        self.assert_invalid(validator_for("domain_file"), {"name": "sales", "defaults": {"schema": {"schema_evolution": {"mode": "unknown"}}}})
-        self.assert_invalid(validator_for("domain_file"), {"name": "sales", "defaults": {"schema": {"schema_evolution": {"on_incompatible": "reject"}}}})
-        self.assert_valid(validator_for("entity_file"), {"name": "orders", "schema": {"columns": [], "schema_evolution": {"mode": "add_columns", "on_incompatible": "fail"}}})
+        self.assert_valid(
+            validator_for("domain_file"),
+            {"name": "sales", "defaults": {"schema": {"schema_evolution": {"mode": "add_columns"}}}},
+        )
+        self.assert_invalid(
+            validator_for("domain_file"),
+            {"name": "sales", "defaults": {"schema": {"schema_evolution": {"mode": "unknown"}}}},
+        )
+        self.assert_invalid(
+            validator_for("domain_file"),
+            {"name": "sales", "defaults": {"schema": {"schema_evolution": {"on_incompatible": "reject"}}}},
+        )
+        self.assert_valid(
+            validator_for("entity_file"),
+            {
+                "name": "orders",
+                "schema": {"columns": [], "schema_evolution": {"mode": "add_columns", "on_incompatible": "fail"}},
+            },
+        )
 
     def test_schema_checks(self):  # #1252
-        schemas = {n: yaml.safe_load((ROOT / f"schemas/{n}.schema.yaml").read_text()) for n in ("project", "entity", "domains")}
+        schemas = {
+            n: yaml.safe_load((ROOT / f"schemas/{n}.schema.yaml").read_text()) for n in ("project", "entity", "domains")
+        }
         for name in ("entity", "domains"):
             for definition in ("predicate_check", "predicate_condition", "predicate_operands"):
-                self.assertEqual(schemas["project"]["$defs"][definition], schemas[name]["$defs"][definition], f"{name} {definition}")
-        self.assertEqual(schemas["project"]["$defs"]["predicate_check"]["properties"]["name"]["not"]["enum"], list(types.BUILTIN_RULES))
+                self.assertEqual(
+                    schemas["project"]["$defs"][definition], schemas[name]["$defs"][definition], f"{name} {definition}"
+                )
+        self.assertEqual(
+            schemas["project"]["$defs"]["predicate_check"]["properties"]["name"]["not"]["enum"],
+            list(types.BUILTIN_RULES),
+        )
         ok = [
             {"name": "end_after_start", "left": "end", "op": "ge", "right": "start"},
-            {"name": "zero_when_cancelled", "left": "amount", "op": "eq", "value": 0, "severity": "warn",
-             "when": {"left": "status", "op": "eq", "value": "cancelled"}},
-            {"name": "vat_needs_country", "left": "country", "op": "not_null", "right": None, "when": {"left": "vat", "op": "not_null"}},
+            {
+                "name": "zero_when_cancelled",
+                "left": "amount",
+                "op": "eq",
+                "value": 0,
+                "severity": "warn",
+                "when": {"left": "status", "op": "eq", "value": "cancelled"},
+            },
+            {
+                "name": "vat_needs_country",
+                "left": "country",
+                "op": "not_null",
+                "right": None,
+                "when": {"left": "vat", "op": "not_null"},
+            },
         ]
         bad = [
             {"left": "a", "op": "not_null"},
@@ -1224,15 +1671,21 @@ class ConfigSchemaTest(unittest.TestCase):
             entity = complete_entity()
             entity["schema"]["checks"] = [check]
             self.assert_valid(ROOT_VALIDATOR, {"version": "0.2", "entities": [entity]})
-            self.assert_valid(validator_for("entity_file"), {"name": "orders", "schema": {"columns": [], "checks": [check]}})
+            self.assert_valid(
+                validator_for("entity_file"), {"name": "orders", "schema": {"columns": [], "checks": [check]}}
+            )
         self.assert_valid(validator_for("domain_file"), {"name": "sales", "defaults": {"schema": {"checks": ok}}})
         for check in bad:
             with self.subTest(check=check):
                 entity = complete_entity()
                 entity["schema"]["checks"] = [check]
                 self.assert_invalid(ROOT_VALIDATOR, {"version": "0.2", "entities": [entity]})
-                self.assert_invalid(validator_for("entity_file"), {"name": "orders", "schema": {"columns": [], "checks": [check]}})
-                self.assert_invalid(validator_for("domain_file"), {"name": "sales", "defaults": {"schema": {"checks": [check]}}})
+                self.assert_invalid(
+                    validator_for("entity_file"), {"name": "orders", "schema": {"columns": [], "checks": [check]}}
+                )
+                self.assert_invalid(
+                    validator_for("domain_file"), {"name": "sales", "defaults": {"schema": {"checks": [check]}}}
+                )
 
     def test_ci_covers_fixture_changes(self):
         workflow = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())
@@ -1243,19 +1696,34 @@ class ConfigSchemaTest(unittest.TestCase):
     def test_include_paths_must_not_be_blank(self):
         for include in ({"sources": ""}, {"sources": "   "}, {"domains": [""]}, {"domains": ["  "]}):
             with self.subTest(include=include):
-                self.assert_invalid(ROOT_VALIDATOR, {
-                    "version": "0.3", "entities": [complete_entity()], "include": include,
-                })
+                self.assert_invalid(
+                    ROOT_VALIDATOR,
+                    {
+                        "version": "0.3",
+                        "entities": [complete_entity()],
+                        "include": include,
+                    },
+                )
 
     def test_env_vars_require_yaml_string_keys(self):
         yaml_vars = yaml.safe_load("1: value\n")
         self.assertIs(type(next(iter(yaml_vars))), int)
-        self.assert_invalid(ROOT_VALIDATOR, {
-            "version": "0.3", "entities": [complete_entity()], "env": {"vars": yaml_vars},
-        })
-        self.assert_valid(ROOT_VALIDATOR, {
-            "version": "0.3", "entities": [complete_entity()], "env": {"vars": {"API_TOKEN": "value"}},
-        })
+        self.assert_invalid(
+            ROOT_VALIDATOR,
+            {
+                "version": "0.3",
+                "entities": [complete_entity()],
+                "env": {"vars": yaml_vars},
+            },
+        )
+        self.assert_valid(
+            ROOT_VALIDATOR,
+            {
+                "version": "0.3",
+                "entities": [complete_entity()],
+                "env": {"vars": {"API_TOKEN": "value"}},
+            },
+        )
 
     def test_profile_rejects_what_rust_rejects(self):
         validator = profile_validator()
@@ -1317,7 +1785,9 @@ class ConfigSchemaTest(unittest.TestCase):
             "kubernetes_job": runner(**k8s),
             "databricks_job": runner(**databricks),
             "cross-reference": profile(variables={"B": "x", "A": "${B}/y", "C": "$${B} $ {"}),
-            "i64 maximum": runner(type="local", timeout_seconds=9223372036854775807, resources={"memory_mb": 9223372036854775807}),
+            "i64 maximum": runner(
+                type="local", timeout_seconds=9223372036854775807, resources={"memory_mb": 9223372036854775807}
+            ),
             "image on local runner": runner(type="local", image="x"),
             "#1065 legacy pod key on local": runner(type="local", labels={"team": "x"}),
             "#1065 legacy pod key on databricks_job": runner(**databricks, labels={"team": "x"}),
@@ -1448,7 +1918,8 @@ class ConfigSchemaTest(unittest.TestCase):
         for name in ("storages", "lineage"):
             self.assertEqual(SCHEMA["properties"][name], schema["properties"][name])
             self.assertEqual(
-                SCHEMA["$defs"][name], schema["$defs"][name],
+                SCHEMA["$defs"][name],
+                schema["$defs"][name],
                 f"profile {name} drifted from the project contract",
             )
         self.assertEqual(SCHEMA["$defs"]["storage_definition"], schema["$defs"]["storage_definition"])
