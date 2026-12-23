@@ -48,17 +48,10 @@ src = ["src", "tests", "orchestrators/dagster-floe/src", "orchestrators/airflow-
 include = ["src/**/*.py", "tests/**/*.py", "conformance/**/*.py", "orchestrators/dagster-floe/**/*.py", "orchestrators/airflow-floe/**/*.py"]
 
 [tool.ruff.lint]
-extend-select = ["C901", "PLR0915"]
+extend-select = ["B", "C901", "PLR0915", "SIM", "UP"]
+ignore = ["SIM108"]  # a one-line `if` is not always the clearer one
 mccabe.max-complexity = 15
 pylint.max-statements = 60
-
-[tool.ruff.lint.per-file-ignores]  # temporary: the last PR of #1694 marks each function instead
-"src/floe/add_entity.py" = ["C901", "PLR0915"]
-"src/floe/config/include.py" = ["C901", "PLR0915"]
-"src/floe/config/validate.py" = ["C901", "PLR0915"]
-"src/floe/contract/importer.py" = ["C901", "PLR0915"]
-"src/floe/glob.py" = ["C901", "PLR0915"]
-"src/floe/storage/resolve.py" = ["C901", "PLR0915"]
 
 [tool.pyright]
 include = ["src", "tests", "conformance"]

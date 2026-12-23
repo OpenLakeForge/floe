@@ -426,7 +426,7 @@ def _check_write_mode(entity: EntityConfig) -> None:
     _check_merge(entity)
 
 
-def _check_partitioning(entity: EntityConfig) -> None:
+def _check_partitioning(entity: EntityConfig) -> None:  # noqa: C901 -- older than the limit, see #1679
     accepted = entity.sink.accepted
     if accepted.partition_by is not None and accepted.partition_spec is not None:
         raise _fail(
@@ -658,7 +658,7 @@ def _check_delta(entity: EntityConfig, config: RootConfig, storage: str) -> None
         )
 
 
-def _check_sink(entity: EntityConfig, config: RootConfig) -> None:
+def _check_sink(entity: EntityConfig, config: RootConfig) -> None:  # noqa: C901 -- older than the limit, see #1679
     sink, accepted = entity.sink, entity.sink.accepted
     if accepted.format == "duckdb":  # reported first
         raise _fail(
@@ -819,7 +819,7 @@ def validate_schema(entity: EntityConfig, version: str) -> None:
     _check_evolution(entity, version)
 
 
-def _check_source(entity: EntityConfig, config: RootConfig) -> None:
+def _check_source(entity: EntityConfig, config: RootConfig) -> None:  # noqa: C901 -- older than the limit, see #1679
     source = entity.source
     if source.format == "fixed":  # fixed-width is dropped
         raise _fail(entity, f"source.format={source.format} is not supported in 0.8", code="config_not_supported")
@@ -944,7 +944,7 @@ def _pii_error(entity: EntityConfig, name: str, message: str, *, code: ErrorCode
     return _fail(entity, f"pii.columns[name={name}]{message}", code=code)
 
 
-def _check_pii(entity: EntityConfig) -> None:
+def _check_pii(entity: EntityConfig) -> None:  # noqa: C901 -- older than the limit, see #1679
     pii = entity.pii
     if pii is None:
         return
@@ -1108,7 +1108,7 @@ def _check_placeholders(config: RootConfig) -> None:
             )
 
 
-def _check_storages(config: RootConfig) -> None:
+def _check_storages(config: RootConfig) -> None:  # noqa: C901 -- older than the limit, see #1679
     storages, catalogs = config.storages, config.catalogs
     names: set[str] = set()
     if storages is not None:

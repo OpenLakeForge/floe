@@ -113,7 +113,7 @@ def _validate(config: str, output_dir: str, plan: list[PlannedFile], domain: str
                 print(f"override: {entity.name}: {o.path} = {o.setting}: {o.effect}")
 
 
-def run_import(
+def run_import(  # noqa: C901 -- older than the limit, see #1679
     book: str,
     output_dir: str,
     domain: str | None,

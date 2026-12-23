@@ -79,7 +79,7 @@ def _in_specs(specs: tuple[_Spec, ...], c: str, o: MatchOptions) -> bool:
 
 
 class Pattern:
-    def __init__(self, pattern: str) -> None:
+    def __init__(self, pattern: str) -> None:  # noqa: C901 -- older than the limit, see #1679
         s, n, i = pattern, len(pattern), 0
         tokens: list[_Token] = []
         self.is_recursive = self.has_metachars = False
@@ -236,7 +236,7 @@ def _fill_todo(todo: _Todo, pats: list[Pattern], idx: int, path: str, is_dir: bo
                     add(os.path.join(path, special))
 
 
-def glob(pattern: str, options: MatchOptions = _DEFAULT) -> list[str]:
+def glob(pattern: str, options: MatchOptions = _DEFAULT) -> list[str]:  # noqa: C901 -- older than the limit, see #1679
     """Paths matching `pattern` in the crate's order.
 
     Raises `PatternError` on bad syntax and `FloeError` (the crate's `GlobError`
