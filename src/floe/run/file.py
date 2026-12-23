@@ -14,7 +14,6 @@ import polars as pl
 from floe.checks.cast import CAST_ERROR_MESSAGE, cast_column
 from floe.checks.mismatch import (
     MismatchOutcome,
-    apply_mismatch,
     declared_names,
     json_probe,
     plan_mismatch,
@@ -152,7 +151,7 @@ def _failed_file(
         report["warning"] = base["warning"]
     outcome = MismatchOutcome(
         report, False, False, plan.warnings if plan else 0, 1 + (plan.errors if plan else 0),
-        [], [], False, False,
+        [], [],
     )  # fmt: skip
     out = file_report(entity, uri, 0, 0, [], outcome, rejected_path)
     out["status"] = "aborted" if action == "aborted" else "rejected"
@@ -263,21 +262,20 @@ def _raw_rejected(plan: Plan) -> bool:
 def _typed(
     plan: Plan,
     raw: pl.DataFrame,
-    mismatch: MismatchOutcome,
     derived: list[pl.Expr],
     read: list[RowCheck],
 ) -> tuple[pl.DataFrame, pl.DataFrame, list[RowCheck]]:
     """The typed frame, the same rows before the casts (what the rejected sink holds) and the row checks, the reader's `read` first."""
     entity, src = plan.entity, plan.entity.source
     # the derived columns join after the file's own columns are normalised and matched
-    df = apply_mismatch(normalize_columns(raw, plan.strategy), mismatch)
+    df = normalize_columns(raw, plan.strategy)
     if derived:
         df = df.with_columns(derived)
     if df.columns != plan.names:
-        df = df.select(
-            pl.col(n) if n in df.columns else pl.lit(None, pl.String).alias(n)
-            for n in plan.names
-        )
+        # the nulls join the frame first: a select of literals alone would give one row
+        df = df.with_columns(
+            pl.lit(None, pl.String).alias(n) for n in plan.names if n not in df.columns
+        ).select(plan.names)
     columns = entity.schema_.columns
     config = dict(zip(plan.names, columns, strict=True))
     tag = "_e_cast_"  # the mask columns' prefix: no declared column may start with it
@@ -402,7 +400,7 @@ def run_file(plan: Plan, file: InputFile, path: Path, spill: Path) -> tuple[dict
     try:
         for offset, raw_df, ragged in chain(first, chunks):
             read = [RowCheck("csv_read_error", "", RAGGED_MESSAGE, ragged, rule_level(entity, "csv_read_error"))] if ragged is not None and ragged.any() else []  # fmt: skip
-            typed, pre_cast, checks = _typed(plan, raw_df, mismatch, derived, read)
+            typed, pre_cast, checks = _typed(plan, raw_df, derived, read)
             good, bad, warned = split_rows(
                 typed, checks, plan.formatter, plan.sources, pre_cast, plan.out_map
             )
