@@ -166,8 +166,7 @@ class Pattern:
             p += 1
             is_sep = c in _SEPS
             if kind != "c" and (
-                (o.require_literal_separator and is_sep)
-                or (follows and o.require_literal_leading_dot and c == ".")
+                (o.require_literal_separator and is_sep) or (follows and o.require_literal_leading_dot and c == ".")
             ):
                 return _SUB_NO
             if kind == "in":
@@ -190,9 +189,7 @@ _Todo = list[_Entry | FloeError]
 
 def _glob_error(path: str, e: OSError) -> FloeError:
     msg = f"{e.strerror} (os error {e.errno})" if e.errno else str(e)
-    return FloeError(
-        f"attempting to read `{path}` resulted in an error: {msg}", code="io_read_error"
-    )
+    return FloeError(f"attempting to read `{path}` resulted in an error: {msg}", code="io_read_error")
 
 
 def _is_dir(e: "os.DirEntry[str]") -> bool:
@@ -206,9 +203,7 @@ def _is_utf8(name: str) -> bool:
     return not any("\udc80" <= c <= "\udcff" for c in name)  # surrogate-escaped bytes
 
 
-def _fill_todo(
-    todo: _Todo, pats: list[Pattern], idx: int, path: str, is_dir: bool, o: MatchOptions
-) -> None:
+def _fill_todo(todo: _Todo, pats: list[Pattern], idx: int, path: str, is_dir: bool, o: MatchOptions) -> None:
     def add(p: str) -> None:
         d = os.path.isdir(p)
         if idx + 1 == len(pats):
@@ -233,9 +228,7 @@ def _fill_todo(
         if o.require_literal_leading_dot:
             kids = [k for k in kids if not k[0].startswith(".")]
         kids.sort(key=lambda k: os.fsencode(k[0]), reverse=True)
-        todo.extend(
-            (k[0] if path == "." else os.path.join(path, k[0]), k[1], idx) for k in kids
-        )
+        todo.extend((k[0] if path == "." else os.path.join(path, k[0]), k[1], idx) for k in kids)
         # `.` and `..` only match a pattern with an explicit leading dot
         if pat.tokens and pat.tokens[0] == ("c", ".", ()):
             for special in (".", ".."):

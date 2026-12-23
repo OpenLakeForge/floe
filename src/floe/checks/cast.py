@@ -8,13 +8,23 @@ import polars as pl
 CAST_ERROR_MESSAGE = "invalid value for target type"
 
 _DTYPES: dict[str, pl.DataType] = {
-    "int8": pl.Int8(), "int16": pl.Int16(), "int32": pl.Int32(), "int64": pl.Int64(),
-    "int": pl.Int64(), "integer": pl.Int64(), "long": pl.Int64(),
-    "uint8": pl.UInt8(), "uint16": pl.UInt16(), "uint32": pl.UInt32(), "uint64": pl.UInt64(),
+    "int8": pl.Int8(),
+    "int16": pl.Int16(),
+    "int32": pl.Int32(),
+    "int64": pl.Int64(),
+    "int": pl.Int64(),
+    "integer": pl.Int64(),
+    "long": pl.Int64(),
+    "uint8": pl.UInt8(),
+    "uint16": pl.UInt16(),
+    "uint32": pl.UInt32(),
+    "uint64": pl.UInt64(),
     "float32": pl.Float32(),
-    "float64": pl.Float64(), "float": pl.Float64(), "double": pl.Float64(),
+    "float64": pl.Float64(),
+    "float": pl.Float64(),
+    "double": pl.Float64(),
     "number": pl.Float64(),
-}  # fmt: skip
+}
 
 _DECIMAL = re.compile(r"decimal\(\s*(\d+)\s*,\s*(\d+)\s*\)")
 
@@ -29,9 +39,7 @@ def decimal_type(column_type: str) -> pl.Decimal | None:
         return None
     precision, scale = int(m[1]), int(m[2])
     if not 1 <= precision <= 38 or scale > precision:
-        raise ValueError(
-            f"decimal(p,s) needs 1 <= p <= 38 and 0 <= s <= p, got {column_type}"
-        )
+        raise ValueError(f"decimal(p,s) needs 1 <= p <= 38 and 0 <= s <= p, got {column_type}")
     return pl.Decimal(precision, scale)
 
 
@@ -54,9 +62,7 @@ def _int(field: pl.Expr) -> pl.Expr:
 
 
 def _ymd(g: list[pl.Expr]) -> pl.Expr:
-    return pl.format(
-        "{}-{}-{}", g[0].str.zfill(4), g[1].str.zfill(2), g[2].str.zfill(2)
-    )
+    return pl.format("{}-{}-{}", g[0].str.zfill(4), g[1].str.zfill(2), g[2].str.zfill(2))
 
 
 def _date(raw: pl.Expr) -> pl.Expr:
@@ -72,9 +78,9 @@ def _datetime(raw: pl.Expr) -> pl.Expr:
     off_hour, off_minute = _int(g[8]).fill_null(0), _int(g[9]).fill_null(0)
     off_sign = pl.when(g[7] == "-").then(-1).otherwise(1)
     valid = (_int(g[0]) >= 1) & (second <= 60) & (off_hour <= 23) & (off_minute <= 59)
-    local = pl.format(
-        "{} {}:{}", _ymd(g), g[3].str.zfill(2), g[4].str.zfill(2)
-    ).str.to_datetime("%Y-%m-%d %H:%M", time_unit="ms", strict=False)
+    local = pl.format("{} {}:{}", _ymd(g), g[3].str.zfill(2), g[4].str.zfill(2)).str.to_datetime(
+        "%Y-%m-%d %H:%M", time_unit="ms", strict=False
+    )
     # second 60 rolls over into the next minute; the offset is subtracted to reach UTC
     shift = pl.duration(
         seconds=second,
@@ -90,12 +96,7 @@ def _datetime(raw: pl.Expr) -> pl.Expr:
 
 def _boolean(raw: pl.Expr) -> pl.Expr:
     value = raw.str.strip_chars().str.to_lowercase()
-    return (
-        pl.when(value.is_in(["true", "1"]))
-        .then(True)
-        .when(value.is_in(["false", "0"]))
-        .then(False)
-    )
+    return pl.when(value.is_in(["true", "1"])).then(True).when(value.is_in(["false", "0"])).then(False)
 
 
 def cast_column(
@@ -130,9 +131,7 @@ def cast_column(
     if (exact := decimal_type(column_type)) is not None:
         typed = raw.cast(exact, strict=False)
         if not native:  # strict: an exponent or digits beyond the scale are a cast_error, not a silent rounding
-            fractional = raw.str.contains(
-                rf"[eE]|\.[0-9]{{{exact.scale}}}[0-9]*[1-9]"
-            ).fill_null(False)
+            fractional = raw.str.contains(rf"[eE]|\.[0-9]{{{exact.scale}}}[0-9]*[1-9]").fill_null(False)
         elif dtype.is_float() or dtype.is_decimal():
             # a native value has no text to check: the cast changed it, so it rounded digits beyond the scale; a rounded
             # value the input type cannot hold (9.99 to 10.0 back into Decimal(3,2)) comes back null, a change too

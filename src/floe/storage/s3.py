@@ -55,9 +55,7 @@ def _iso(ts: datetime | None) -> str | None:
 
 def temp_path_for_key(temp_dir: Path, key: str) -> Path:
     name = key.rsplit("/", 1)[-1] or "object"
-    safe = "".join(
-        c if c.isascii() and (c.isalnum() or c in "-_.") else "_" for c in name
-    )
+    safe = "".join(c if c.isascii() and (c.isalnum() or c in "-_.") else "_" for c in name)
     return temp_dir / f"{fnv1a_hex(key)}_{safe}"
 
 
@@ -80,17 +78,13 @@ class S3Client:
             region_name=region,
             endpoint_url=endpoint,
             config=Config(
-                s3={"addressing_style": "path"}
-                if resolve_path_style_access(path_style_access)
-                else None,
+                s3={"addressing_style": "path"} if resolve_path_style_access(path_style_access) else None,
                 # boto3 >= 1.36 adds CRC checksums that S3-compatible services may reject.
                 request_checksum_calculation="when_required",
                 response_checksum_validation="when_required",
             ),
         )
-        self._client.meta.events.register(
-            "before-send.s3.PutObject", _no_expect_on_conditional_put
-        )
+        self._client.meta.events.register("before-send.s3.PutObject", _no_expect_on_conditional_put)
         self.endpoint: str = self._client.meta.endpoint_url.rstrip("/")  # pyright: ignore[reportUnknownMemberType]  # identifies the store behind a bucket name
 
     def resolve_uri(self, path: str) -> str:
@@ -105,7 +99,7 @@ class S3Client:
                 paginator.paginate(Bucket=self.bucket, Prefix=prefix, StartAfter=start_after)
                 if start_after
                 else paginator.paginate(Bucket=self.bucket, Prefix=prefix)
-            )  # fmt: skip
+            )
             return [
                 ObjectRef(
                     f"s3://{self.bucket}/{o['Key']}",
@@ -132,9 +126,7 @@ class S3Client:
             with dest.open("wb") as f:
                 shutil.copyfileobj(body, f)
         except (ClientError, BotoCoreError, OSError) as e:
-            raise FloeStorageError(
-                f"s3 get object failed: {e}", code="storage_error"
-            ) from e
+            raise FloeStorageError(f"s3 get object failed: {e}", code="storage_error") from e
         return dest
 
     def write(self, uri: str, body: bytes) -> None:
@@ -142,20 +134,14 @@ class S3Client:
         try:
             self._client.put_object(Bucket=bucket, Key=key, Body=body)
         except (ClientError, BotoCoreError) as e:
-            raise FloeStorageError(
-                f"s3 put object failed: {e}", code="storage_error"
-            ) from e
+            raise FloeStorageError(f"s3 put object failed: {e}", code="storage_error") from e
 
     def copy(self, src_uri: str, dst_uri: str) -> None:
         (sb, sk), (db, dk) = parse_s3_uri(src_uri), parse_s3_uri(dst_uri)
         try:
-            self._client.copy_object(
-                Bucket=db, Key=dk, CopySource={"Bucket": sb, "Key": sk}
-            )
+            self._client.copy_object(Bucket=db, Key=dk, CopySource={"Bucket": sb, "Key": sk})
         except (ClientError, BotoCoreError) as e:
-            raise FloeStorageError(
-                f"s3 copy object failed: {e}", code="storage_error"
-            ) from e
+            raise FloeStorageError(f"s3 copy object failed: {e}", code="storage_error") from e
 
     def source_mtime(self, uri: str) -> str | None:
         """The source mtime in the metadata of an archive copy made before the sidecar; None otherwise."""
@@ -163,22 +149,16 @@ class S3Client:
         try:
             meta = self._client.head_object(Bucket=bucket, Key=key).get("Metadata", {})
             # a Go server (MinIO, SeaweedFS) may send the header canonicalised: `X-Amz-Meta-Floe-Source-Mtime`
-            return next(
-                (v for k, v in meta.items() if k.lower() == _SOURCE_MTIME), None
-            )
+            return next((v for k, v in meta.items() if k.lower() == _SOURCE_MTIME), None)
         except (ClientError, BotoCoreError) as e:
-            raise FloeStorageError(
-                f"s3 head object failed for {uri}: {e}", code="storage_error"
-            ) from e
+            raise FloeStorageError(f"s3 head object failed for {uri}: {e}", code="storage_error") from e
 
     def delete(self, uri: str) -> None:
         bucket, key = parse_s3_uri(uri)
         try:
             self._client.delete_object(Bucket=bucket, Key=key)
         except (ClientError, BotoCoreError) as e:
-            raise FloeStorageError(
-                f"s3 delete object failed: {e}", code="storage_error"
-            ) from e
+            raise FloeStorageError(f"s3 delete object failed: {e}", code="storage_error") from e
 
     def read(self, uri: str) -> StoredObject | None:
         bucket, key = parse_s3_uri(uri)
@@ -188,35 +168,21 @@ class S3Client:
         except ClientError as e:
             if _is(e, _NOT_FOUND):
                 return None
-            raise FloeStorageError(
-                f"s3 get object failed: {e}", code="storage_error"
-            ) from e
+            raise FloeStorageError(f"s3 get object failed: {e}", code="storage_error") from e
         except BotoCoreError as e:
-            raise FloeStorageError(
-                f"s3 get object failed: {e}", code="storage_error"
-            ) from e
+            raise FloeStorageError(f"s3 get object failed: {e}", code="storage_error") from e
 
-    def write_conditional(
-        self, uri: str, expected_version: str | None, body: bytes
-    ) -> str | None:
+    def write_conditional(self, uri: str, expected_version: str | None, body: bytes) -> str | None:
         bucket, key = parse_s3_uri(uri)
         try:
             if expected_version is None:
-                resp = self._client.put_object(
-                    Bucket=bucket, Key=key, Body=body, IfNoneMatch="*"
-                )
+                resp = self._client.put_object(Bucket=bucket, Key=key, Body=body, IfNoneMatch="*")
             else:
-                resp = self._client.put_object(
-                    Bucket=bucket, Key=key, Body=body, IfMatch=expected_version
-                )
+                resp = self._client.put_object(Bucket=bucket, Key=key, Body=body, IfMatch=expected_version)
             return resp.get("ETag", "")
         except ClientError as e:
             if _is(e, _CONFLICT):
                 return None
-            raise FloeStorageError(
-                f"s3 put object failed: {e}", code="storage_error"
-            ) from e
+            raise FloeStorageError(f"s3 put object failed: {e}", code="storage_error") from e
         except BotoCoreError as e:
-            raise FloeStorageError(
-                f"s3 put object failed: {e}", code="storage_error"
-            ) from e
+            raise FloeStorageError(f"s3 put object failed: {e}", code="storage_error") from e

@@ -63,9 +63,7 @@ def _decoded_groups(f: BinaryIO, chunk_rows: int) -> Iterator[pl.DataFrame]:
             group_start, rows = block_start, 0
             yield pl.read_avro(group)
         rows += count
-    if (
-        group_start == data_start
-    ):  # one group: Polars reads the file itself, no copy of its bytes
+    if group_start == data_start:  # one group: Polars reads the file itself, no copy of its bytes
         f.seek(0)
         yield pl.read_avro(f)
     else:

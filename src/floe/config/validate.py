@@ -82,7 +82,7 @@ _TYPE_NAMES = {
     *("number", "float", "float32", "float64", "double", "int"),
     *("int8", "int16", "int32", "int64", "integer", "long"),
     *("uint8", "uint16", "uint32", "uint64"),
-}  # fmt: skip
+}
 
 
 def _canonical(value: str) -> str:
@@ -103,10 +103,11 @@ def _level_source(entity: EntityConfig, levels: tuple[str, ...]) -> str:
     if entity.policy.severity in levels:
         return f"policy.severity={entity.policy.severity}"
     scopes = [("policy.rule_severity", entity.policy.rule_severity)] + [
-        (f"schema.columns[name={c.name}].rule_severity", c.rule_severity)
-        for c in entity.schema_.columns
+        (f"schema.columns[name={c.name}].rule_severity", c.rule_severity) for c in entity.schema_.columns
     ]
-    scopes += [(f"schema.checks[name={p.name}]", {"severity": p.severity}) for p in entity.schema_.checks or [] if p.severity]  # fmt: skip
+    scopes += [
+        (f"schema.checks[name={p.name}]", {"severity": p.severity}) for p in entity.schema_.checks or [] if p.severity
+    ]
     return next(
         f"{where}.{rule}={level}"
         for where, found in scopes
@@ -121,13 +122,25 @@ def _check_column_rules(entity: EntityConfig) -> None:
         rules = column.rule_severity or {}
         required = column.nullable is False or column.name in primary
         for rule, bad, why in (
-            ("cast_error", _canonical(column.column_type) in ("string", "str", "text"), "a string column has no cast check"),
-            ("not_null", not required, "the column is not required (set nullable=false or add it to schema.primary_key)"),
+            (
+                "cast_error",
+                _canonical(column.column_type) in ("string", "str", "text"),
+                "a string column has no cast check",
+            ),
+            (
+                "not_null",
+                not required,
+                "the column is not required (set nullable=false or add it to schema.primary_key)",
+            ),
             ("out_of_range", column.min is None and column.max is None, "the column has no min or max"),
             ("not_allowed", column.allowed_values is None, "the column has no allowed_values"),
             ("pattern_mismatch", column.pattern is None, "the column has no pattern"),
-            ("length", column.min_length is None and column.max_length is None, "the column has no min_length or max_length"),
-        ):  # fmt: skip
+            (
+                "length",
+                column.min_length is None and column.max_length is None,
+                "the column has no min_length or max_length",
+            ),
+        ):
             if rule in rules and bad:
                 raise _fail(
                     entity,
@@ -139,66 +152,86 @@ def _check_column_rules(entity: EntityConfig) -> None:
 
 def check_value_checks(entity_name: str, c: ColumnConfig) -> None:
     where = f"schema.columns[name={c.name}]"
-    keys = {k: v for k, v in c.model_dump(include=_VALUE_KEYS).items() if v is not None}  # fmt: skip
+    keys = {k: v for k, v in c.model_dump(include=_VALUE_KEYS).items() if v is not None}
     if not keys:
         return
-    dtype = pl.DataFrame(schema={"v": pl.String}).select(cast_column("v", c.column_type)[0]).schema["v"]  # fmt: skip
+    dtype = pl.DataFrame(schema={"v": pl.String}).select(cast_column("v", c.column_type)[0]).schema["v"]
     for names, applies, kinds in (
         (("min", "max"), dtype.is_numeric() or dtype.is_temporal(), "int, float, decimal, date or datetime"),
         (("allowed_values",), dtype.is_integer() or dtype == pl.String, "int or string"),
         (("pattern", "min_length", "max_length"), dtype == pl.String, "string"),
-    ):  # fmt: skip
+    ):
         for key in names:
             if key in keys and not applies:
-                raise _fail_named(entity_name, f"{where}.{key} is not applicable: column type {c.column_type} is not {kinds}", code="config_conflict")  # fmt: skip
+                raise _fail_named(
+                    entity_name,
+                    f"{where}.{key} is not applicable: column type {c.column_type} is not {kinds}",
+                    code="config_conflict",
+                )
     values = [(f"allowed_values[{i}]", v) for i, v in enumerate(c.allowed_values or [])]
     typed = {k: pl.lit(keys[k]) for k in ("min_length", "max_length") if k in keys}
     for key, value in [*((k, keys[k]) for k in ("min", "max") if k in keys), *values]:
         try:
             typed[key] = pl.lit(literal(c.column_type, value), dtype)
         except FloeConfigError as err:
-            raise _fail_named(entity_name, f"{where}.{key}={err}", code="config_invalid_value") from err  # fmt: skip
+            raise _fail_named(entity_name, f"{where}.{key}={err}", code="config_invalid_value") from err
     for lo, hi in (("min", "max"), ("min_length", "max_length")):
         if lo in typed and hi in typed and pl.select(typed[lo] > typed[hi]).item():
-            raise _fail_named(entity_name, f"{where}.{lo}={keys[lo]} is greater than {hi}={keys[hi]}", code="config_conflict")  # fmt: skip
+            raise _fail_named(
+                entity_name, f"{where}.{lo}={keys[lo]} is greater than {hi}={keys[hi]}", code="config_conflict"
+            )
     if c.pattern is not None:
         try:
             pl.select(pl.lit("", pl.String).str.contains(rf"\A(?:{c.pattern})\z"))
         except pl.exceptions.ComputeError as err:
-            raise _fail_named(entity_name, f"{where}.pattern is invalid: {err}", code="config_invalid_value") from err  # fmt: skip
+            raise _fail_named(entity_name, f"{where}.pattern is invalid: {err}", code="config_invalid_value") from err
 
 
 _CHECK_NAME = re.compile(r"[a-z][a-z0-9_]*")
-_KINDS = {"string": "string", "str": "string", "text": "string", "boolean": "boolean", "bool": "boolean",
-          "date": "date", "datetime": "datetime", "timestamp": "datetime"}  # fmt: skip
+_KINDS = {
+    "string": "string",
+    "str": "string",
+    "text": "string",
+    "boolean": "boolean",
+    "bool": "boolean",
+    "date": "date",
+    "datetime": "datetime",
+    "timestamp": "datetime",
+}
 
 
-def _condition(entity: EntityConfig, c: PredicateCondition, where: str, types: dict[str, str]) -> None:  # fmt: skip
+def _condition(entity: EntityConfig, c: PredicateCondition, where: str, types: dict[str, str]) -> None:
     for key, column in (("left", c.left), ("right", c.right)):
         if column is not None and column not in types:
-            raise _fail(entity, f"{where}.{key}={column} is not a column in schema.columns", code="config_unknown_reference")  # fmt: skip
+            raise _fail(
+                entity, f"{where}.{key}={column} is not a column in schema.columns", code="config_unknown_reference"
+            )
     unary = c.op in ("is_null", "not_null")
     if (c.right is not None) + (c.value is not None) != (0 if unary else 1):
-        need = "takes neither right nor value" if unary else "needs exactly one of right or value"  # fmt: skip
+        need = "takes neither right nor value" if unary else "needs exactly one of right or value"
         raise _fail(entity, f"{where} {need} for op={c.op}", code="config_conflict")
     kind = _KINDS.get(_canonical(types[c.left]), "number")
-    other = None if c.right is None else _KINDS.get(_canonical(types[c.right]), "number")  # fmt: skip
+    other = None if c.right is None else _KINDS.get(_canonical(types[c.right]), "number")
     if other is not None and other != kind:
-        raise _fail(entity, f"{where} compares {c.left} ({kind}) with {c.right} ({other})", code="config_conflict")  # fmt: skip
+        raise _fail(entity, f"{where} compares {c.left} ({kind}) with {c.right} ({other})", code="config_conflict")
     if c.op in ("lt", "le", "gt", "ge") and kind in ("string", "boolean"):
-        raise _fail(entity, f"{where}.op={c.op} is not applicable to {kind} column {c.left} (allowed: eq, ne, is_null, not_null)", code="config_conflict")  # fmt: skip
+        raise _fail(
+            entity,
+            f"{where}.op={c.op} is not applicable to {kind} column {c.left} (allowed: eq, ne, is_null, not_null)",
+            code="config_conflict",
+        )
     if c.value is None:
         return
-    if (
-        kind == "boolean"
-    ):  # there is no boolean literal: the reader refuses a YAML `true`
-        raise _fail(entity, f"{where}.value is not supported for boolean column {c.left} (compare with right, or use is_null or not_null)", code="config_invalid_value")  # fmt: skip
+    if kind == "boolean":  # there is no boolean literal: the reader refuses a YAML `true`
+        raise _fail(
+            entity,
+            f"{where}.value is not supported for boolean column {c.left} (compare with right, or use is_null or not_null)",
+            code="config_invalid_value",
+        )
     try:
         literal(types[c.left], c.value)
     except FloeConfigError as err:
-        raise _fail(
-            entity, f"{where}.value={err}", code="config_invalid_value"
-        ) from err
+        raise _fail(entity, f"{where}.value={err}", code="config_invalid_value") from err
 
 
 def _check_predicates(entity: EntityConfig) -> None:
@@ -207,11 +240,15 @@ def _check_predicates(entity: EntityConfig) -> None:
     for index, p in enumerate(entity.schema_.checks or []):
         where = f"schema.checks[name={p.name}]"
         if not _CHECK_NAME.fullmatch(p.name):
-            raise _fail(entity, f"schema.checks[{index}].name={p.name} is invalid (use lower snake_case)", code="config_invalid_value")  # fmt: skip
+            raise _fail(
+                entity,
+                f"schema.checks[{index}].name={p.name} is invalid (use lower snake_case)",
+                code="config_invalid_value",
+            )
         if p.name in BUILTIN_RULES:
-            raise _fail(entity, f"{where}.name is reserved for a built-in rule", code="config_conflict")  # fmt: skip
+            raise _fail(entity, f"{where}.name is reserved for a built-in rule", code="config_conflict")
         if p.name in seen:
-            raise _fail(entity, f"schema.checks: check name {p.name} is duplicated", code="config_duplicate")  # fmt: skip
+            raise _fail(entity, f"schema.checks: check name {p.name} is duplicated", code="config_duplicate")
         seen.add(p.name)
         _condition(entity, p, where, types)
         if p.when is not None:
@@ -223,15 +260,15 @@ def _check_primary_key(entity: EntityConfig) -> None:
     if primary_key is None:
         return
     if not primary_key:
-        raise _fail(entity, "schema.primary_key must not be empty", code="config_invalid_value")  # fmt: skip
+        raise _fail(entity, "schema.primary_key must not be empty", code="config_invalid_value")
     columns = {c.name: c for c in reversed(entity.schema_.columns)}
     seen: set[str] = set()
     for index, name in enumerate(primary_key):
         value = name.strip()
         if not value:
-            raise _fail(entity, f"schema.primary_key[{index}] must not be empty", code="config_invalid_value")  # fmt: skip
+            raise _fail(entity, f"schema.primary_key[{index}] must not be empty", code="config_invalid_value")
         if value in seen:
-            raise _fail(entity, f"schema.primary_key has duplicate column {value}", code="config_duplicate")  # fmt: skip
+            raise _fail(entity, f"schema.primary_key has duplicate column {value}", code="config_duplicate")
         seen.add(value)
         if value not in columns:
             raise _fail(
@@ -253,17 +290,17 @@ def _check_unique_keys(entity: EntityConfig) -> None:
     if unique_keys is None:
         return
     if not unique_keys:
-        raise _fail(entity, "schema.unique_keys must not be empty", code="config_invalid_value")  # fmt: skip
+        raise _fail(entity, "schema.unique_keys must not be empty", code="config_invalid_value")
     names = {c.name for c in entity.schema_.columns}
     for index, key in enumerate(unique_keys):
         where = f"schema.unique_keys[{index}]"
         if not key:
-            raise _fail(entity, f"{where} must not be empty", code="config_invalid_value")  # fmt: skip
+            raise _fail(entity, f"{where} must not be empty", code="config_invalid_value")
         seen: set[str] = set()
         for column_index, name in enumerate(key):
             value = name.strip()
             if not value:
-                raise _fail(entity, f"{where}[{column_index}] must not be empty", code="config_invalid_value")  # fmt: skip
+                raise _fail(entity, f"{where}[{column_index}] must not be empty", code="config_invalid_value")
             if value not in names:
                 raise _fail(
                     entity,
@@ -271,7 +308,7 @@ def _check_unique_keys(entity: EntityConfig) -> None:
                     code="config_unknown_reference",
                 )
             if value in seen:
-                raise _fail(entity, f"{where} has duplicate column {value}", code="config_duplicate")  # fmt: skip
+                raise _fail(entity, f"{where} has duplicate column {value}", code="config_duplicate")
             seen.add(value)
 
 
@@ -280,7 +317,7 @@ def _check_evolution(entity: EntityConfig, version: str) -> None:
     if evolution is None:
         return
     if config_version(version) < (0, 2):
-        raise _fail(entity, 'schema.schema_evolution requires root.version >= "0.2"', code="config_version")  # fmt: skip
+        raise _fail(entity, 'schema.schema_evolution requires root.version >= "0.2"', code="config_version")
     if evolution.mode == "add_columns" and entity.sink.accepted.format != "iceberg":
         raise _fail(
             entity,
@@ -297,7 +334,7 @@ def _merge_list(entity: EntityConfig, field: str, values: list[str]) -> None:
     for index, raw in enumerate(values):
         value = raw.strip()
         if not value:
-            raise _fail(entity, f"{where}[{index}] must not be empty", code="config_invalid_value")  # fmt: skip
+            raise _fail(entity, f"{where}[{index}] must not be empty", code="config_invalid_value")
         if value not in names:
             raise _fail(
                 entity,
@@ -305,7 +342,7 @@ def _merge_list(entity: EntityConfig, field: str, values: list[str]) -> None:
                 code="config_unknown_reference",
             )
         if value in seen:
-            raise _fail(entity, f"{where} has duplicate column {value}", code="config_duplicate")  # fmt: skip
+            raise _fail(entity, f"{where} has duplicate column {value}", code="config_duplicate")
         seen.add(value)
     for index, raw in enumerate(values):
         if raw.strip() in primary_key:
@@ -321,10 +358,8 @@ def _check_merge(entity: EntityConfig) -> None:
     if merge is None:
         return
     mode = entity.sink.write_mode
-    if not any(
-        m.startswith("merge") for m in SINK_WRITE_MODES[entity.sink.accepted.format]
-    ):
-        raise _fail(entity, "sink.accepted.merge requires sink.accepted.format=iceberg", code="config_conflict")  # fmt: skip
+    if not any(m.startswith("merge") for m in SINK_WRITE_MODES[entity.sink.accepted.format]):
+        raise _fail(entity, "sink.accepted.merge requires sink.accepted.format=iceberg", code="config_conflict")
     if mode not in ("merge_scd1", "merge_scd2"):
         raise _fail(
             entity,
@@ -349,9 +384,7 @@ def _check_merge(entity: EntityConfig) -> None:
             "sink.accepted.merge.scd2 is only supported with sink.write_mode=merge_scd2",
             code="config_conflict",
         )
-    nc = (
-        entity.schema_.normalize_columns
-    )  # raw strategy: an unsupported one is validate_schema's error
+    nc = entity.schema_.normalize_columns  # raw strategy: an unsupported one is validate_schema's error
     strategy = (nc.strategy or "snake_case") if nc and nc.enabled else None
     names = set(output_names(entity.schema_.columns, strategy))
     resolved = {
@@ -360,7 +393,7 @@ def _check_merge(entity: EntityConfig) -> None:
     }
     for field, value in resolved.items():
         if not value:
-            raise _fail(entity, f"sink.accepted.merge.scd2.{field} must not be empty", code="config_invalid_value")  # fmt: skip
+            raise _fail(entity, f"sink.accepted.merge.scd2.{field} must not be empty", code="config_invalid_value")
         if value in names:
             raise _fail(
                 entity,
@@ -368,7 +401,7 @@ def _check_merge(entity: EntityConfig) -> None:
                 code="config_conflict",
             )
     if len(set(resolved.values())) != len(resolved):
-        raise _fail(entity, "sink.accepted.merge.scd2 column names must be unique", code="config_duplicate")  # fmt: skip
+        raise _fail(entity, "sink.accepted.merge.scd2 column names must be unique", code="config_duplicate")
 
 
 def _check_write_mode(entity: EntityConfig) -> None:
@@ -383,7 +416,7 @@ def _check_write_mode(entity: EntityConfig) -> None:
         require("merge", "duckdb", f"entity.name={entity.name} sink.write_mode={mode}")
         primary_key = entity.schema_.primary_key
         if primary_key is None:
-            raise _fail(entity, f"sink.write_mode={mode} requires schema.primary_key", code="config_missing_key")  # fmt: skip
+            raise _fail(entity, f"sink.write_mode={mode} requires schema.primary_key", code="config_missing_key")
         if not primary_key:
             raise _fail(
                 entity,
@@ -411,7 +444,9 @@ def _check_partitioning(entity: EntityConfig) -> None:
                     code="config_unknown_reference",
                 )
             if accepted.partition_by.count(column) > 1:
-                raise _fail(entity, f"sink.accepted.partition_by has duplicate column {column}", code="config_duplicate")  # fmt: skip
+                raise _fail(
+                    entity, f"sink.accepted.partition_by has duplicate column {column}", code="config_duplicate"
+                )
     elif accepted.partition_by is not None:
         raise _fail(
             entity,
@@ -436,7 +471,7 @@ def _check_partitioning(entity: EntityConfig) -> None:
     for index, field in enumerate(spec):
         column = field.column.strip()
         if not column:
-            raise _fail(entity, f"{where}[{index}].column must not be empty", code="config_invalid_value")  # fmt: skip
+            raise _fail(entity, f"{where}[{index}].column must not be empty", code="config_invalid_value")
         if column not in names:
             raise _fail(
                 entity,
@@ -464,9 +499,9 @@ def _check_partitioning(entity: EntityConfig) -> None:
                 code="config_conflict",
             )
         if field.num_buckets == 0:
-            raise _fail(entity, f"{where}[{index}].num_buckets must be greater than 0", code="config_invalid_value")  # fmt: skip
+            raise _fail(entity, f"{where}[{index}].num_buckets must be greater than 0", code="config_invalid_value")
         if (column, transform) in seen:
-            raise _fail(entity, f"{where} has duplicate entry ({column}, {transform})", code="config_duplicate")  # fmt: skip
+            raise _fail(entity, f"{where} has duplicate entry ({column}, {transform})", code="config_duplicate")
         seen.add((column, transform))
 
 
@@ -486,7 +521,7 @@ def _storage_ref(
             code="config_unknown_reference",
         )
     if storages and name not in {d.name for d in storages.definitions}:
-        raise FloeConfigError(f"{who}{field} references unknown storage {name}", code="config_unknown_reference")  # fmt: skip
+        raise FloeConfigError(f"{who}{field} references unknown storage {name}", code="config_unknown_reference")
     return name
 
 
@@ -495,9 +530,7 @@ def _storage_type(config: RootConfig, name: str) -> str:
     return next((d.type for d in definitions if d.name == name), "local")
 
 
-def _check_iceberg(
-    entity: EntityConfig, config: RootConfig, storage: str, kind: str = "accepted"
-) -> None:
+def _check_iceberg(entity: EntityConfig, config: RootConfig, storage: str, kind: str = "accepted") -> None:
     """The catalog binding of `sink.<kind>`; a rejected Iceberg sink needs one even without an `iceberg` block."""
     target = getattr(entity.sink, kind)
     iceberg = target.iceberg
@@ -511,15 +544,9 @@ def _check_iceberg(
             f"sink.{kind}.iceberg is only supported for sink.{kind}.format=iceberg",
             code="config_conflict",
         )
-    require(
-        "iceberg", "pyiceberg", f"entity.name={entity.name} sink.{kind}.format=iceberg"
-    )
+    require("iceberg", "pyiceberg", f"entity.name={entity.name} sink.{kind}.format=iceberg")
     catalogs = config.catalogs
-    name = (
-        iceberg.catalog
-        if iceberg.catalog is not None
-        else catalogs and catalogs.default
-    )
+    name = iceberg.catalog if iceberg.catalog is not None else catalogs and catalogs.default
     if name is None:
         raise _fail(
             entity,
@@ -535,13 +562,29 @@ def _check_iceberg(
             code="config_unknown_reference",
         )
     if definition.type == "unity":
-        raise _fail(entity, f"sink.{kind}.iceberg.catalog={name} is a unity catalog, which only sink.accepted.format=delta supports", code="config_conflict")  # fmt: skip
-    if definition.type == "glue" and "{domain}" in (definition.database or "") and not (iceberg.namespace or entity.domain):  # fmt: skip
-        raise _fail(entity, f"sink.{kind}.iceberg.namespace or domain is required for catalog {name} database containing {{domain}}", code="config_missing_key")  # fmt: skip
+        raise _fail(
+            entity,
+            f"sink.{kind}.iceberg.catalog={name} is a unity catalog, which only sink.accepted.format=delta supports",
+            code="config_conflict",
+        )
+    if (
+        definition.type == "glue"
+        and "{domain}" in (definition.database or "")
+        and not (iceberg.namespace or entity.domain)
+    ):
+        raise _fail(
+            entity,
+            f"sink.{kind}.iceberg.namespace or domain is required for catalog {name} database containing {{domain}}",
+            code="config_missing_key",
+        )
     # the registry checked `warehouse_storage`
-    if kind == "accepted" and definition.type == "glue" and entity.sink.write_mode.startswith("merge"):  # fmt: skip
+    if kind == "accepted" and definition.type == "glue" and entity.sink.write_mode.startswith("merge"):
         # ponytail: merges run through DuckDB, attached to REST catalogs only; attach Glue when a merge needs it
-        raise _fail(entity, f"sink.write_mode={entity.sink.write_mode} requires a rest catalog (glue supports overwrite and append)", code="config_not_supported")  # fmt: skip
+        raise _fail(
+            entity,
+            f"sink.write_mode={entity.sink.write_mode} requires a rest catalog (glue supports overwrite and append)",
+            code="config_not_supported",
+        )
     if definition.warehouse_storage is None:
         type_ = _storage_type(config, storage)
         if type_ not in ("s3", "gcs", "adls"):
@@ -550,17 +593,31 @@ def _check_iceberg(
                 f"sink.{kind}.iceberg.catalog requires sink.{kind} storage type s3, gcs or adls (got {type_})",
                 code="config_conflict",
             )
-    if kind == "rejected" and iceberg.location is not None and definition.warehouse_storage in (None, storage) and iceberg.location.rstrip("/") == target.path.rstrip("/"):  # fmt: skip  # one string names one place only in one storage
-        raise _fail(entity, "sink.rejected.iceberg.location must differ from sink.rejected.path (raw file copies are written to the path)", code="config_conflict")  # fmt: skip
+    # one string names one place only in one storage
+    if (
+        kind == "rejected"
+        and iceberg.location is not None
+        and definition.warehouse_storage in (None, storage)
+        and iceberg.location.rstrip("/") == target.path.rstrip("/")
+    ):
+        raise _fail(
+            entity,
+            "sink.rejected.iceberg.location must differ from sink.rejected.path (raw file copies are written to the path)",
+            code="config_conflict",
+        )
     if kind == "rejected" and entity.sink.accepted.format == "iceberg":
         other = entity.sink.accepted.iceberg or NO_ICEBERG
-        mine = (name, catalog_ident(iceberg.namespace or entity.domain or ""), catalog_ident(iceberg.table or f"{entity.name}_rejected"))  # fmt: skip
+        mine = (
+            name,
+            catalog_ident(iceberg.namespace or entity.domain or ""),
+            catalog_ident(iceberg.table or f"{entity.name}_rejected"),
+        )
         if mine == (
             other.catalog or (catalogs and catalogs.default),
             catalog_ident(other.namespace or entity.domain or ""),
             catalog_ident(other.table or entity.name),
-        ):  # fmt: skip
-            raise _fail(entity, "sink.rejected.iceberg must not write to the accepted table", code="config_conflict")  # fmt: skip
+        ):
+            raise _fail(entity, "sink.rejected.iceberg must not write to the accepted table", code="config_conflict")
 
 
 def _check_delta(entity: EntityConfig, config: RootConfig, storage: str) -> None:
@@ -570,21 +627,35 @@ def _check_delta(entity: EntityConfig, config: RootConfig, storage: str) -> None
     if delta is None:
         return
     if accepted.format != "delta":
-        raise _fail(entity, "sink.accepted.delta is only supported for sink.accepted.format=delta", code="config_conflict")  # fmt: skip
+        raise _fail(
+            entity, "sink.accepted.delta is only supported for sink.accepted.format=delta", code="config_conflict"
+        )
     name = delta.catalog or (config.catalogs and config.catalogs.default)
     if name is None:
-        raise _fail(entity, "sink.accepted.delta.catalog is required when no catalogs.default is set", code="config_missing_key")  # fmt: skip
+        raise _fail(
+            entity, "sink.accepted.delta.catalog is required when no catalogs.default is set", code="config_missing_key"
+        )
     for key, value in (("schema", delta.schema_), ("table", delta.table)):
         if value is None:
-            raise _fail(entity, f"sink.accepted.delta.{key} is required", code="config_missing_key")  # fmt: skip
+            raise _fail(entity, f"sink.accepted.delta.{key} is required", code="config_missing_key")
     definitions = config.catalogs.definitions if config.catalogs else []
     definition = next((c for c in definitions if c.name == name), None)
     if definition is None:
-        raise _fail(entity, f"sink.accepted.delta.catalog references unknown catalog {name}", code="config_unknown_reference")  # fmt: skip
+        raise _fail(
+            entity, f"sink.accepted.delta.catalog references unknown catalog {name}", code="config_unknown_reference"
+        )
     if definition.type != "unity":
-        raise _fail(entity, f"sink.accepted.delta.catalog={name} must be a unity catalog (got {definition.type})", code="config_conflict")  # fmt: skip
+        raise _fail(
+            entity,
+            f"sink.accepted.delta.catalog={name} must be a unity catalog (got {definition.type})",
+            code="config_conflict",
+        )
     if _storage_type(config, storage) != "s3":  # adls and gcs were refused above
-        raise _fail(entity, f"sink.accepted.delta requires s3 storage (got {_storage_type(config, storage)})", code="config_not_supported")  # fmt: skip
+        raise _fail(
+            entity,
+            f"sink.accepted.delta requires s3 storage (got {_storage_type(config, storage)})",
+            code="config_not_supported",
+        )
 
 
 def _check_sink(entity: EntityConfig, config: RootConfig) -> None:
@@ -596,9 +667,9 @@ def _check_sink(entity: EntityConfig, config: RootConfig) -> None:
             code="config_not_supported",
         )
     if accepted.format == "delta":
-        require("delta", "deltalake", f"entity.name={entity.name} sink.accepted.format=delta")  # fmt: skip
+        require("delta", "deltalake", f"entity.name={entity.name} sink.accepted.format=delta")
     if accepted.format not in SINK_FORMATS:
-        raise _fail(entity, f"sink.accepted.format={accepted.format} is unsupported", code="config_invalid_value")  # fmt: skip
+        raise _fail(entity, f"sink.accepted.format={accepted.format} is unsupported", code="config_invalid_value")
     options = accepted.options
     if options is not None and accepted.format == "parquet":
         if options.compression not in (None, *PARQUET_COMPRESSIONS):
@@ -617,34 +688,44 @@ def _check_sink(entity: EntityConfig, config: RootConfig) -> None:
                 )
     # abort writes the failing file to sink.rejected too
     if max_level(entity) in ("reject", "abort") and sink.rejected is None:
-        raise _fail(entity, f"sink.rejected is required when {_level_source(entity, ('reject', 'abort'))}", code="config_missing_key")  # fmt: skip
-    if sink.rejected is not None and sink.rejected.format not in ("csv", "parquet", "iceberg"):  # fmt: skip
+        raise _fail(
+            entity,
+            f"sink.rejected is required when {_level_source(entity, ('reject', 'abort'))}",
+            code="config_missing_key",
+        )
+    if sink.rejected is not None and sink.rejected.format not in ("csv", "parquet", "iceberg"):
         raise _fail(
             entity,
             f"sink.rejected.format={sink.rejected.format} is unsupported",
             code="config_invalid_value",
         )
-    if (
-        sink.rejected is not None
-    ):  # the rejected output appends its own __floe_* columns
+    if sink.rejected is not None:  # the rejected output appends its own __floe_* columns
         nc, columns = entity.schema_.normalize_columns, entity.schema_.columns
         strategy = (nc.strategy or "snake_case") if nc and nc.enabled else None
-        for index, (column, out) in enumerate(zip(columns, output_names(columns, strategy), strict=True)):  # fmt: skip
+        for index, (column, out) in enumerate(zip(columns, output_names(columns, strategy), strict=True)):
             if out.startswith("__floe_"):  # the output name, after normalize_columns
-                shown = column.name if out == column.name else f"{column.name} normalizes to {out}, which"  # fmt: skip
-                raise _fail(entity, f"schema.columns[{index}].name={shown} is reserved (names starting with __floe_ are reserved when sink.rejected is set)", code="config_invalid_value")  # fmt: skip
+                shown = column.name if out == column.name else f"{column.name} normalizes to {out}, which"
+                raise _fail(
+                    entity,
+                    f"schema.columns[{index}].name={shown} is reserved (names starting with __floe_ are reserved when sink.rejected is set)",
+                    code="config_invalid_value",
+                )
     who = f"entity.name={entity.name} "
-    accepted_storage = _storage_ref(
-        config, accepted.storage, "sink.accepted.storage", who
-    )
+    accepted_storage = _storage_ref(config, accepted.storage, "sink.accepted.storage", who)
     _check_iceberg(entity, config, accepted_storage)
     if sink.rejected is not None:
-        _check_iceberg(entity, config, _storage_ref(config, sink.rejected.storage, "sink.rejected.storage", who), "rejected")  # fmt: skip
+        _check_iceberg(
+            entity, config, _storage_ref(config, sink.rejected.storage, "sink.rejected.storage", who), "rejected"
+        )
     if accepted.format == "delta" and _storage_type(config, accepted_storage) in (
         "adls",
         "gcs",
     ):
-        raise _fail(entity, f"sink.accepted.format=delta is not supported on {_storage_type(config, accepted_storage)} storage yet", code="config_not_supported")  # fmt: skip
+        raise _fail(
+            entity,
+            f"sink.accepted.format=delta is not supported on {_storage_type(config, accepted_storage)} storage yet",
+            code="config_not_supported",
+        )
     _check_delta(entity, config, accepted_storage)
     _check_partitioning(entity)
     _check_write_mode(entity)
@@ -668,18 +749,14 @@ def validate_schema(entity: EntityConfig, version: str) -> None:
     if entity.source.format == "json" and len(inputs) > MAX_JSON_COLUMNS:
         raise _fail(
             entity,
-            f"schema.columns has {len(inputs)} entries which exceeds "
-            f"the JSON selector limit of {MAX_JSON_COLUMNS}",
+            f"schema.columns has {len(inputs)} entries which exceeds the JSON selector limit of {MAX_JSON_COLUMNS}",
             code="config_invalid_value",
         )
     strategy = schema.normalize_columns and schema.normalize_columns.strategy
-    if strategy is not None and _canonical(strategy) not in {
-        _canonical(s) for s in NORMALIZE_STRATEGIES
-    }:
+    if strategy is not None and _canonical(strategy) not in {_canonical(s) for s in NORMALIZE_STRATEGIES}:
         raise _fail(
             entity,
-            f"schema.normalize_columns.strategy={strategy} is unsupported "
-            f"(allowed: {', '.join(NORMALIZE_STRATEGIES)})",
+            f"schema.normalize_columns.strategy={strategy} is unsupported (allowed: {', '.join(NORMALIZE_STRATEGIES)})",
             code="config_invalid_value",
         )
     try:
@@ -687,9 +764,7 @@ def validate_schema(entity: EntityConfig, version: str) -> None:
         source_names(schema.columns, resolved)
         output_column_mapping(schema.columns, resolved)
     except FloeConfigError as err:
-        raise FloeConfigError(
-            f"entity.name={entity.name} {err}", code=err.code
-        ) from err  # the inner code
+        raise FloeConfigError(f"entity.name={entity.name} {err}", code=err.code) from err  # the inner code
     mismatch = schema.mismatch
     if mismatch is not None:
         for field, policy, allowed in (
@@ -699,8 +774,7 @@ def validate_schema(entity: EntityConfig, version: str) -> None:
             if policy is not None and policy not in allowed:
                 raise _fail(
                     entity,
-                    f"schema.mismatch.{field}={policy} is unsupported "
-                    f"(allowed: {', '.join(allowed)})",
+                    f"schema.mismatch.{field}={policy} is unsupported (allowed: {', '.join(allowed)})",
                     code="config_invalid_value",
                 )
     for index, column in enumerate(inputs):
@@ -727,9 +801,7 @@ def validate_schema(entity: EntityConfig, version: str) -> None:
                 f"for column {column.name} (allowed: {', '.join(COLUMN_TYPES)})",
                 code="config_invalid_value",
             )
-        parse = {"xml": parse_selector, "json": parse_json_selector}.get(
-            entity.source.format
-        )
+        parse = {"xml": parse_selector, "json": parse_json_selector}.get(entity.source.format)
         if parse:
             selector = column.source if column.source is not None else column.name
             try:
@@ -750,14 +822,13 @@ def validate_schema(entity: EntityConfig, version: str) -> None:
 def _check_source(entity: EntityConfig, config: RootConfig) -> None:
     source = entity.source
     if source.format == "fixed":  # fixed-width is dropped
-        raise _fail(entity, f"source.format={source.format} is not supported in 0.8", code="config_not_supported")  # fmt: skip
+        raise _fail(entity, f"source.format={source.format} is not supported in 0.8", code="config_not_supported")
     if source.format not in SOURCE_FORMATS:
-        raise _fail(entity, f"source.format={source.format} is unsupported", code="config_invalid_value")  # fmt: skip
+        raise _fail(entity, f"source.format={source.format} is unsupported", code="config_invalid_value")
     if source.cast_mode not in CAST_MODES:
         raise _fail(
             entity,
-            f"source.cast_mode={source.cast_mode} is unsupported "
-            f"(allowed: {', '.join(CAST_MODES)})",
+            f"source.cast_mode={source.cast_mode} is unsupported (allowed: {', '.join(CAST_MODES)})",
             code="config_invalid_value",
         )
     who = f"entity.name={entity.name} "
@@ -774,10 +845,10 @@ def _check_source(entity: EntityConfig, config: RootConfig) -> None:
         require("xlsx", "fastexcel", f"entity.name={entity.name} source.format=xlsx")
         sheet, header_row = options.sheet, options.header_row
         if sheet is not None and not sheet.strip():
-            raise _fail(entity, "source.options.sheet must not be empty", code="config_invalid_value")  # fmt: skip
+            raise _fail(entity, "source.options.sheet must not be empty", code="config_invalid_value")
         header_row = 1 if header_row is None else header_row
         if header_row == 0:
-            raise _fail(entity, "source.options.header_row must be greater than 0", code="config_invalid_value")  # fmt: skip
+            raise _fail(entity, "source.options.header_row must be greater than 0", code="config_invalid_value")
         data_row = header_row + 1 if options.data_row is None else options.data_row
         if data_row <= header_row:
             raise _fail(
@@ -787,18 +858,18 @@ def _check_source(entity: EntityConfig, config: RootConfig) -> None:
             )
     if source.format == "xml":
         if not (options.row_tag or "").strip():
-            raise _fail(entity, "source.options.row_tag is required for xml input", code="config_missing_key")  # fmt: skip
+            raise _fail(entity, "source.options.row_tag is required for xml input", code="config_missing_key")
         for field in ("namespace", "value_tag"):
             value = getattr(options, field)
             if value is not None and not value.strip():
-                raise _fail(entity, f"source.options.{field} must not be empty", code="config_invalid_value")  # fmt: skip
+                raise _fail(entity, f"source.options.{field} must not be empty", code="config_invalid_value")
     # rejected at validate time, not when the reader opens the file.
     if source.format in ("csv", "tsv"):
         separator, encoding = options.separator or "", options.encoding or "utf8"
         if len(separator.encode()) != 1:
-            raise _fail(entity, f"separator must be a single byte, got {separator!r}", code="config_invalid_value")  # fmt: skip
+            raise _fail(entity, f"separator must be a single byte, got {separator!r}", code="config_invalid_value")
         if _canonical(encoding) not in ("utf8", "lossyutf8"):
-            raise _fail(entity, f"unsupported encoding: {encoding}", code="config_invalid_value")  # fmt: skip
+            raise _fail(entity, f"unsupported encoding: {encoding}", code="config_invalid_value")
 
 
 def _check_source_partitioning(entity: EntityConfig) -> None:
@@ -809,44 +880,49 @@ def _check_source_partitioning(entity: EntityConfig) -> None:
     tokens = PARTITION_TOKEN.findall(p.pattern)
     if unknown := [t for t in tokens if t not in PARTITION_TOKENS]:
         allowed = ", ".join(f"{{{t}}}" for t in PARTITION_TOKENS)
-        raise _fail(entity, f"{pattern} has unknown token {{{unknown[0]}}} (allowed: {allowed})", code="config_invalid_value")  # fmt: skip
+        raise _fail(
+            entity, f"{pattern} has unknown token {{{unknown[0]}}} (allowed: {allowed})", code="config_invalid_value"
+        )
     if set("{}") & set(PARTITION_TOKEN.sub("", p.pattern)):
-        raise _fail(entity, f"{pattern} has an unmatched brace", code="config_invalid_value")  # fmt: skip
+        raise _fail(entity, f"{pattern} has an unmatched brace", code="config_invalid_value")
     if repeated := [t for t in PARTITION_TOKENS if tokens.count(t) > 1]:
-        raise _fail(entity, f"{pattern} repeats token {{{repeated[0]}}}", code="config_duplicate")  # fmt: skip
+        raise _fail(entity, f"{pattern} repeats token {{{repeated[0]}}}", code="config_duplicate")
     if not {"yyyy", "MM", "dd"} <= set(tokens):
-        raise _fail(entity, f"{pattern} must contain {{yyyy}}, {{MM}} and {{dd}}", code="config_invalid_value")  # fmt: skip
+        raise _fail(entity, f"{pattern} must contain {{yyyy}}, {{MM}} and {{dd}}", code="config_invalid_value")
     # also the names after normalize_columns (the input names and the output names)
     nc, columns = entity.schema_.normalize_columns, entity.schema_.columns
     strategy = (nc.strategy or "snake_case") if nc and nc.enabled else None
     names = {c.name for c in columns} | set(output_names(columns, strategy))
     inputs = {normalize_name(c.source or c.name, strategy) for c in columns}
-    for field, name in (("date_column", p.date_column), ("batch_column", p.batch_column)):  # fmt: skip
+    for field, name in (("date_column", p.date_column), ("batch_column", p.batch_column)):
         if name is None:
             continue
         if not name.strip():
-            raise _fail(entity, f"{where}.{field} must not be empty", code="config_invalid_value")  # fmt: skip
+            raise _fail(entity, f"{where}.{field} must not be empty", code="config_invalid_value")
         if name in names or normalize_name(name, strategy) in inputs:
-            raise _fail(entity, f"{where}.{field}={name} is already a column in schema.columns", code="config_conflict")  # fmt: skip
+            raise _fail(entity, f"{where}.{field}={name} is already a column in schema.columns", code="config_conflict")
     if p.batch_column is not None and "batch" not in tokens:
-        raise _fail(entity, f"{where}.batch_column requires {{batch}} in {where}.pattern", code="config_conflict")  # fmt: skip
+        raise _fail(entity, f"{where}.batch_column requires {{batch}} in {where}.pattern", code="config_conflict")
     if p.batch_column == p.date_column:
-        raise _fail(entity, f"{where}.batch_column={p.batch_column} must differ from {where}.date_column", code="config_conflict")  # fmt: skip
+        raise _fail(
+            entity,
+            f"{where}.batch_column={p.batch_column} must differ from {where}.date_column",
+            code="config_conflict",
+        )
 
 
 def _check_state(entity: EntityConfig) -> None:
     state, archive = entity.state, entity.sink.archive
     if state and state.path is not None and not state.path.strip():
-        raise _fail(entity, "entity.state.path must not be empty", code="config_invalid_value")  # fmt: skip
+        raise _fail(entity, "entity.state.path must not be empty", code="config_invalid_value")
     mode = entity.incremental_mode
     if mode == "archive" and archive is None:
-        raise _fail(entity, "incremental_mode=archive requires sink.archive", code="config_missing_key")  # fmt: skip
+        raise _fail(entity, "incremental_mode=archive requires sink.archive", code="config_missing_key")
     # ponytail: no deprecation warning for `sink.archive` without a mode.
     if archive is not None and mode == "file":
         raise _fail(
             entity,
-            f"sink.archive conflicts with incremental_mode={mode}; "
-            "use incremental_mode=archive or remove sink.archive",
+            f"sink.archive conflicts with incremental_mode={mode}; use incremental_mode=archive or remove sink.archive",
             code="config_conflict",
         )
     check_on_changed_file(entity)
@@ -855,7 +931,7 @@ def _check_state(entity: EntityConfig) -> None:
 def check_on_changed_file(entity: EntityConfig) -> None:
     """Also run on a manifest, which skips validation."""
     # Floe never deletes the old rows, so only an operator who removed them may re-queue an append (`floe state forget`)
-    if entity.incremental.on_changed_file == "reprocess" and entity.sink.write_mode == "append":  # fmt: skip
+    if entity.incremental.on_changed_file == "reprocess" and entity.sink.write_mode == "append":
         raise _fail(
             entity,
             "incremental.on_changed_file=reprocess conflicts with sink.write_mode=append: "
@@ -864,9 +940,7 @@ def check_on_changed_file(entity: EntityConfig) -> None:
         )
 
 
-def _pii_error(
-    entity: EntityConfig, name: str, message: str, *, code: ErrorCode
-) -> FloeConfigError:
+def _pii_error(entity: EntityConfig, name: str, message: str, *, code: ErrorCode) -> FloeConfigError:
     return _fail(entity, f"pii.columns[name={name}]{message}", code=code)
 
 
@@ -903,10 +977,10 @@ def _check_pii(entity: EntityConfig) -> None:
     for col in pii.columns:
         name, strategy = col.name, col.strategy
         if name in seen:
-            raise _fail(entity, f"pii.columns: column name {name} is duplicated", code="config_duplicate")  # fmt: skip
+            raise _fail(entity, f"pii.columns: column name {name} is duplicated", code="config_duplicate")
         seen.add(name)
         if name not in columns:
-            raise _fail(entity, f"pii.columns: {name} is not a schema column", code="config_unknown_reference")  # fmt: skip
+            raise _fail(entity, f"pii.columns: {name} is not a schema column", code="config_unknown_reference")
         if strategy == "tokenize":
             raise _pii_error(
                 entity,
@@ -915,9 +989,7 @@ def _check_pii(entity: EntityConfig) -> None:
                 code="config_not_supported",
             )
         declared = columns[name]
-        if strategy in ("hash", "redact", "mask") and _canonical(
-            declared.column_type
-        ) not in ("string", "str", "text"):
+        if strategy in ("hash", "redact", "mask") and _canonical(declared.column_type) not in ("string", "str", "text"):
             raise _pii_error(
                 entity,
                 name,
@@ -967,13 +1039,18 @@ def _check_pii(entity: EntityConfig) -> None:
         # ponytail: no warning for an unkeyed `hash`.
         fmt = entity.sink.accepted.format
         rejected = entity.sink.rejected
-        refused = f"format={fmt}" if fmt in ("iceberg", "delta") else "sink.rejected.format=iceberg" if rejected and rejected.format == "iceberg" else None  # fmt: skip
+        refused = (
+            f"format={fmt}"
+            if fmt in ("iceberg", "delta")
+            else "sink.rejected.format=iceberg"
+            if rejected and rejected.format == "iceberg"
+            else None
+        )
         if strategy == "drop" and refused:
             raise _pii_error(
                 entity,
                 name,
-                f".strategy=drop is not supported with {refused} "
-                "because the sink enforces the full declared schema",
+                f".strategy=drop is not supported with {refused} because the sink enforces the full declared schema",
                 code="config_not_supported",
             )
         if strategy == "mask":
@@ -994,13 +1071,9 @@ def _check_pii(entity: EntityConfig) -> None:
                 )
 
 
-def _unfilled(
-    value: object, field: str, skip: set[str]
-) -> tuple[str, str | None] | None:
+def _unfilled(value: object, field: str, skip: set[str]) -> tuple[str, str | None] | None:
     """The first field under `value` that still holds a `{{VAR}}` after the template pass, and the placeholder."""
-    if isinstance(
-        value, SecretStr
-    ):  # a secret's text, placeholder included, never reaches an error
+    if isinstance(value, SecretStr):  # a secret's text, placeholder included, never reaches an error
         return (field, None) if UNFILLED.search(value.get_secret_value()) else None
     if isinstance(value, str):
         return (field, found[0]) if (found := UNFILLED.search(value)) else None
@@ -1008,13 +1081,13 @@ def _unfilled(
     items: list[tuple[str, object]] = []
     if isinstance(value, BaseModel):
         fields = type(value).model_fields
-        items = [(f"{field}{dot}{info.alias or name}", getattr(value, name)) for name, info in fields.items()]  # fmt: skip
+        items = [(f"{field}{dot}{info.alias or name}", getattr(value, name)) for name, info in fields.items()]
     elif isinstance(value, dict):
-        items = [(f"{field}{dot}{k}", v) for k, v in cast(dict[object, object], value).items()]  # fmt: skip
+        items = [(f"{field}{dot}{k}", v) for k, v in cast(dict[object, object], value).items()]
     elif isinstance(value, list):
         for i, v in enumerate(cast(list[object], value)):
             name: object = getattr(v, "name", None)
-            items.append((f"{field}[name={name}]" if isinstance(name, str) else f"{field}[{i}]", v))  # fmt: skip
+            items.append((f"{field}[name={name}]" if isinstance(name, str) else f"{field}[{i}]", v))
     for sub, item in items:
         if sub not in skip and (found := _unfilled(item, sub, skip)):
             return found
@@ -1024,15 +1097,15 @@ def _unfilled(
 def _check_placeholders(config: RootConfig) -> None:
     """A `{{VAR}}` left in a field the template pass does not fill would route to its literal text."""
     for entity in [*config.entities, None]:
-        found = _unfilled(entity, "", _ENTITY_DATA) if entity else _unfilled(config, "", _ROOT_SKIP)  # fmt: skip
+        found = _unfilled(entity, "", _ENTITY_DATA) if entity else _unfilled(config, "", _ROOT_SKIP)
         if found:
-            placeholder = (
-                f"unfilled placeholder {found[1]}"
-                if found[1]
-                else "an unfilled placeholder"
+            placeholder = f"unfilled placeholder {found[1]}" if found[1] else "an unfilled placeholder"
+            message = f"{found[0]} has {placeholder} ({{{{VAR}}}} is filled only in the fields listed in docs/guides/variables.md)"
+            raise (
+                _fail(entity, message, code="config_invalid_value")
+                if entity
+                else FloeConfigError(message, code="config_invalid_value")
             )
-            message = f"{found[0]} has {placeholder} ({{{{VAR}}}} is filled only in the fields listed in docs/guides/variables.md)"  # fmt: skip
-            raise _fail(entity, message, code="config_invalid_value") if entity else FloeConfigError(message, code="config_invalid_value")  # fmt: skip
 
 
 def _check_storages(config: RootConfig) -> None:
@@ -1040,7 +1113,7 @@ def _check_storages(config: RootConfig) -> None:
     names: set[str] = set()
     if storages is not None:
         if not storages.definitions:
-            raise FloeConfigError("storages.definitions must not be empty", code="config_invalid_value")  # fmt: skip
+            raise FloeConfigError("storages.definitions must not be empty", code="config_invalid_value")
         for d in storages.definitions:
             if d.type not in STORAGE_TYPES:
                 raise FloeConfigError(
@@ -1049,7 +1122,10 @@ def _check_storages(config: RootConfig) -> None:
                     code="config_invalid_value",
                 )
             if d.type == "local" and d.prefix is not None:
-                raise FloeConfigError(f"storages.definitions name={d.name} prefix is not supported on local storage; put it in the path", code="config_invalid_value")  # fmt: skip
+                raise FloeConfigError(
+                    f"storages.definitions name={d.name} prefix is not supported on local storage; put it in the path",
+                    code="config_invalid_value",
+                )
             if d.type == "s3":
                 require("s3", "boto3", f"storages.definitions name={d.name} type=s3")
             if d.type == "s3" and (d.bucket is None or d.region is None):
@@ -1059,18 +1135,19 @@ def _check_storages(config: RootConfig) -> None:
                     code="config_missing_key",
                 )
             if d.type == "adls":
-                require(
-                    "adls", "obstore", f"storages.definitions name={d.name} type=adls"
-                )
+                require("adls", "obstore", f"storages.definitions name={d.name} type=adls")
                 for field in ("account", "container"):
                     if getattr(d, field) is None:
-                        raise FloeConfigError(f"storages.definitions name={d.name} requires {field} for type adls", code="config_missing_key")  # fmt: skip
+                        raise FloeConfigError(
+                            f"storages.definitions name={d.name} requires {field} for type adls",
+                            code="config_missing_key",
+                        )
             if d.type == "gcs":
-                require(
-                    "gcs", "obstore", f"storages.definitions name={d.name} type=gcs"
-                )
+                require("gcs", "obstore", f"storages.definitions name={d.name} type=gcs")
                 if d.bucket is None:
-                    raise FloeConfigError(f"storages.definitions name={d.name} requires bucket for type gcs", code="config_missing_key")  # fmt: skip
+                    raise FloeConfigError(
+                        f"storages.definitions name={d.name} requires bucket for type gcs", code="config_missing_key"
+                    )
             if d.name in names:
                 raise FloeConfigError(
                     f"storages.definitions name={d.name} is duplicated",
@@ -1078,7 +1155,7 @@ def _check_storages(config: RootConfig) -> None:
                 )
             names.add(d.name)
         if storages.default is None:
-            raise FloeConfigError("storages.default is required when storages is set", code="config_missing_key")  # fmt: skip
+            raise FloeConfigError("storages.default is required when storages is set", code="config_missing_key")
         if storages.default not in names:
             raise FloeConfigError(
                 f"storages.default={storages.default} does not match any definition",
@@ -1087,15 +1164,14 @@ def _check_storages(config: RootConfig) -> None:
     if catalogs is None:
         return
     if not catalogs.definitions:
-        raise FloeConfigError("catalogs.definitions must not be empty", code="config_invalid_value")  # fmt: skip
+        raise FloeConfigError("catalogs.definitions must not be empty", code="config_invalid_value")
     seen: set[str] = set()
     for c in catalogs.definitions:
         wh = c.warehouse_storage
         if wh is not None:
             if wh not in names:
                 raise FloeConfigError(
-                    f"catalogs.definitions name={c.name} warehouse_storage "
-                    f"references unknown storage {wh}",
+                    f"catalogs.definitions name={c.name} warehouse_storage references unknown storage {wh}",
                     code="config_unknown_reference",
                 )
             kind = _storage_type(config, wh)
@@ -1112,7 +1188,7 @@ def _check_storages(config: RootConfig) -> None:
                     code="config_conflict",
                 )
         if c.name in seen:
-            raise FloeConfigError(f"catalogs.definitions name={c.name} is duplicated", code="config_duplicate")  # fmt: skip
+            raise FloeConfigError(f"catalogs.definitions name={c.name} is duplicated", code="config_duplicate")
         seen.add(c.name)
     if catalogs.default is not None and catalogs.default not in seen:
         raise FloeConfigError(
@@ -1123,21 +1199,21 @@ def _check_storages(config: RootConfig) -> None:
 
 def check_lineage(lineage: LineageConfig, ctx: str) -> None:
     if not lineage.url.strip():
-        raise FloeConfigError(f"{ctx}.url must not be empty", code="config_invalid_value")  # fmt: skip
+        raise FloeConfigError(f"{ctx}.url must not be empty", code="config_invalid_value")
     if not lineage.namespace.strip():
-        raise FloeConfigError(f"{ctx}.namespace must not be empty", code="config_invalid_value")  # fmt: skip
+        raise FloeConfigError(f"{ctx}.namespace must not be empty", code="config_invalid_value")
     if lineage.max_failures == 0:
-        raise FloeConfigError(f"{ctx}.max_failures must be at least 1", code="config_invalid_value")  # fmt: skip
+        raise FloeConfigError(f"{ctx}.max_failures must be at least 1", code="config_invalid_value")
 
 
 def _check_report_lineage(config: RootConfig) -> None:
     report, lineage = config.report, config.lineage
     name = _storage_ref(config, report.storage, "report.storage", "")
     if _storage_type(config, name) == "local" and report.path.startswith(REMOTE_URIS):
-        raise FloeConfigError(f"report.path must be a local path (got {report.path})", code="config_invalid_value")  # fmt: skip
+        raise FloeConfigError(f"report.path must be a local path (got {report.path})", code="config_invalid_value")
     # an unknown formatter is rejected at validate time, not when a run starts.
     if report.formatter not in (None, "json", "csv", "text"):
-        raise FloeConfigError(f"unsupported report.formatter: {report.formatter}", code="config_invalid_value")  # fmt: skip
+        raise FloeConfigError(f"unsupported report.formatter: {report.formatter}", code="config_invalid_value")
     if lineage is not None:
         check_lineage(lineage, "lineage")
 
@@ -1152,8 +1228,7 @@ def validate_entities(config: RootConfig) -> None:
         )
     if version > FLOE_VERSION:
         raise FloeConfigError(
-            f"root.version={config.version} is unsupported "
-            f"(newer than Floe {FLOE_VERSION[0]}.{FLOE_VERSION[1]})",
+            f"root.version={config.version} is unsupported (newer than Floe {FLOE_VERSION[0]}.{FLOE_VERSION[1]})",
             code="config_version",
         )
     if not config.entities:
@@ -1173,28 +1248,22 @@ def validate_entities(config: RootConfig) -> None:
         validate_schema(entity, config.version)
         _check_pii(entity)
         for field, value in (("name", entity.name), ("domain", entity.domain)):
-            if (
-                version >= QUALIFIED_VERSION
-                and value is not None
-                and (not value or any(c in value for c in "./\\"))
-            ):
+            if version >= QUALIFIED_VERSION and value is not None and (not value or any(c in value for c in "./\\")):
                 raise _fail(
                     entity,
-                    f"entity.{field} must be non-empty without '.', '/' or '\\' "
-                    'when root.version >= "0.3"',
+                    f"entity.{field} must be non-empty without '.', '/' or '\\' when root.version >= \"0.3\"",
                     code="config_invalid_value",
                 )
         if entity.id in ids:
             raise FloeConfigError(
-                f"entity.name={entity.id} is duplicated in config "
-                f"(entities[{ids[entity.id]}] and entities[{index}])",
+                f"entity.name={entity.id} is duplicated in config (entities[{ids[entity.id]}] and entities[{index}])",
                 code="config_duplicate",
             )
         ids[entity.id] = index
     # catalog-less Iceberg tables are dropped; checked last so
     # configs rejected earlier keep their message. `_check_iceberg` resolved the catalog.
     for entity in config.entities:
-        if entity.sink.accepted.format == "iceberg" and entity.sink.accepted.iceberg is None:  # fmt: skip
+        if entity.sink.accepted.format == "iceberg" and entity.sink.accepted.iceberg is None:
             raise _fail(
                 entity,
                 "sink.accepted.format=iceberg requires sink.accepted.iceberg with a catalog in 0.8",

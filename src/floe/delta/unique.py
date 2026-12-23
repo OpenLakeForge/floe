@@ -27,7 +27,7 @@ def cache_table_keys(
     False when no key is left, and nothing is written.
     """
     present = {f.name for f in table.schema().fields}
-    names = {n for k in keys if present.issuperset(ns := [stored.get(c, c) for c in k]) for n in ns}  # fmt: skip
+    names = {n for k in keys if present.issuperset(ns := [stored.get(c, c) for c in k]) for n in ns}
     if not names:
         return False
     try:
@@ -36,5 +36,5 @@ def cache_table_keys(
             for batch in reader:
                 out.write_batch(batch)
     except (DeltaError, OSError, pa.ArrowException) as err:
-        raise FloeRunError(f"delta unique seed scan failed: {err}", code="run_catalog_error") from err  # fmt: skip
+        raise FloeRunError(f"delta unique seed scan failed: {err}", code="run_catalog_error") from err
     return True

@@ -30,7 +30,7 @@ ORPHAN_DELAY_DAYS, ORPHAN_FLOOR_DAYS = 3, 1
 DAY = 86_400
 
 
-def expire_snapshots(table: "Table", older_than_days: int, retain_last: int, dry_run: bool) -> tuple[int, int]:  # fmt: skip
+def expire_snapshots(table: "Table", older_than_days: int, retain_last: int, dry_run: bool) -> tuple[int, int]:
     """Expire snapshots older than the window and outside the newest `retain_last`; returns (expired, kept).
 
     Metadata only: no file is deleted. Branch and tag heads are never expired.
@@ -38,12 +38,11 @@ def expire_snapshots(table: "Table", older_than_days: int, retain_last: int, dry
     from floe.iceberg.catalog import run_error
 
     cutoff = (time.time() - older_than_days * DAY) * 1000
-    newest = sorted(table.metadata.snapshots, key=lambda s: s.timestamp_ms, reverse=True)  # fmt: skip
+    newest = sorted(table.metadata.snapshots, key=lambda s: s.timestamp_ms, reverse=True)
     protected = {ref.snapshot_id for ref in table.metadata.refs.values()}
     expired = [
-        s.snapshot_id for s in newest[retain_last:]
-        if s.timestamp_ms < cutoff and s.snapshot_id not in protected
-    ]  # fmt: skip
+        s.snapshot_id for s in newest[retain_last:] if s.timestamp_ms < cutoff and s.snapshot_id not in protected
+    ]
     if expired and not dry_run:
         with run_error("iceberg snapshot expiry failed"):
             table.maintenance.expire_snapshots().by_ids(expired).commit()
@@ -56,36 +55,30 @@ def _key(uri: str) -> str:
     return parts.netloc + parts.path
 
 
-def _list(location: str, storage: StorageDefinition | None) -> list[tuple[str, float | None, int]]:  # fmt: skip
+def _list(location: str, storage: StorageDefinition | None) -> list[tuple[str, float | None, int]]:
     """(uri, mtime, size) of every object under the table location."""
     scheme, _, _ = location.partition("://")
     if scheme in ("s3", "gs", "abfss"):
         kind = {"s3": "s3", "gs": "gcs", "abfss": "adls"}[scheme]
-        if scheme != "s3" and not (
-            storage and storage.type == kind
-        ):  # the local fallback would list nothing
-            raise FloeRunError(f"table location {location} needs a storage of type {kind}", code="run_invalid_setup")  # fmt: skip
+        if scheme != "s3" and not (storage and storage.type == kind):  # the local fallback would list nothing
+            raise FloeRunError(f"table location {location} needs a storage of type {kind}", code="run_invalid_setup")
         if scheme == "s3":
             bucket, key = parse_s3_uri(location)
             s3 = storage if storage and storage.type == "s3" else None
-            client = S3Client(bucket, s3 and s3.region, s3 and s3.endpoint, s3 and s3.path_style_access)  # fmt: skip
+            client = S3Client(bucket, s3 and s3.region, s3 and s3.endpoint, s3 and s3.path_style_access)
         else:
             root, key = split_uri(location)
             assert storage is not None  # checked above
-            own = (
-                storage.bucket
-                if kind == "gcs"
-                else f"{storage.container}@{storage.account}.dfs.core.windows.net"
-            )
-            if (
-                root != own
-            ):  # listing another bucket or container would report every file there as an orphan
-                raise FloeRunError(f"table location {location} is outside storage {storage.name} ({own})", code="run_invalid_setup")  # fmt: skip
+            own = storage.bucket if kind == "gcs" else f"{storage.container}@{storage.account}.dfs.core.windows.net"
+            if root != own:  # listing another bucket or container would report every file there as an orphan
+                raise FloeRunError(
+                    f"table location {location} is outside storage {storage.name} ({own})", code="run_invalid_setup"
+                )
             client = storage_client(storage)
         return [
-            (r.uri, datetime.fromisoformat(r.last_modified).timestamp() if r.last_modified else None,r.size or 0)
+            (r.uri, datetime.fromisoformat(r.last_modified).timestamp() if r.last_modified else None, r.size or 0)
             for r in client.list(f"{key.strip('/')}/" if key.strip("/") else "")  # a bucket root lists every key
-        ]  # fmt: skip
+        ]
     # ponytail: LocalClient.list is flat and has no mtime, so a local warehouse is walked here
     files = (p for p in Path(_key(location)).rglob("*") if p.is_file())
     return [(f"file://{p}", (st := p.stat()).st_mtime, st.st_size) for p in files]
@@ -96,23 +89,34 @@ def _reachable(table: "Table") -> set[str]:
     from floe.iceberg.catalog import run_error
 
     m, inspect = table.metadata, table.inspect
-    paths = [table.metadata_location, *(e.metadata_file for e in m.metadata_log), *(s.manifest_list for s in m.snapshots)]  # fmt: skip
-    paths += [s.statistics_path for s in m.statistics] + [s.statistics_path for s in m.partition_statistics]  # fmt: skip
+    paths = [
+        table.metadata_location,
+        *(e.metadata_file for e in m.metadata_log),
+        *(s.manifest_list for s in m.snapshots),
+    ]
+    paths += [s.statistics_path for s in m.statistics] + [s.statistics_path for s in m.partition_statistics]
     with run_error("iceberg metadata scan failed"):
-        paths += inspect.all_manifests()["path"].to_pylist() + inspect.all_files()["file_path"].to_pylist()  # fmt: skip
+        paths += inspect.all_manifests()["path"].to_pylist() + inspect.all_files()["file_path"].to_pylist()
     return {_key(p) for p in paths}
 
 
-def remove_orphans(table: "Table", storage: StorageDefinition | None, delay_days: int, dry_run: bool) -> list[tuple[str, int]]:  # fmt: skip
+def remove_orphans(
+    table: "Table", storage: StorageDefinition | None, delay_days: int, dry_run: bool
+) -> list[tuple[str, int]]:
     """Delete the objects under the table location that no retained metadata references and older than the delay."""
     from floe.iceberg.catalog import run_error
 
     listed = _list(table.location(), storage)
     if _key(table.metadata_location) not in {_key(uri) for uri, _, _ in listed}:
         # a listing that misses the current metadata would make every file look orphaned
-        raise FloeRunError(f"orphan scan of {table.location()} did not list the current metadata {table.metadata_location}; nothing was deleted", code="run_aborted")  # fmt: skip
+        raise FloeRunError(
+            f"orphan scan of {table.location()} did not list the current metadata {table.metadata_location}; nothing was deleted",
+            code="run_aborted",
+        )
     keep, cutoff = _reachable(table), time.time() - delay_days * DAY
-    orphans = [(uri, size) for uri, mtime, size in listed if _key(uri) not in keep and mtime is not None and mtime < cutoff]  # fmt: skip
+    orphans = [
+        (uri, size) for uri, mtime, size in listed if _key(uri) not in keep and mtime is not None and mtime < cutoff
+    ]
     if not dry_run:
         with run_error("iceberg orphan file delete failed"):
             for uri, _ in orphans:
@@ -120,9 +124,7 @@ def remove_orphans(table: "Table", storage: StorageDefinition | None, delay_days
     return orphans
 
 
-def check_floors(
-    older_than_days: int, retain_last: int, orphan_delay_days: int
-) -> None:
+def check_floors(older_than_days: int, retain_last: int, orphan_delay_days: int) -> None:
     """Fail closed on a retention or orphan delay request below the floor."""
     if older_than_days < FLOOR_DAYS or retain_last < FLOOR_SNAPSHOTS:
         raise FloeConfigError(
@@ -131,10 +133,21 @@ def check_floors(
             code="config_invalid_value",
         )
     if orphan_delay_days < ORPHAN_FLOOR_DAYS:
-        raise FloeConfigError(f"orphan delay below the floor: --orphan-delay-days must be at least {ORPHAN_FLOOR_DAYS} (got {orphan_delay_days})", code="config_invalid_value")  # fmt: skip
+        raise FloeConfigError(
+            f"orphan delay below the floor: --orphan-delay-days must be at least {ORPHAN_FLOOR_DAYS} (got {orphan_delay_days})",
+            code="config_invalid_value",
+        )
 
 
-def maintain_table(table: "Table", *, storage: StorageDefinition | None = None, older_than_days: int = FLOOR_DAYS, retain_last: int = FLOOR_SNAPSHOTS, orphan_delay_days: int = ORPHAN_DELAY_DAYS, dry_run: bool = False) -> dict[str, Any]:  # fmt: skip
+def maintain_table(
+    table: "Table",
+    *,
+    storage: StorageDefinition | None = None,
+    older_than_days: int = FLOOR_DAYS,
+    retain_last: int = FLOOR_SNAPSHOTS,
+    orphan_delay_days: int = ORPHAN_DELAY_DAYS,
+    dry_run: bool = False,
+) -> dict[str, Any]:
     """Expire snapshots, then remove orphan files, of one opened Iceberg table; below the floors it fails closed.
 
     `storage` describes the store of a table located on S3, GCS or ADLS (a local table needs none).
@@ -153,12 +166,25 @@ def maintain_table(table: "Table", *, storage: StorageDefinition | None = None, 
         table.refresh()  # a writer may have committed since the expiry
     orphans = remove_orphans(table, storage, orphan_delay_days, dry_run)
     return {
-        "table": ".".join(table.name()), "expired_snapshots": expired, "kept_snapshots": kept,
-        "orphan_files": [uri for uri, _ in orphans], "orphan_bytes": sum(size for _, size in orphans),
-    }  # fmt: skip
+        "table": ".".join(table.name()),
+        "expired_snapshots": expired,
+        "kept_snapshots": kept,
+        "orphan_files": [uri for uri, _ in orphans],
+        "orphan_bytes": sum(size for _, size in orphans),
+    }
 
 
-def maintain(path: Path, root: RootConfig, entities: Sequence[str], older_than_days: int, retain_last: int, orphan_delay_days: int, dry_run: bool, compact_tables: bool, experimental: bool) -> list[dict[str, Any]]:  # fmt: skip
+def maintain(
+    path: Path,
+    root: RootConfig,
+    entities: Sequence[str],
+    older_than_days: int,
+    retain_last: int,
+    orphan_delay_days: int,
+    dry_run: bool,
+    compact_tables: bool,
+    experimental: bool,
+) -> list[dict[str, Any]]:
     """Compact (experimental, opt-in), expire snapshots, then remove orphan files, of every selected entity's Iceberg table.
 
     A request below the retention floor or the orphan delay floor fails closed.
@@ -200,9 +226,24 @@ def maintain(path: Path, root: RootConfig, entities: Sequence[str], older_than_d
 
             with open_duckdb(target.catalog, target.storage) as con:
                 compacted = compact(table, con)
-        done = maintain_table(table, storage=target.storage, older_than_days=older_than_days, retain_last=retain_last, orphan_delay_days=orphan_delay_days, dry_run=dry_run) if table else {"expired_snapshots": 0, "kept_snapshots": 0, "orphan_files": [], "orphan_bytes": 0}  # fmt: skip
-        results.append({
-            "entity": entity.name, "table": f"{target.namespace}.{target.table}", "compaction": compacted,
-            **{k: v for k, v in done.items() if k != "table"},
-        })  # fmt: skip
+        done = (
+            maintain_table(
+                table,
+                storage=target.storage,
+                older_than_days=older_than_days,
+                retain_last=retain_last,
+                orphan_delay_days=orphan_delay_days,
+                dry_run=dry_run,
+            )
+            if table
+            else {"expired_snapshots": 0, "kept_snapshots": 0, "orphan_files": [], "orphan_bytes": 0}
+        )
+        results.append(
+            {
+                "entity": entity.name,
+                "table": f"{target.namespace}.{target.table}",
+                "compaction": compacted,
+                **{k: v for k, v in done.items() if k != "table"},
+            }
+        )
     return results

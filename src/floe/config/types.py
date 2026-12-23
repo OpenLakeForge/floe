@@ -48,14 +48,23 @@ class PolicyConfig(_Model):
 _LEVELS: tuple[PolicySeverity, ...] = ("warn", "reject", "abort")
 # every built-in rule name, which a `schema.checks` name may not take; a new built-in rule appends here
 BUILTIN_RULES = (
-    "not_null", "cast_error", "out_of_range", "not_allowed", "pattern_mismatch", "length", "unique",
-    "schema_mismatch", "schema_error", "csv_read_error", "unreadable_file", "min_rows", "min_rows_per_file",
-)  # fmt: skip
+    "not_null",
+    "cast_error",
+    "out_of_range",
+    "not_allowed",
+    "pattern_mismatch",
+    "length",
+    "unique",
+    "schema_mismatch",
+    "schema_error",
+    "csv_read_error",
+    "unreadable_file",
+    "min_rows",
+    "min_rows_per_file",
+)
 
 
-def rule_level(
-    entity: "EntityConfig", rule: str, column: "ColumnConfig | None" = None
-) -> PolicySeverity:
+def rule_level(entity: "EntityConfig", rule: str, column: "ColumnConfig | None" = None) -> PolicySeverity:
     """The severity of one check: the column's `rule_severity`, else the entity's, else `policy.severity`."""
     for levels in (column and column.rule_severity, entity.policy.rule_severity):
         if levels and rule in levels:
@@ -174,7 +183,7 @@ class SourceConfig(_Model):
     source_ref: str | None
     resource: str | None
     partitioning: SourcePartitioning | None = None
-    exclude: str | None = None  # `floe run --local`: the dropped archive, still unlisted; not a config key  # fmt: skip
+    exclude: str | None = None  # `floe run --local`: the dropped archive, still unlisted; not a config key
 
 
 class SinkOptions(_Model):
@@ -204,7 +213,7 @@ class IcebergSinkOptions(_Model):
 
 def catalog_ident(value: str) -> str:
     """Normalize a catalog identifier."""
-    out = "".join(c.lower() if c.isascii() and (c.isalnum() or c in "_-") else "_" for c in value)  # fmt: skip
+    out = "".join(c.lower() if c.isascii() and (c.isalnum() or c in "_-") else "_" for c in value)
     return out.strip("_") or "default"
 
 
@@ -217,7 +226,7 @@ class DeltaSinkOptions(_Model):
     table: str | None
 
 
-NO_ICEBERG = IcebergSinkOptions(catalog=None, namespace=None, table=None, location=None)  # fmt: skip
+NO_ICEBERG = IcebergSinkOptions(catalog=None, namespace=None, table=None, location=None)
 
 
 class IcebergPartitionField(_Model):
@@ -281,11 +290,7 @@ def with_partition_columns(entity: EntityConfig) -> EntityConfig:
     date_type = "datetime" if "{HH}" in p.pattern else "date"
     derived = [(p.date_column, date_type), (p.batch_column, "string")]
     columns = [
-        ColumnConfig(name=n, source=n, column_type=t, nullable=False)
-        for n, t in derived
-        if n is not None
-    ]  # fmt: skip  # `source` keeps the name out of normalize_columns
-    schema = entity.schema_.model_copy(
-        update={"columns": [*entity.schema_.columns, *columns]}
-    )
+        ColumnConfig(name=n, source=n, column_type=t, nullable=False) for n, t in derived if n is not None
+    ]  # `source` keeps the name out of normalize_columns
+    schema = entity.schema_.model_copy(update={"columns": [*entity.schema_.columns, *columns]})
     return entity.model_copy(update={"schema_": schema})

@@ -66,9 +66,7 @@ def read_xlsx(path: Path, options: SourceOptions) -> pl.DataFrame:
         )
         raw = loaded.to_polars()
     except fastexcel.FastExcelError as err:
-        raise _fail(
-            "xlsx_read_error", f"failed to read sheet {sheet} in {path}: {err}"
-        ) from err
+        raise _fail("xlsx_read_error", f"failed to read sheet {sheet} in {path}: {err}") from err
     if raw.width == 0:
         raise _fail("xlsx_read_error", f"sheet is empty in {path}")
     header_idx = max(header_row - 1, 0)

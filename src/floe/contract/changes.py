@@ -44,21 +44,15 @@ def _bound(path: str, key: str, old: object, new: object, lower: bool) -> Change
     if old is None or new is None:
         return Change(_tighter(old is None), path, f"{key} {old!r} -> {new!r}")
     if not all(
-        isinstance(v, int | float)
-        and not isinstance(v, bool)
-        and (isinstance(v, int) or math.isfinite(v))
+        isinstance(v, int | float) and not isinstance(v, bool) and (isinstance(v, int) or math.isfinite(v))
         for v in (old, new)
     ):
         return Change("tightening", path, f"{key} {old!r} -> {new!r} (not comparable)")
     a, b = cast("float", old), cast("float", new)
-    return Change(
-        _tighter(b > a if lower else b < a), path, f"{key} {old!r} -> {new!r}"
-    )
+    return Change(_tighter(b > a if lower else b < a), path, f"{key} {old!r} -> {new!r}")
 
 
-def _severity(
-    path: str, old: object, new: object, old_base: object, new_base: object
-) -> Change | None:
+def _severity(path: str, old: object, new: object, old_base: object, new_base: object) -> Change | None:
     if old is None and new is None:
         return None
     before, after = _rank(old, old_base), _rank(new, new_base)
@@ -67,18 +61,12 @@ def _severity(
     return Change(_tighter(after > before), path, f"{old} -> {new}")
 
 
-def _rules(
-    prefix: str, old: object, new: object, old_base: object, new_base: object
-) -> list[Change]:
+def _rules(prefix: str, old: object, new: object, old_base: object, new_base: object) -> list[Change]:
     o, n = _d(old), _d(new)
     return [
         c
         for rule in sorted(o.keys() | n.keys())
-        if (
-            c := _severity(
-                f"{prefix}.{rule}", o.get(rule), n.get(rule), old_base, new_base
-            )
-        )
+        if (c := _severity(f"{prefix}.{rule}", o.get(rule), n.get(rule), old_base, new_base))
     ]
 
 
@@ -91,21 +79,25 @@ def _column(
     p = f"schema.columns[{name}]"
     out: list[Change] = []
     if old.get("type") != new.get("type"):
-        out.append(
-            Change("breaking", f"{p}.type", f"{old.get('type')} -> {new.get('type')}")
-        )
+        out.append(Change("breaking", f"{p}.type", f"{old.get('type')} -> {new.get('type')}"))
     if old.get("source") != new.get("source"):
-        out.append(Change("breaking", f"{p}.source", f"{old.get('source')!r} -> {new.get('source')!r}"))  # fmt: skip
+        out.append(Change("breaking", f"{p}.source", f"{old.get('source')!r} -> {new.get('source')!r}"))
     if old.get("nullable", True) != new.get("nullable", True):
-        out.append(Change(_tighter(new.get("nullable", True) is False), f"{p}.nullable", f"{old.get('nullable')} -> {new.get('nullable')}"))  # fmt: skip
+        out.append(
+            Change(
+                _tighter(new.get("nullable", True) is False),
+                f"{p}.nullable",
+                f"{old.get('nullable')} -> {new.get('nullable')}",
+            )
+        )
     for key in (*_LOWER_BOUNDS, *_UPPER_BOUNDS):
         if old.get(key) != new.get(key):
-            out.append(cast("Change", _bound(f"{p}.{key}", key, old.get(key), new.get(key), key in _LOWER_BOUNDS)))  # fmt: skip
+            out.append(cast("Change", _bound(f"{p}.{key}", key, old.get(key), new.get(key), key in _LOWER_BOUNDS)))
     o, n = old.get("allowed_values"), new.get("allowed_values")
     so, sn = set(map(str, _l(o))), set(map(str, _l(n)))
     if (o is None) != (n is None) or so != sn:
         wider = o is not None and n is not None and so < sn
-        out.append(Change(_tighter(not (n is None or wider)), f"{p}.allowed_values", f"{o} -> {n}"))  # fmt: skip
+        out.append(Change(_tighter(not (n is None or wider)), f"{p}.allowed_values", f"{o} -> {n}"))
     if old.get("pattern") != new.get("pattern"):
         o, n = old.get("pattern"), new.get("pattern")
         out.append(Change(_tighter(n is not None), f"{p}.pattern", f"{o!r} -> {n!r}"))
@@ -114,7 +106,7 @@ def _column(
     for rule in sorted(ro.keys() | rn.keys()):
         before = ro.get(rule) or base_o.get(rule) or policies[0].get("severity")
         after = rn.get(rule) or base_n.get(rule) or policies[1].get("severity")
-        if c := _severity(f"{p}.rule_severity.{rule}", ro.get(rule), rn.get(rule), before, after):  # fmt: skip
+        if c := _severity(f"{p}.rule_severity.{rule}", ro.get(rule), rn.get(rule), before, after):
             out.append(c)
     return out
 
@@ -135,22 +127,18 @@ def classify(old: Entity | None, new: Entity | None) -> list[Change]:
     if a != b:
         out.append(Change("breaking", "source.resource", f"{a!r} -> {b!r}"))
     po, pn = _d(old.get("policy")), _d(new.get("policy"))
-    if c := _severity(
-        "policy.severity", po.get("severity"), pn.get("severity"), None, None
-    ):
+    if c := _severity("policy.severity", po.get("severity"), pn.get("severity"), None, None):
         out.append(c)
     bases = (po.get("severity"), pn.get("severity"))
-    out += _rules(
-        "policy.rule_severity", po.get("rule_severity"), pn.get("rule_severity"), *bases
-    )
+    out += _rules("policy.rule_severity", po.get("rule_severity"), pn.get("rule_severity"), *bases)
     so, sn = _d(old.get("schema")), _d(new.get("schema"))
     if so.get("primary_key") != sn.get("primary_key"):
-        out.append(Change("breaking", "schema.primary_key", f"{so.get('primary_key')} -> {sn.get('primary_key')}"))  # fmt: skip
+        out.append(Change("breaking", "schema.primary_key", f"{so.get('primary_key')} -> {sn.get('primary_key')}"))
     ko, kn = _keys(so.get("unique_keys")), _keys(sn.get("unique_keys"))
     for k in sorted(ko.keys() | kn.keys()):
         if (k in kn) != (k in ko):
             members = ",".join(kn.get(k) or ko[k])
-            out.append(Change(_tighter(k in kn), f"schema.unique_keys[{members}]", "added" if k in kn else "removed"))  # fmt: skip
+            out.append(Change(_tighter(k in kn), f"schema.unique_keys[{members}]", "added" if k in kn else "removed"))
     co = {str(_d(c).get("name")): _d(c) for c in _l(so.get("columns"))}
     cn = {str(_d(c).get("name")): _d(c) for c in _l(sn.get("columns"))}
     for name in sorted(co.keys() | cn.keys()):
@@ -158,7 +146,7 @@ def classify(old: Entity | None, new: Entity | None) -> list[Change]:
             out.append(Change("breaking", f"schema.columns[{name}]", "column removed"))
         elif name not in co:
             nullable = cn[name].get("nullable", True) is not False
-            out.append(Change("additive" if nullable else "tightening", f"schema.columns[{name}]", "new column"))  # fmt: skip
+            out.append(Change("additive" if nullable else "tightening", f"schema.columns[{name}]", "new column"))
         else:
             out += _column(name, co[name], cn[name], (po, pn))
     return sorted(out, key=lambda c: (c.path, c.kind))

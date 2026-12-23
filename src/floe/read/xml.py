@@ -49,11 +49,7 @@ def parse_selector(value: str) -> Selector:
 
 def _matches(element: ET.Element, tag: str, namespace: str | None) -> bool:
     prefix, _, local = tag.rpartition(":")
-    ns, _, name = (
-        element.tag[1:].partition("}")
-        if element.tag.startswith("{")
-        else ("", "", element.tag)
-    )
+    ns, _, name = element.tag[1:].partition("}") if element.tag.startswith("{") else ("", "", element.tag)
     if name != local:
         return False
     if prefix and namespace is None:
@@ -65,9 +61,7 @@ def _text(element: ET.Element) -> str | None:
     return "".join(element.itertext()).strip() or None
 
 
-def _evaluate(
-    row: ET.Element, tokens: Selector, namespace: str | None, value_tag: str | None
-) -> str | None:
+def _evaluate(row: ET.Element, tokens: Selector, namespace: str | None, value_tag: str | None) -> str | None:
     node = row
     for is_attribute, name in tokens:
         if is_attribute:
@@ -78,11 +72,7 @@ def _evaluate(
         node = child
     if value_tag:
         node = next(
-            (
-                d
-                for d in node.iter()
-                if d is not node and _matches(d, value_tag, namespace)
-            ),
+            (d for d in node.iter() if d is not node and _matches(d, value_tag, namespace)),
             node,
         )
     return _text(node)
@@ -183,9 +173,7 @@ def read_xml(
 
     def frame() -> pl.DataFrame:
         cols = zip(*target.rows, strict=True) if target.rows else [() for _ in names]
-        return pl.DataFrame(
-            {n: pl.Series(n, list(c), dtype=pl.String) for n, c in zip(names, cols)}
-        )
+        return pl.DataFrame({n: pl.Series(n, list(c), dtype=pl.String) for n, c in zip(names, cols)})
 
     try:
         with path.open("rb") as handle:
@@ -201,9 +189,7 @@ def read_xml(
     except ET.ParseError as err:
         raise FloeIoError(f"xml parse error: {err}", code="io_read_error") from err
     except OSError as err:
-        raise FloeIoError(
-            f"failed to read xml at {path}: {err}", code="io_read_error"
-        ) from err
+        raise FloeIoError(f"failed to read xml at {path}: {err}", code="io_read_error") from err
     if target.rows:
         yield XmlChunk(done, frame())
     elif done == 0:
@@ -211,9 +197,7 @@ def read_xml(
 
 
 def _in_namespace(tag: str, namespace: str | None) -> bool:
-    return namespace is None or (
-        tag.startswith("{") and tag[1:].partition("}")[0] == namespace
-    )
+    return namespace is None or (tag.startswith("{") and tag[1:].partition("}")[0] == namespace)
 
 
 def xml_columns(path: Path, options: SourceOptions, rows: int = 1) -> list[str]:
@@ -223,9 +207,7 @@ def xml_columns(path: Path, options: SourceOptions, rows: int = 1) -> list[str]:
 
     def collect(row: ET.Element) -> list[str | None]:
         if len(target.rows) < rows:  # a fed block can hold more rows than the sample
-            seen.update(
-                c.tag.rpartition("}")[2] for c in row if _in_namespace(c.tag, namespace)
-            )
+            seen.update(c.tag.rpartition("}")[2] for c in row if _in_namespace(c.tag, namespace))
         return []
 
     # the reader's target, so a DOCTYPE is refused here too, before any entity expands
@@ -242,9 +224,7 @@ def xml_columns(path: Path, options: SourceOptions, rows: int = 1) -> list[str]:
         if len(target.rows) < rows:  # past the sample, the reader reports it
             raise FloeIoError(f"xml parse error: {err}", code="io_read_error") from err
     except OSError as err:
-        raise FloeIoError(
-            f"failed to read xml at {path}: {err}", code="io_read_error"
-        ) from err
+        raise FloeIoError(f"failed to read xml at {path}: {err}", code="io_read_error") from err
     if not target.rows:
         raise FloeIoError(f"row_tag={row_tag} not found in xml", code="io_read_error")
     return sorted(seen)

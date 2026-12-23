@@ -10,25 +10,44 @@ from floe.checks.values import literal
 from floe.config.types import ColumnConfig, EntityConfig, PredicateCondition
 from floe.errors import FloeConfigError
 
-_SYMBOLS = {"eq": "==", "ne": "!=", "lt": "<", "le": "<=", "gt": ">", "ge": ">=", "is_null": "is null", "not_null": "is not null"}  # fmt: skip
+_SYMBOLS = {
+    "eq": "==",
+    "ne": "!=",
+    "lt": "<",
+    "le": "<=",
+    "gt": ">",
+    "ge": ">=",
+    "is_null": "is null",
+    "not_null": "is not null",
+}
 _COMPARE: dict[str, Callable[[pl.Expr, pl.Expr], pl.Expr]] = {
-    "eq": operator.eq, "ne": operator.ne, "lt": operator.lt,
-    "le": operator.le, "gt": operator.gt, "ge": operator.ge,
-}  # fmt: skip
+    "eq": operator.eq,
+    "ne": operator.ne,
+    "lt": operator.lt,
+    "le": operator.le,
+    "gt": operator.gt,
+    "ge": operator.ge,
+}
 
 
 def _shown(c: PredicateCondition) -> str:
     right = c.right if c.value is None else c.value
-    return f"{c.left} {_SYMBOLS[c.op]}" + ("" if c.op in ("is_null", "not_null") else f" {right}")  # fmt: skip
+    return f"{c.left} {_SYMBOLS[c.op]}" + ("" if c.op in ("is_null", "not_null") else f" {right}")
 
 
-def _cond(c: PredicateCondition, where: str, typed: pl.DataFrame, columns: Mapping[str, ColumnConfig], runtime: Mapping[str, str]) -> pl.Expr:  # fmt: skip
+def _cond(
+    c: PredicateCondition,
+    where: str,
+    typed: pl.DataFrame,
+    columns: Mapping[str, ColumnConfig],
+    runtime: Mapping[str, str],
+) -> pl.Expr:
     """The condition over the typed rows: null where a compared value is null."""
 
     def name(key: str, column: str | None) -> str:
         # manifest runs skip validation, so an unknown column fails here, before any row is routed
         if column is None or column not in runtime:
-            raise FloeConfigError(f"{where}.{key}={column} is not a declared column", code="config_unknown_reference")  # fmt: skip
+            raise FloeConfigError(f"{where}.{key}={column} is not a declared column", code="config_unknown_reference")
         return runtime[column]
 
     left = name("left", c.left)
@@ -41,11 +60,11 @@ def _cond(c: PredicateCondition, where: str, typed: pl.DataFrame, columns: Mappi
     try:
         value = literal(columns[c.left].column_type, c.value)
     except FloeConfigError as err:
-        raise FloeConfigError(f"{where}.value={err}", code="config_invalid_value") from err  # fmt: skip
+        raise FloeConfigError(f"{where}.value={err}", code="config_invalid_value") from err
     return _COMPARE[c.op](pl.col(left), pl.lit(value, dtype=typed.schema[left]))
 
 
-def predicate_checks(typed: pl.DataFrame, entity: EntityConfig, runtime: Mapping[str, str]) -> list[RowCheck]:  # fmt: skip
+def predicate_checks(typed: pl.DataFrame, entity: EntityConfig, runtime: Mapping[str, str]) -> list[RowCheck]:
     """One check per predicate, in declaration order. A predicate or `when` that is null passes the row, as in SQL `CHECK`.
 
     `runtime` maps a declared column name to its runtime name.

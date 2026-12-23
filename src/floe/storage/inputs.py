@@ -74,26 +74,19 @@ def _glob_files(pattern: str) -> list[Path]:
     try:
         found = glob(pattern)
     except PatternError as e:
-        raise FloeConfigError(
-            f'invalid glob pattern "{pattern}": {e}', code="config_invalid_value"
-        ) from e
+        raise FloeConfigError(f'invalid glob pattern "{pattern}": {e}', code="config_invalid_value") from e
     except FloeError as e:
-        raise FloeConfigError(
-            f'glob match failed for "{pattern}": {e}', code="config_invalid_value"
-        ) from e
+        raise FloeConfigError(f'glob match failed for "{pattern}": {e}', code="config_invalid_value") from e
     return [normalize_local_path(Path(p)) for p in found if Path(p).is_file()]
 
 
 def _visible(files: list[Path], root: Path, exclude: Path | None) -> list[Path]:
     """Drop anything under a `.floe` directory (the default state location), as the cloud listing does; and under `exclude`."""
-    root = normalize_local_path(
-        root
-    )  # the matches are normalised, so `..` in the root must be too
+    root = normalize_local_path(root)  # the matches are normalised, so `..` in the root must be too
     return [
         f
         for f in files
-        if ".floe" not in f.relative_to(root).parts[:-1]
-        and not (exclude and f.is_relative_to(exclude))
+        if ".floe" not in f.relative_to(root).parts[:-1] and not (exclude and f.is_relative_to(exclude))
     ]
 
 
@@ -120,9 +113,7 @@ def _local_files(
         root = Path(prefix) if prefix.endswith(os.sep) else Path(prefix).parent
         files = _visible(sorted(set(_glob_files(pattern)), key=str), root, exclude)
         if not files:
-            raise no_match(
-                os.path.dirname(pattern), os.path.basename(pattern)
-            )  # as written, a leading `./` is kept
+            raise no_match(os.path.dirname(pattern), os.path.basename(pattern))  # as written, a leading `./` is kept
         return files, "directory"
     base = normalize_local_path(config_dir / raw)
     if base.is_file():
@@ -140,16 +131,10 @@ def _local_files(
     patterns = [
         os.path.join(d, "**", g) if recursive else os.path.join(d, g)
         # a glob override with a `/` keeps its meaning only from `base`, so it gets the after-listing filter alone
-        for d in (
-            _window_dirs(base, after)
-            if after and "/" not in (glob_override or "")
-            else [base]
-        )
+        for d in (_window_dirs(base, after) if after and "/" not in (glob_override or "") else [base])
         for g in globs
     ]
-    files = _visible(
-        sorted({f for p in patterns for f in _glob_files(p)}, key=str), base, exclude
-    )
+    files = _visible(sorted({f for p in patterns for f in _glob_files(p)}, key=str), base, exclude)
     if not files:
         raise no_match(base, ",".join(globs))
     return files, "directory"
@@ -159,7 +144,12 @@ def _window_dirs(base: Path, after: str) -> list[Path]:
     """The directories at the depth of `after` (relative to `base`) that do not sort before it; older ones are never walked."""
     dirs = [base]
     for _ in after.split("/"):
-        dirs = sorted(d for p in dirs for d in p.iterdir() if d.is_dir() and (r := d.relative_to(base).as_posix()) >= after[: len(r)])  # fmt: skip
+        dirs = sorted(
+            d
+            for p in dirs
+            for d in p.iterdir()
+            if d.is_dir() and (r := d.relative_to(base).as_posix()) >= after[: len(r)]
+        )
     return dirs
 
 
@@ -197,16 +187,13 @@ def _cloud_refs(
         try:
             if not prefix.strip("/"):
                 raise FloeRunError(
-                    "glob patterns for cloud sources must include a non-empty "
-                    "literal prefix before the first wildcard",
+                    "glob patterns for cloud sources must include a non-empty literal prefix before the first wildcard",
                     code="run_invalid_input",
                 )
             try:
                 matcher = Pattern(key)
             except PatternError as e:
-                raise FloeRunError(
-                    f'invalid cloud glob pattern "{key}": {e}', code="run_invalid_input"
-                ) from e
+                raise FloeRunError(f'invalid cloud glob pattern "{key}": {e}', code="run_invalid_input") from e
         except FloeRunError as e:
             raise FloeRunError(
                 f"{where} invalid cloud source path ({location}, path={key}): {e}",
@@ -224,8 +211,7 @@ def _cloud_refs(
     if not refs:
         used = "glob=<none>" if matcher is None else f"glob={key}"
         raise NoInputsError(
-            f"{where} no input objects matched ({location}, prefix={prefix}, "
-            f"{used}, suffixes={','.join(suffixes)})"
+            f"{where} no input objects matched ({location}, prefix={prefix}, {used}, suffixes={','.join(suffixes)})"
         )
     return sorted(refs, key=lambda r: r.uri)
 
@@ -259,9 +245,7 @@ def resolve_inputs(
             suffixes_for_format(fmt),
             entity,
             storage,
-            f"container={bucket}"
-            if path.startswith("abfss://")
-            else f"bucket={bucket}",
+            f"container={bucket}" if path.startswith("abfss://") else f"bucket={bucket}",
             exclude,
             split_uri(after)[1] if after else "",
         )
@@ -279,16 +263,21 @@ def resolve_inputs(
                 )
         return ResolvedInputs(files, [r.uri for r in refs], "directory")
     if "://" in path:
-        raise FloeConfigError(
-            f"unsupported storage uri: {path}", code="config_not_supported"
-        )
-    skip = Path(exclude.removeprefix("local://")) if exclude and exclude.startswith("local://") else None  # fmt: skip
-    start = Path(after.removeprefix("local://")) if after.startswith("local://") else None  # fmt: skip
+        raise FloeConfigError(f"unsupported storage uri: {path}", code="config_not_supported")
+    skip = Path(exclude.removeprefix("local://")) if exclude and exclude.startswith("local://") else None
+    start = Path(after.removeprefix("local://")) if after.startswith("local://") else None
     base = normalize_local_path(config_dir / path)
     paths, mode = _local_files(
-        config_dir, path, fmt, entity, storage, glob_override, recursive, skip,
+        config_dir,
+        path,
+        fmt,
+        entity,
+        storage,
+        glob_override,
+        recursive,
+        skip,
         start.relative_to(base).as_posix() if start and start.is_relative_to(base) else "",
-    )  # fmt: skip
+    )
     uris = [client.resolve_uri(str(p)) if client else str(p) for p in paths]
     if not list_only:
         for p, uri in zip(paths, uris, strict=True):
@@ -306,23 +295,17 @@ def resolve_inputs(
     return ResolvedInputs(files, uris, mode)
 
 
-def localize_input(
-    file: InputFile, client: Downloader | None, temp_dir: Path | None
-) -> LocalInputFile:
+def localize_input(file: InputFile, client: Downloader | None, temp_dir: Path | None) -> LocalInputFile:
     """Download a cloud input to `temp_dir`; a local input is used in place."""
     if not file.source_uri.startswith(_REMOTE_SCHEMES):
-        return LocalInputFile(
-            file, Path(file.source_uri.removeprefix("local://")), False
-        )
+        return LocalInputFile(file, Path(file.source_uri.removeprefix("local://")), False)
     if client is None:
         raise FloeRunError(
             f"storage client required to download {file.source_uri}",
             code="run_invalid_setup",
         )
     if temp_dir is None:
-        raise FloeRunError(
-            f"temp_dir required to download {file.source_uri}", code="run_invalid_setup"
-        )
+        raise FloeRunError(f"temp_dir required to download {file.source_uri}", code="run_invalid_setup")
     return LocalInputFile(file, client.download(file.source_uri, temp_dir), True)
 
 

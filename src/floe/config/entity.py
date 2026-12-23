@@ -118,7 +118,9 @@ def _incremental(value: object) -> IncrementalConfig:
     h = yaml_hash(value, "entity.incremental")
     validate_known_keys(h, "entity.incremental", ("on_changed_file",))
     policy = _or(opt_string(h, "on_changed_file", "entity.incremental"), "skip")
-    return IncrementalConfig(on_changed_file=_choice(policy, get_args(OnChangedFile), "entity.incremental.on_changed_file"))  # fmt: skip
+    return IncrementalConfig(
+        on_changed_file=_choice(policy, get_args(OnChangedFile), "entity.incremental.on_changed_file")
+    )
 
 
 def _rate(h: dict[object, object], key: str, ctx: str) -> float | None:
@@ -126,9 +128,7 @@ def _rate(h: dict[object, object], key: str, ctx: str) -> float | None:
     if value is None:
         return None
     if not isinstance(value, (int, float)) or isinstance(value, bool):
-        raise FloeConfigError(
-            f"expected number at {ctx}.{key}", code="config_invalid_value"
-        )
+        raise FloeConfigError(f"expected number at {ctx}.{key}", code="config_invalid_value")
     if not 0 <= value <= 1:
         raise FloeConfigError(
             f"expected number between 0 and 1 at {ctx}.{key}",
@@ -137,9 +137,7 @@ def _rate(h: dict[object, object], key: str, ctx: str) -> float | None:
     return float(value)
 
 
-def _rule_severity(
-    h: dict[object, object], ctx: str, allowed: tuple[str, ...]
-) -> dict[str, PolicySeverity] | None:
+def _rule_severity(h: dict[object, object], ctx: str, allowed: tuple[str, ...]) -> dict[str, PolicySeverity] | None:
     """A `rule_severity` map (rule to level) under `ctx`; `None` when absent."""
     if "rule_severity" not in h:
         return None
@@ -161,7 +159,7 @@ def _rule_severity(
 
 # ponytail: `unique` is one rule for every `unique_keys` entry and the primary key; severity per key
 # is not expressible. Upgrade path: an object form of `unique_keys` entries (`{columns, severity}`), additive.
-_COLUMN_RULES = ("not_null", "cast_error", "out_of_range", "not_allowed", "pattern_mismatch", "length")  # fmt: skip
+_COLUMN_RULES = ("not_null", "cast_error", "out_of_range", "not_allowed", "pattern_mismatch", "length")
 _VALUE_KEYS = ("min", "max", "allowed_values", "pattern", "min_length", "max_length")
 
 
@@ -202,7 +200,7 @@ def _policy(value: object) -> PolicyConfig:
                 f"expected number greater than 0 at policy.{key}",
                 code="config_invalid_value",
             )
-    rules = _rule_severity(h, "policy", (*_COLUMN_RULES, "unique", "schema_mismatch", "min_rows", "min_rows_per_file"))  # fmt: skip
+    rules = _rule_severity(h, "policy", (*_COLUMN_RULES, "unique", "schema_mismatch", "min_rows", "min_rows_per_file"))
     if rules and rules.get("min_rows") == "reject":
         raise FloeConfigError(
             "policy.rule_severity.min_rows=reject is unsupported (allowed: warn, abort)",
@@ -221,9 +219,7 @@ def _normalize_columns(value: object) -> NormalizeColumnsConfig:
     ctx = "schema.normalize_columns"
     h = yaml_hash(value, ctx)
     validate_known_keys(h, ctx, ("enabled", "strategy"))
-    return NormalizeColumnsConfig(
-        enabled=opt_bool(h, "enabled", ctx), strategy=opt_string(h, "strategy", ctx)
-    )
+    return NormalizeColumnsConfig(enabled=opt_bool(h, "enabled", ctx), strategy=opt_string(h, "strategy", ctx))
 
 
 def _mismatch(value: object) -> SchemaMismatchConfig:
@@ -241,9 +237,7 @@ def _schema_evolution(value: object) -> SchemaEvolutionConfig:
     validate_known_keys(h, ctx, ("mode", "on_incompatible"))
     mode = opt_string(h, "mode", ctx)
     mode_value: SchemaEvolutionMode = (
-        "strict"
-        if mode is None
-        else _choice(mode, get_args(SchemaEvolutionMode), f"{ctx}.mode")
+        "strict" if mode is None else _choice(mode, get_args(SchemaEvolutionMode), f"{ctx}.mode")
     )
     action = opt_string(h, "on_incompatible", ctx)
     return SchemaEvolutionConfig(
@@ -263,15 +257,13 @@ def _column(value: object) -> ColumnConfig:
     h = yaml_hash(value, ctx)
     for key in ("width", "trim"):
         if key in h:
-            raise FloeConfigError(
-                f"{ctx}.{key} {NOT_SUPPORTED}", code="config_not_supported"
-            )
+            raise FloeConfigError(f"{ctx}.{key} {NOT_SUPPORTED}", code="config_not_supported")
     if "unique" in h:
         raise FloeConfigError(
             f"{ctx}.unique {NOT_SUPPORTED}; use schema.unique_keys",
             code="config_not_supported",
         )
-    validate_known_keys(h, ctx, ("name", "source", "type", "nullable", "rule_severity", *_VALUE_KEYS))  # fmt: skip
+    validate_known_keys(h, ctx, ("name", "source", "type", "nullable", "rule_severity", *_VALUE_KEYS))
     return ColumnConfig(
         name=get_string(h, "name", ctx),
         source=opt_string(h, "source", ctx),
@@ -289,9 +281,9 @@ def _column(value: object) -> ColumnConfig:
 
 def _bound(h: dict[object, object], key: str, ctx: str) -> int | float | str | None:
     value = h.get(key)
-    if value is None or (isinstance(value, int | float | str) and not isinstance(value, bool)):  # fmt: skip
+    if value is None or (isinstance(value, int | float | str) and not isinstance(value, bool)):
         return value
-    raise FloeConfigError(f"expected number or string at {ctx}.{key}", code="config_invalid_value")  # fmt: skip
+    raise FloeConfigError(f"expected number or string at {ctx}.{key}", code="config_invalid_value")
 
 
 def _allowed_values(h: dict[object, object], ctx: str) -> list[int] | list[str] | None:
@@ -322,9 +314,7 @@ def _condition(h: dict[object, object], ctx: str, where: str) -> PredicateCondit
         )
     value = h.get("value")
     if isinstance(value, bool) or not isinstance(value, (int, float, str, type(None))):
-        raise FloeConfigError(
-            f"expected number or string at {ctx}.value", code="config_invalid_value"
-        )
+        raise FloeConfigError(f"expected number or string at {ctx}.value", code="config_invalid_value")
     left, right = get_string(h, "left", ctx), opt_string(h, "right", ctx)
     return PredicateCondition(left=left, op=picked, right=right, value=value)
 
@@ -366,13 +356,9 @@ def _schema(value: object) -> SchemaConfig:
             "checks",
         ),
     )
-    normalize = (
-        _normalize_columns(h["normalize_columns"]) if "normalize_columns" in h else None
-    )
+    normalize = _normalize_columns(h["normalize_columns"]) if "normalize_columns" in h else None
     mismatch = _mismatch(h["mismatch"]) if "mismatch" in h else None
-    evolution = (
-        _schema_evolution(h["schema_evolution"]) if "schema_evolution" in h else None
-    )
+    evolution = _schema_evolution(h["schema_evolution"]) if "schema_evolution" in h else None
     primary_key = opt_vec_string(h, "primary_key", "schema")
     unique_keys = opt_vec_vec_string(h, "unique_keys", "schema")
     columns = _each(get_array(h, "columns", "schema"), "schema.columns", _column)
@@ -391,16 +377,13 @@ def _schema(value: object) -> SchemaConfig:
 def _pii_column(value: object) -> PiiColumn:
     ctx = "pii.columns"
     h = yaml_hash(value, ctx)
-    validate_known_keys(
-        h, ctx, ("name", "strategy", "mask_pattern", "redact_value", "key")
-    )
+    validate_known_keys(h, ctx, ("name", "strategy", "mask_pattern", "redact_value", "key"))
     name = get_string(h, "name", ctx)
     key = _norm(get_string(h, "strategy", ctx))
     strategy = _pick(key, get_args(Strategy))
     if strategy is None:
         raise FloeConfigError(
-            f"pii.columns[name={name}].strategy={key} is unsupported "
-            "(allowed: hash, drop, nullify, redact, mask)",
+            f"pii.columns[name={name}].strategy={key} is unsupported (allowed: hash, drop, nullify, redact, mask)",
             code="config_invalid_value",
         )
     return PiiColumn(
@@ -415,9 +398,7 @@ def _pii_column(value: object) -> PiiColumn:
 def _pii(value: object) -> PiiConfig:
     h = yaml_hash(value, "pii")
     validate_known_keys(h, "pii", ("columns",))
-    return PiiConfig(
-        columns=_each(get_array(h, "columns", "pii"), "pii.columns", _pii_column)
-    )
+    return PiiConfig(columns=_each(get_array(h, "columns", "pii"), "pii.columns", _pii_column))
 
 
 def _source_options(value: object, defaults: SourceOptions) -> SourceOptions:
@@ -429,9 +410,7 @@ def _source_options(value: object, defaults: SourceOptions) -> SourceOptions:
         **dict.fromkeys(("header_row", "data_row"), opt_u64),
         "null_values": opt_vec_string,
     }
-    read = {
-        k: readers.get(k, opt_string)(h, k, ctx) for k in SourceOptions.model_fields
-    }
+    read = {k: readers.get(k, opt_string)(h, k, ctx) for k in SourceOptions.model_fields}
     # a null or absent key keeps the format default
     return defaults.model_copy(update={k: v for k, v in read.items() if v is not None})
 
@@ -499,9 +478,7 @@ def _sink_options(value: object, ctx: str) -> SinkOptions:
     )
 
 
-def _strings_only(
-    model: type[_M], parent: dict[object, object], key: str, ctx: str
-) -> _M | None:
+def _strings_only(model: type[_M], parent: dict[object, object], key: str, ctx: str) -> _M | None:
     if key not in parent:
         return None
     ctx = f"{ctx}.{key}"
@@ -533,9 +510,7 @@ def _merge(value: object, ctx: str) -> MergeOptions:
     )
 
 
-def _partition_spec(
-    parent: dict[object, object], ctx: str
-) -> list[IcebergPartitionField] | None:
+def _partition_spec(parent: dict[object, object], ctx: str) -> list[IcebergPartitionField] | None:
     if "partition_spec" not in parent:
         return None
     ctx = f"{ctx}.partition_spec"
@@ -554,9 +529,7 @@ def _partition_spec(
     return out
 
 
-def _sink_target(
-    value: object, ctx: str, allow_options: bool, write_mode: WriteMode
-) -> SinkTarget:
+def _sink_target(value: object, ctx: str, allow_options: bool, write_mode: WriteMode) -> SinkTarget:
     h = yaml_hash(value, ctx)
     allowed = ("format", "path", "storage", "filesystem", "iceberg")
     if allow_options:
@@ -578,9 +551,7 @@ def _sink_target(
     return SinkTarget(
         format=fmt,
         # a MotherDuck sink has no path; validation rejects duckdb
-        path=opt_string(h, "path", ctx) or ""
-        if fmt == "duckdb"
-        else get_string(h, "path", ctx),
+        path=opt_string(h, "path", ctx) or "" if fmt == "duckdb" else get_string(h, "path", ctx),
         storage=storage,
         options=options,
         merge=merge,
@@ -607,23 +578,13 @@ def _sink(value: object) -> SinkConfig:
     validate_known_keys(h, "sink", ("write_mode", "accepted", "rejected", "archive"))
     mode = _or(opt_string(h, "write_mode", "sink"), "overwrite")
     write_mode = _choice(mode, get_args(WriteMode), "sink.write_mode")
-    rejected = (
-        _sink_target(h["rejected"], "sink.rejected", False, write_mode)
-        if "rejected" in h
-        else None
-    )
+    rejected = _sink_target(h["rejected"], "sink.rejected", False, write_mode) if "rejected" in h else None
     archive = _archive(h["archive"]) if "archive" in h else None
-    accepted = _sink_target(
-        get_value(h, "accepted", "sink"), "sink.accepted", True, write_mode
-    )
-    return SinkConfig(
-        write_mode=write_mode, accepted=accepted, rejected=rejected, archive=archive
-    )
+    accepted = _sink_target(get_value(h, "accepted", "sink"), "sink.accepted", True, write_mode)
+    return SinkConfig(write_mode=write_mode, accepted=accepted, rejected=rejected, archive=archive)
 
 
-def parse_entity(
-    value: object, source_ref: str | None = None, resource: str | None = None
-) -> EntityConfig:
+def parse_entity(value: object, source_ref: str | None = None, resource: str | None = None) -> EntityConfig:
     h = yaml_hash(value, "entity")
     validate_known_keys(
         h,
@@ -648,17 +609,11 @@ def parse_entity(
     domain = opt_string(h, "domain", "entity")
     mode = opt_string(h, "incremental_mode", "entity")
     if mode is not None and _norm(mode) == "row":
-        raise FloeConfigError(
-            f"incremental_mode=row {NOT_SUPPORTED}", code="config_not_supported"
-        )
+        raise FloeConfigError(f"incremental_mode=row {NOT_SUPPORTED}", code="config_not_supported")
     incremental_mode: IncrementalMode = (
-        "none"
-        if mode is None
-        else _choice(mode, get_args(IncrementalMode), "entity.incremental_mode")
+        "none" if mode is None else _choice(mode, get_args(IncrementalMode), "entity.incremental_mode")
     )
-    incremental = (
-        _incremental(h["incremental"]) if "incremental" in h else IncrementalConfig()
-    )
+    incremental = _incremental(h["incremental"]) if "incremental" in h else IncrementalConfig()
     state = _state(h["state"]) if "state" in h else None
     source = _source(get_value(h, "source", "entity"), source_ref, resource)
     sink = _sink(get_value(h, "sink", "entity"))

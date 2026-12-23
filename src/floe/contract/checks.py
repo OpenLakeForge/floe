@@ -34,9 +34,7 @@ def _text(value: str | None) -> str | None:
 
 
 def _i64(n: int) -> bool:
-    return (
-        -(2**63) <= n < 2**63
-    )  # Floe's YAML parser reads wider integers back as floats
+    return -(2**63) <= n < 2**63  # Floe's YAML parser reads wider integers back as floats
 
 
 def _bound(text: str | None) -> int | str | None:
@@ -55,9 +53,7 @@ def _length(c: ColumnRow, key: str, errors: list[str]) -> int | None:
         return None
     if re.fullmatch(r"\d+", text.strip()):
         return int(text)
-    errors.append(
-        f"{c.refs[key]}: {key} must be a whole number >= 0, got {text.strip()}"
-    )
+    errors.append(f"{c.refs[key]}: {key} must be a whole number >= 0, got {text.strip()}")
     return None
 
 
@@ -94,9 +90,7 @@ def _column(c: ColumnRow, severity: str | None, errors: list[str]) -> dict[str, 
         message = str(err)
         found = re.search(rf"\[name={re.escape(c.target_column)}\]\.(\w+)", message)
         key = found.group(1) if found else "target_type"
-        errors.append(
-            f"{c.refs[key]}: {message.split('] ', 1)[-1] if found else message}"
-        )
+        errors.append(f"{c.refs[key]}: {message.split('] ', 1)[-1] if found else message}")
         return {}
     rules: dict[str, str] = {}
     required = c.not_null or c.primary_key
@@ -104,13 +98,15 @@ def _column(c: ColumnRow, severity: str | None, errors: list[str]) -> dict[str, 
         if required:
             rules["not_null"] = c.not_null_severity
         else:
-            errors.append(f"{c.refs['not_null_severity']}: not_null_severity needs not_null=X or primary_key=X on this column")  # fmt: skip
+            errors.append(
+                f"{c.refs['not_null_severity']}: not_null_severity needs not_null=X or primary_key=X on this column"
+            )
     if severity:
         enabled = {_KEY_RULE[k] for k in keys}
         if enabled:
             rules.update({r: severity for r in sorted(enabled)})
         else:
-            errors.append(f"{c.refs['value_severity']}: value_severity is set but no check is enabled on this column")  # fmt: skip
+            errors.append(f"{c.refs['value_severity']}: value_severity is set but no check is enabled on this column")
     return {**keys, **({"rule_severity": rules} if rules else {})}
 
 
@@ -122,14 +118,12 @@ def compile_checks(
 ) -> dict[str, Any]:
     """`{"policy": {"severity", "rule_severity"?}, "columns": {target_column: {...}}}` for one table."""
     severity: PolicySeverity = table.default_severity or default_severity  # type: ignore[assignment]  # ponytail: workbook validated it
-    rules = {
-        rule: getattr(table, cell)
-        for cell, rule in _TABLE_RULES
-        if getattr(table, cell)
-    }
+    rules = {rule: getattr(table, cell) for cell, rule in _TABLE_RULES if getattr(table, cell)}
     policy: dict[str, Any] = {
         "severity": severity,
         **({"rule_severity": rules} if rules else {}),
     }
-    out = {c.target_column: _column(c, c.value_severity, errors) for c in columns if c.target_table == table.target_table}  # fmt: skip
+    out = {
+        c.target_column: _column(c, c.value_severity, errors) for c in columns if c.target_table == table.target_table
+    }
     return {"policy": policy, "columns": {k: v for k, v in out.items() if v}}

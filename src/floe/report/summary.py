@@ -10,13 +10,20 @@ from floe.config.types import EntityConfig, min_rows_level
 from floe.report.entity import serialize
 from floe.storage.types import StorageClient
 
-_TOTALS = ("files_total", "files_skipped", "rows_total", "accepted_total",
-           "rejected_total", "warnings_total", "errors_total")  # fmt: skip
+_TOTALS = (
+    "files_total",
+    "files_skipped",
+    "rows_total",
+    "accepted_total",
+    "rejected_total",
+    "warnings_total",
+    "errors_total",
+)
 
 
 def dagster_parent() -> dict[str, str]:
     """The Dagster parent run and job from the variables dagster-floe's runners set; an unset one is left out."""
-    names = {"DAGSTER_RUN_ID": "dagster_run_id", "DAGSTER_JOB_NAME": "dagster_job_name"}  # fmt: skip
+    names = {"DAGSTER_RUN_ID": "dagster_run_id", "DAGSTER_JOB_NAME": "dagster_job_name"}
     return {key: v for var, key in names.items() if (v := os.environ.get(var))}
 
 
@@ -36,7 +43,7 @@ def run_domain(entities: Sequence[EntityConfig]) -> str | None:
 
 def run_dir(report_path: str, run_id: str, domain: str | None) -> str:
     """`<report>/<domain>/run_<id>` for a single-domain run, else `<report>/run_<id>`."""
-    return "/".join([report_path.rstrip("/"), *([domain] if domain else []), f"run_{run_id}"])  # fmt: skip
+    return "/".join([report_path.rstrip("/"), *([domain] if domain else []), f"run_{run_id}"])
 
 
 def run_outcome(file_statuses: Sequence[str], warnings: int = 0) -> tuple[str, int]:
@@ -117,7 +124,7 @@ def build_summary(
 def _claim(claim: Mapping[str, str]) -> dict[str, Any]:
     """A failed entity's sink states, and the fingerprint of the inputs it claimed (the Iceberg snapshot's `floe.input_hash`) once it had any."""
     sinks = {k: v for k, v in claim.items() if k != "input_hash"}
-    return {"sinks": sinks} | ({"input_hash": claim["input_hash"]} if "input_hash" in claim else {})  # fmt: skip
+    return {"sinks": sinks} | ({"input_hash": claim["input_hash"]} if "input_hash" in claim else {})
 
 
 def build_failure(
@@ -154,11 +161,7 @@ def build_failure(
         },
         "entities": [
             {"name": e.id, "state": state}
-            | (
-                {"report_file": f"{run_path}/{id_path(e)}/run.json"}
-                if state == "completed"
-                else {}
-            )
+            | ({"report_file": f"{run_path}/{id_path(e)}/run.json"} if state == "completed" else {})
             | (_claim(sinks[e.id]) if sinks and state in ("failed", "unknown") else {})
             for e, state in states
         ],
@@ -178,8 +181,6 @@ def write_reports(
     client.write(summary_file, serialize(summary).encode())
 
 
-def write_entity_report(
-    run_dir: str, path: str, report: dict[str, Any], client: StorageClient
-) -> None:
+def write_entity_report(run_dir: str, path: str, report: dict[str, Any], client: StorageClient) -> None:
     """One entity's `run.json`, written as the entity finishes."""
     client.write(f"{run_dir}/{path}/run.json", serialize(report).encode())

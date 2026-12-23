@@ -65,9 +65,7 @@ def _build(node: Node, active: tuple[int, ...] = ()) -> object:
     for key_node, value_node in cast("list[tuple[Node, Node]]", node.value):
         key = _build(key_node, active)
         if isinstance(key, (list, dict)):
-            raise FloeError(
-                "unsupported complex mapping key", code="config_invalid_yaml"
-            )
+            raise FloeError("unsupported complex mapping key", code="config_invalid_yaml")
         value = _build(value_node, active)
         # yaml-rust2 keeps `true`, `1`, `1.0`, `1.00` apart. ponytail: `result` still merges `true` and `1`
         identity = (type(key), key_node.value if isinstance(key, float) else key)
@@ -77,9 +75,7 @@ def _build(node: Node, active: tuple[int, ...] = ()) -> object:
             mark = value_node.end_mark if collection else value_node.start_mark
             back = int(collection and bool(value_node.flow_style))
             where = _where(mark.line, mark.column - back)
-            raise FloeError(
-                f"duplicated key {key!r} in mapping {where}", code="config_duplicate"
-            )
+            raise FloeError(f"duplicated key {key!r} in mapping {where}", code="config_duplicate")
         seen.add(identity)
         result[key] = value
     return result
@@ -89,17 +85,11 @@ def load_yaml(path: Path) -> list[object]:
     try:
         text = path.read_bytes().decode()
     except OSError as e:
-        raise FloeIoError(
-            f"{e.strerror} (os error {e.errno})", code="io_read_error"
-        ) from e
+        raise FloeIoError(f"{e.strerror} (os error {e.errno})", code="io_read_error") from e
     except UnicodeDecodeError as e:
-        raise FloeIoError(
-            "stream did not contain valid UTF-8", code="io_read_error"
-        ) from e
+        raise FloeIoError("stream did not contain valid UTF-8", code="io_read_error") from e
     except ValueError as e:  # an embedded NUL in the path
-        raise FloeIoError(
-            "file name contained an unexpected NUL byte", code="io_read_error"
-        ) from e
+        raise FloeIoError("file name contained an unexpected NUL byte", code="io_read_error") from e
     return parse_yaml(text)
 
 
@@ -116,9 +106,7 @@ def parse_yaml(text: str) -> list[object]:
         problem = e.problem or ""
         mark = e.problem_mark
         where = _where(mark.line, mark.column) if mark else ""
-        raise FloeError(
-            f"{context}{problem} {where}".strip(), code="config_invalid_yaml"
-        ) from e
+        raise FloeError(f"{context}{problem} {where}".strip(), code="config_invalid_yaml") from e
     except yaml.YAMLError as e:
         raise FloeError(str(e), code="config_invalid_yaml") from e
 
@@ -128,9 +116,7 @@ def load_single_doc(path: Path) -> object:
     if not docs:
         raise FloeConfigError("YAML is empty", code="config_invalid_yaml")
     if len(docs) > 1:
-        raise FloeConfigError(
-            "YAML contains multiple documents; expected one", code="config_invalid_yaml"
-        )
+        raise FloeConfigError("YAML contains multiple documents; expected one", code="config_invalid_yaml")
     return docs[0]
 
 
@@ -152,18 +138,12 @@ def yaml_array(value: object, ctx: str) -> list[object]:
     return cast("list[object]", value)
 
 
-def validate_known_keys(
-    hash: dict[object, object], ctx: str, allowed: Container[str]
-) -> None:
+def validate_known_keys(hash: dict[object, object], ctx: str, allowed: Container[str]) -> None:
     for key in hash:
         if not isinstance(key, str):
-            raise FloeConfigError(
-                f"expected string key at {ctx}", code="config_invalid_value"
-            )
+            raise FloeConfigError(f"expected string key at {ctx}", code="config_invalid_value")
         if key not in allowed:
-            raise FloeConfigError(
-                f"unknown field {ctx}.{key}", code="config_unknown_key"
-            )
+            raise FloeConfigError(f"unknown field {ctx}.{key}", code="config_unknown_key")
 
 
 # Ports of the field readers in `config/parse.rs`; `None` is an absent or null value.
@@ -171,9 +151,7 @@ def validate_known_keys(
 
 def get_value(hash: dict[object, object], key: str, ctx: str) -> object:
     if key not in hash:
-        raise FloeConfigError(
-            f"missing required field {ctx}.{key}", code="config_missing_key"
-        )
+        raise FloeConfigError(f"missing required field {ctx}.{key}", code="config_missing_key")
     return hash[key]
 
 
@@ -200,9 +178,7 @@ def opt_vec_string(hash: dict[object, object], key: str, ctx: str) -> list[str] 
     return None if value is None else _strings(value, f"{ctx}.{key}")
 
 
-def opt_vec_vec_string(
-    hash: dict[object, object], key: str, ctx: str
-) -> list[list[str]] | None:
+def opt_vec_vec_string(hash: dict[object, object], key: str, ctx: str) -> list[list[str]] | None:
     value = hash.get(key)
     if value is None:
         return None
@@ -214,9 +190,7 @@ def opt_vec_vec_string(
 def opt_bool(hash: dict[object, object], key: str, ctx: str) -> bool | None:
     value = hash.get(key)
     if value is not None and not isinstance(value, bool):
-        raise FloeConfigError(
-            f"expected boolean at {ctx}.{key}", code="config_invalid_value"
-        )
+        raise FloeConfigError(f"expected boolean at {ctx}.{key}", code="config_invalid_value")
     return value
 
 
@@ -225,13 +199,9 @@ def opt_u64(hash: dict[object, object], key: str, ctx: str) -> int | None:
     if value is None:
         return None
     if not isinstance(value, int) or isinstance(value, bool):
-        raise FloeConfigError(
-            f"expected integer at {ctx}.{key}", code="config_invalid_value"
-        )
+        raise FloeConfigError(f"expected integer at {ctx}.{key}", code="config_invalid_value")
     if value < 0:
-        raise FloeConfigError(
-            f"expected positive integer at {ctx}.{key}", code="config_invalid_value"
-        )
+        raise FloeConfigError(f"expected positive integer at {ctx}.{key}", code="config_invalid_value")
     return value
 
 
@@ -253,7 +223,5 @@ def merge_yaml(base: object, overlay: object) -> object:
     merged = copy.deepcopy(base)
     for key, value in cast("dict[object, object]", overlay).items():
         merged.pop(key, None)  # a re-inserted key moves to the back, as in hashlink
-        merged[key] = (
-            merge_yaml(base[key], value) if key in base else copy.deepcopy(value)
-        )
+        merged[key] = merge_yaml(base[key], value) if key in base else copy.deepcopy(value)
     return merged

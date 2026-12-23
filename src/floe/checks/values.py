@@ -23,9 +23,7 @@ def literal(column_type: str, value: Value) -> object:
     typed, mask = cast_column("v", column_type)
     row = pl.DataFrame({"v": [str(value)]}).select(typed, mask.alias("m")).row(0)
     if row[1] or (isinstance(row[0], float) and not math.isfinite(row[0])):
-        raise FloeConfigError(
-            f"{value} is not a valid {column_type} value", code="config_invalid_value"
-        )
+        raise FloeConfigError(f"{value} is not a valid {column_type} value", code="config_invalid_value")
     return row[0]
 
 
@@ -33,9 +31,7 @@ def _literal(c: ColumnConfig, key: str, value: Value) -> object:
     try:
         return literal(c.column_type, value)
     except FloeConfigError as err:
-        raise FloeConfigError(
-            f"schema.columns[name={c.name}].{key}={err}", code="config_invalid_value"
-        ) from err
+        raise FloeConfigError(f"schema.columns[name={c.name}].{key}={err}", code="config_invalid_value") from err
 
 
 def _outside(value: pl.Expr, lo: pl.Expr | None, hi: pl.Expr | None) -> pl.Expr:
@@ -49,36 +45,37 @@ def _shown(sides: Mapping[str, Value]) -> str:
     return ", ".join(f"{k}={v}" for k, v in sides.items())
 
 
-def _masks(n: str, c: ColumnConfig, dtype: pl.DataType) -> dict[str, tuple[pl.Expr, str]]:  # fmt: skip
+def _masks(n: str, c: ColumnConfig, dtype: pl.DataType) -> dict[str, tuple[pl.Expr, str]]:
     """Per rule the column sets: its violation mask (null where the value is null) and its message."""
     col, out = pl.col(n), dict[str, tuple[pl.Expr, str]]()
     bounds = {k: v for k, v in (("min", c.min), ("max", c.max)) if v is not None}
     if bounds:
-        lo, hi = (pl.lit(_literal(c, k, bounds[k]), dtype=dtype) if k in bounds else None for k in ("min", "max"))  # fmt: skip
+        lo, hi = (pl.lit(_literal(c, k, bounds[k]), dtype=dtype) if k in bounds else None for k in ("min", "max"))
         mask = _outside(col, lo, hi)
-        out["out_of_range"] = mask | col.is_nan() if dtype.is_float() else mask, f"value out of range ({_shown(bounds)})"  # fmt: skip
+        out["out_of_range"] = (
+            mask | col.is_nan() if dtype.is_float() else mask,
+            f"value out of range ({_shown(bounds)})",
+        )
     if c.allowed_values is not None:
-        values = [_literal(c, f"allowed_values[{i}]", v) for i, v in enumerate(c.allowed_values)]  # fmt: skip
+        values = [_literal(c, f"allowed_values[{i}]", v) for i, v in enumerate(c.allowed_values)]
         out["not_allowed"] = ~col.is_in(values), "value not in allowed_values"
     if c.pattern is not None:
-        out["pattern_mismatch"] = ~col.str.contains(rf"\A(?:{c.pattern})\z"), "value does not match pattern"  # fmt: skip
-    sizes = {k: v for k, v in (("min_length", c.min_length), ("max_length", c.max_length)) if v is not None}  # fmt: skip
+        out["pattern_mismatch"] = ~col.str.contains(rf"\A(?:{c.pattern})\z"), "value does not match pattern"
+    sizes = {k: v for k, v in (("min_length", c.min_length), ("max_length", c.max_length)) if v is not None}
     if sizes:
-        lo, hi = (pl.lit(sizes[k]) if k in sizes else None for k in ("min_length", "max_length"))  # fmt: skip
-        out["length"] = _outside(col.str.len_chars(), lo, hi), f"length out of range ({_shown(sizes)})"  # fmt: skip
+        lo, hi = (pl.lit(sizes[k]) if k in sizes else None for k in ("min_length", "max_length"))
+        out["length"] = _outside(col.str.len_chars(), lo, hi), f"length out of range ({_shown(sizes)})"
     return out
 
 
-def value_checks(
-    typed: pl.DataFrame, config: Mapping[str, ColumnConfig], entity: EntityConfig
-) -> list[RowCheck]:
+def value_checks(typed: pl.DataFrame, config: Mapping[str, ColumnConfig], entity: EntityConfig) -> list[RowCheck]:
     """One check per rule and column that sets it, in rule order. A null passes, so a failed cast is not reported twice."""
     # ponytail: the literals are converted on every chunk; compute them once on `Plan` (run/file.py) if that shows in profiles
     masks = {n: _masks(n, c, typed.schema[n]) for n, c in config.items()}
     found = [(rule, n) for rule in _RULES for n in config if rule in masks[n]]
     if not found:
         return []
-    frame = typed.select(masks[n][rule][0].fill_null(False).alias(str(i)) for i, (rule, n) in enumerate(found))  # fmt: skip
+    frame = typed.select(masks[n][rule][0].fill_null(False).alias(str(i)) for i, (rule, n) in enumerate(found))
     return [
         RowCheck(
             rule,

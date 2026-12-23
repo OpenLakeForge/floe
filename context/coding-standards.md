@@ -8,7 +8,8 @@ Context: `context/architecture.md` and `context/decisions/python-core-for-olf.md
 - **Types:** `pyright` runs in strict mode. No `Any` where a real type exists, no untyped defs,
   no `# type: ignore` or `# pyright: ignore` without an inline reason.
 - **Lint/format:** `ruff check` and `ruff format --check` must pass. No `# noqa` without an
-  inline reason.
+  inline reason. `src/floe` is 120 columns wide with no `# fmt: skip`: when a long trailing
+  comment makes the formatter split a line, put the comment above it.
 - The canonical commands live in `AGENTS.md` §5 and mirror `.github/workflows/ci.yml`.
 
 ## Error handling

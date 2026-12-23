@@ -26,9 +26,7 @@ def read_parquet(path: Path, chunk_rows: int = 1_000_000) -> Iterator[ParquetChu
         lf = pl.scan_parquet(path)
         lf.collect_schema()  # reads the footer now, so a corrupt file fails at scan time
     except (pl.exceptions.PolarsError, OSError) as err:
-        raise FloeIoError(
-            f"failed to scan parquet at {path}: {err}", code="io_read_error"
-        ) from err
+        raise FloeIoError(f"failed to scan parquet at {path}: {err}", code="io_read_error") from err
     try:
         done = 0
         for df in lf.collect_batches(chunk_size=chunk_rows):

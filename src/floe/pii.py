@@ -40,16 +40,10 @@ def apply_pii_masking(
                 df = df.with_columns(pl.lit(None, dtype=df.schema[name]).alias(name))
             case "redact":
                 text = _as_string(df[name])
-                df = df.with_columns(
-                    text.to_frame().select(
-                        _when_set(name, pl.lit(col.redact_value or "[REDACTED]"))
-                    )
-                )
+                df = df.with_columns(text.to_frame().select(_when_set(name, pl.lit(col.redact_value or "[REDACTED]"))))
             case "mask":
                 text = _as_string(df[name])
-                df = df.with_columns(
-                    text.to_frame().select(_mask(name, col.mask_pattern or ""))
-                )
+                df = df.with_columns(text.to_frame().select(_mask(name, col.mask_pattern or "")))
             case "tokenize":
                 pass  # rejected at config validation; never reached at runtime
     return df
@@ -90,13 +84,9 @@ def _mask(name: str, pattern: str) -> pl.Expr:
     first = pl.min_horizontal(pl.lit(first_n, pl.UInt32), chars - last)
     out = _when_set(name, pl.lit(pattern))  # broadcast the pattern to one row per value
     if first_n:
-        out = out.str.replace_all(
-            f"{{first{first_n}}}", text.str.slice(0, first), literal=True
-        )
+        out = out.str.replace_all(f"{{first{first_n}}}", text.str.slice(0, first), literal=True)
     if last_n:
-        out = out.str.replace_all(
-            f"{{last{last_n}}}", text.str.slice(chars - last, last), literal=True
-        )
+        out = out.str.replace_all(f"{{last{last_n}}}", text.str.slice(chars - last, last), literal=True)
     return out.alias(name)
 
 
@@ -127,14 +117,8 @@ def _resolve_key(raw: str, name: str) -> str:
 def _hash(values: pl.Series, name: str, key: str | None) -> pl.Series:
     # ponytail: ~0.8M rows/s single-threaded; upgrade to vectorised HMAC if it becomes a bottleneck
     if key is None:
-        out = [
-            None if v is None else hashlib.sha256(v.encode()).hexdigest()
-            for v in values
-        ]
+        out = [None if v is None else hashlib.sha256(v.encode()).hexdigest() for v in values]
     else:
         raw = _resolve_key(key, name).encode()
-        out = [
-            None if v is None else hmac.digest(raw, v.encode(), "sha256").hex()
-            for v in values
-        ]
+        out = [None if v is None else hmac.digest(raw, v.encode(), "sha256").hex() for v in values]
     return pl.Series(name, out, dtype=pl.String)

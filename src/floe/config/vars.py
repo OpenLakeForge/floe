@@ -14,15 +14,10 @@ def resolve_local_path(config_dir: Path, raw: str) -> Path:
 
 
 def string_map(value: object, ctx: str) -> dict[str, str]:
-    return {
-        yaml_string(k, ctx): yaml_string(v, ctx)
-        for k, v in yaml_hash(value, ctx).items()
-    }
+    return {yaml_string(k, ctx): yaml_string(v, ctx) for k, v in yaml_hash(value, ctx).items()}
 
 
-def replace_placeholders(
-    value: str, variables: Mapping[str, str], field: str, entity: str | None = None
-) -> str:
+def replace_placeholders(value: str, variables: Mapping[str, str], field: str, entity: str | None = None) -> str:
     prefix = f"entity.name={entity} " if entity is not None else ""
     result: list[str] = []
     rest = value
@@ -31,14 +26,10 @@ def replace_placeholders(
         rest = rest[start + 2 :]
         end = rest.find("}}")
         if end == -1:
-            raise FloeConfigError(
-                f"{prefix}{field} missing closing '}}'", code="config_invalid_value"
-            )
+            raise FloeConfigError(f"{prefix}{field} missing closing '}}'", code="config_invalid_value")
         key = rest[:end].strip()
         if not key:
-            raise FloeConfigError(
-                f"{prefix}{field} empty placeholder", code="config_invalid_value"
-            )
+            raise FloeConfigError(f"{prefix}{field} empty placeholder", code="config_invalid_value")
         if key not in variables:
             raise FloeConfigError(
                 f"{prefix}{field} references unknown variable {key}",
@@ -72,9 +63,7 @@ def build_env_vars(
         path = resolve_local_path(config_dir, env_file)
         docs = load_yaml(path)
         if not docs:
-            raise FloeConfigError(
-                f"env file {path} is empty", code="config_invalid_value"
-            )
+            raise FloeConfigError(f"env file {path} is empty", code="config_invalid_value")
         merged |= _as_written(string_map(docs[0], "env.file"), "env.file")
     return merged | _as_written(env_vars, "env.vars")
 
@@ -88,9 +77,7 @@ def config_env_sources(path: Path) -> tuple[dict[str, str], dict[str, str]]:
         root = yaml_hash(docs[0], "root") if docs else {}
         env = yaml_hash(root.get("env"), "env")
         with suppress(FloeError, IndexError):
-            file = resolve_local_path(
-                path.parent, yaml_string(env.get("file"), "env.file")
-            )
+            file = resolve_local_path(path.parent, yaml_string(env.get("file"), "env.file"))
             for k, v in yaml_hash(load_yaml(file)[0], "env.file").items():
                 if isinstance(k, str) and isinstance(v, str):
                     from_file[k] = v
@@ -104,9 +91,7 @@ def extract_config_env_vars(path: Path) -> dict[str, str]:
     return from_file | from_vars
 
 
-def resolve_vars(
-    profile: Mapping[str, str], cli: Mapping[str, str], config: Mapping[str, str]
-) -> dict[str, str]:
+def resolve_vars(profile: Mapping[str, str], cli: Mapping[str, str], config: Mapping[str, str]) -> dict[str, str]:
     raw = dict(profile) | dict(cli) | dict(config)
     resolved: dict[str, str] = {}
     in_progress: list[str] = []

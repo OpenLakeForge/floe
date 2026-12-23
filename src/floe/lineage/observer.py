@@ -101,9 +101,7 @@ class _Redirect(urllib.request.HTTPRedirectHandler):
         if self.attempt.cancelled:
             return None
         if code in (307, 308) and req.get_method() == "POST":
-            new = urllib.request.Request(
-                newurl, req.data, dict(req.headers), method="POST"
-            )
+            new = urllib.request.Request(newurl, req.data, dict(req.headers), method="POST")
         else:
             new = super().redirect_request(req, fp, code, msg, headers, newurl)
         if new and _origin(newurl) != _origin(req.full_url):
@@ -115,9 +113,7 @@ def _may_carry_key(url: str) -> bool:
     """https, or http to loopback, as urllib will send it (it unwraps `URL:` and `<...>`); anything else fails closed."""
     try:
         u = urlsplit(urllib.request.Request(url).full_url)
-        return u.scheme == "https" or (
-            u.scheme == "http" and u.hostname in LOOPBACK_HOSTS
-        )
+        return u.scheme == "https" or (u.scheme == "http" and u.hostname in LOOPBACK_HOSTS)
     except ValueError:
         return False
 
@@ -129,9 +125,7 @@ def _warn(message: str) -> None:
 class OpenLineageObserver:
     """A run observer (`floe.run.events.Observer`) posting OpenLineage `RunEvent`s."""
 
-    def __init__(
-        self, config: LineageConfig, entities: Sequence[EntityConfig], config_path: str
-    ) -> None:
+    def __init__(self, config: LineageConfig, entities: Sequence[EntityConfig], config_path: str) -> None:
         self.config = config
         self.events = EventBuilder(config, entities, config_path)
         path = (config.endpoint or "").strip() or "api/v1/lineage"
@@ -141,24 +135,18 @@ class OpenLineageObserver:
         if ref:  # the form a manifest carries; it names the key, so there is no ambient fallback
             self.api_key = os.environ.get(ref[1]) or None
             if self.api_key is None:
-                _warn(f"api_key references env var {ref[1]} which is not set; events are sent without a key")  # fmt: skip
+                _warn(f"api_key references env var {ref[1]} which is not set; events are sent without a key")
         else:
-            self.api_key = resolve_api_key(
-                secret, os.environ.get("OPENLINEAGE_API_KEY")
-            )
-        self.disabled = bool(self.api_key and ("\r" in self.api_key or "\n" in self.api_key))  # fmt: skip
+            self.api_key = resolve_api_key(secret, os.environ.get("OPENLINEAGE_API_KEY"))
+        self.disabled = bool(self.api_key and ("\r" in self.api_key or "\n" in self.api_key))
         if self.disabled:
             _warn("api_key contains a line break; events are not sent")
-        if (
-            self.api_key
-            and config.allow_plain_http_api_key
-            and not _may_carry_key(self.url)
-        ):
-            _warn(
-                "allow_plain_http_api_key is set: the api_key is sent over plain http"
-            )
+        if self.api_key and config.allow_plain_http_api_key and not _may_carry_key(self.url):
+            _warn("allow_plain_http_api_key is set: the api_key is sent over plain http")
         elif self.api_key and not _may_carry_key(self.url):
-            _warn("api_key is not sent over plain http to a non-loopback host; use an https url. Events are sent without a key")  # fmt: skip
+            _warn(
+                "api_key is not sent over plain http to a non-loopback host; use an https url. Events are sent without a key"
+            )
             self.api_key = None
         self.entity_run_ids: dict[str, str] = {}
         self.run_uuid: str | None = None
@@ -223,7 +211,7 @@ class OpenLineageObserver:
             opening = failures >= limit and not self.circuit_open
             self.circuit_open |= opening
         if opening:
-            _warn(f"disabled for this run after {failures} consecutive failures — check endpoint {self.url}")  # fmt: skip
+            _warn(f"disabled for this run after {failures} consecutive failures — check endpoint {self.url}")
 
     def _attempt(self, data: bytes) -> bool | None:
         """None on success, else whether the failure is retryable (transport, timeout, 5xx, 429).
@@ -250,7 +238,7 @@ class OpenLineageObserver:
         if self.api_key:
             headers["Authorization"] = f"Bearer {self.api_key}"
         request = urllib.request.Request(self.url, data, headers, method="POST")
-        handlers: list[urllib.request.BaseHandler] = [_Handler(attempt), _Redirect(attempt)]  # fmt: skip
+        handlers: list[urllib.request.BaseHandler] = [_Handler(attempt), _Redirect(attempt)]
         if self.api_key and urlsplit(request.full_url).hostname in LOOPBACK_HOSTS:
             # loopback never needs a proxy, and a proxy would see the key
             handlers.append(urllib.request.ProxyHandler({}))
@@ -292,10 +280,16 @@ def run_with_lineage(
         if validate:  # after the observer: lineage sees a config that fails validation
             validate_config(root)
         return run(
-            path, root, run_id=run_id, entities=entities, dry_run=dry_run,
-            full_refresh=full_refresh, observer=observe, config_uri=config_uri,
+            path,
+            root,
+            run_id=run_id,
+            entities=entities,
+            dry_run=dry_run,
+            full_refresh=full_refresh,
+            observer=observe,
+            config_uri=config_uri,
             workers=root.entity_workers,
-        )  # fmt: skip
+        )
     except FloeError:
         if lineage:
             try:

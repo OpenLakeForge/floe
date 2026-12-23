@@ -63,14 +63,8 @@ def _manifest_id(config_uri: str, checksum: str | None) -> str:
 
 def _revision(manifest: Json) -> str:
     """SHA-256 of the canonical content, without the volatile `generated_at_ts_ms` and itself."""
-    body = {
-        k: v
-        for k, v in manifest.items()
-        if k not in ("generated_at_ts_ms", "manifest_revision")
-    }
-    return _sha256(
-        json.dumps(_sorted(body), separators=(",", ":"), ensure_ascii=False).encode()
-    )
+    body = {k: v for k, v in manifest.items() if k not in ("generated_at_ts_ms", "manifest_revision")}
+    return _sha256(json.dumps(_sorted(body), separators=(",", ":"), ensure_ascii=False).encode())
 
 
 class Options(NamedTuple):
@@ -80,9 +74,7 @@ class Options(NamedTuple):
     default_domain: str | None
     path_mode: str
     runtime: str | None  # None: detect
-    manifest_uri: str | None = (
-        None  # replaces `{manifest_uri}` in `execution.base_args`
-    )
+    manifest_uri: str | None = None  # replaces `{manifest_uri}` in `execution.base_args`
     profile_arg: str | None = None  # `-p` as typed
     profile: ProfileConfig | None = None  # its `execution` block shapes the runners
 
@@ -114,9 +106,7 @@ class _Target:
     ) -> None:
         storages, self.raw = ctx.storages, target.path
         name = target.storage or (storages.default if storages else "local")
-        definition = storages and next(
-            (d for d in storages.definitions if d.name == name), None
-        )
+        definition = storages and next((d for d in storages.definitions if d.name == name), None)
         kind = definition.type if definition else "local" if not storages else None
         uri = None
         if kind == "local" and not self.raw.startswith(_REMOTE):
@@ -130,11 +120,7 @@ class _Target:
         self.storage = name if uri else target.storage or "local"
         self.uri = uri or self.raw
         # `--manifest-path-mode resolved-uri`: a resolved path is recorded as its URI, minus `local://`
-        self.path = (
-            self.uri.removeprefix("local://")
-            if ctx.resolved_uri_paths and uri
-            else self.raw
-        )
+        self.path = self.uri.removeprefix("local://") if ctx.resolved_uri_paths and uri else self.raw
 
     def json(self, fmt: str | None = None) -> Json:
         fields = {"storage": self.storage, "uri": self.uri, "path": self.path}
@@ -157,9 +143,7 @@ def _pii_key(entity: EntityConfig, column: PiiColumn) -> str | None:
     )
 
 
-def _secret(
-    field: str, secret: SecretStr | None, pattern: str = _ENV_REF, target: str = "it"
-) -> str | None:
+def _secret(field: str, secret: SecretStr | None, pattern: str = _ENV_REF, target: str = "it") -> str | None:
     """As `_pii_key`: a secret reaches a manifest only as `${VAR}` references, which the run
     expands. After `{{VAR}}` templating a field may hold a profile variable's literal value."""
     value = None if secret is None else secret.get_secret_value()
@@ -210,13 +194,7 @@ def _entity(entity: EntityConfig, ctx: _Context, default_domain: str | None) -> 
         )
         if v is not None
     }
-    pii = entity.pii and _sorted(
-        {
-            "columns": [
-                asdict(c) | {"key": _pii_key(entity, c)} for c in entity.pii.columns
-            ]
-        }
-    )
+    pii = entity.pii and _sorted({"columns": [asdict(c) | {"key": _pii_key(entity, c)} for c in entity.pii.columns]})
     return _put(
         {
             "name": entity.id,
@@ -227,9 +205,7 @@ def _entity(entity: EntityConfig, ctx: _Context, default_domain: str | None) -> 
             "accepted_sink_uri": accepted.uri,
             "rejected_sink_uri": rejected and rejected.uri,
             "tags": tags or None,
-            **_put(
-                {}, description=meta and meta.description, tag_list=meta and meta.tags
-            ),
+            **_put({}, description=meta and meta.description, tag_list=meta and meta.tags),
             "source": _put(
                 source.json(entity.source.format),
                 ref=entity.source.source_ref,
@@ -282,9 +258,7 @@ def _entity(entity: EntityConfig, ctx: _Context, default_domain: str | None) -> 
                 normalize_columns=_sorted(schema.normalize_columns),
                 mismatch=_sorted(schema.mismatch),
                 schema_evolution=_sorted(schema.schema_evolution),
-                checks=[p.model_dump(exclude_none=True) for p in schema.checks]
-                if schema.checks
-                else None,
+                checks=[p.model_dump(exclude_none=True) for p in schema.checks] if schema.checks else None,
             ),
         },
         pii=pii,
@@ -297,8 +271,7 @@ def _execution(manifest_uri: str | None, profile: ProfileConfig | None) -> Json:
     orchestration = profile and profile.orchestration
     execution: Json = {
         "entrypoint": "floe",
-        "base_args": ["run", "--manifest", manifest_uri or "{manifest_uri}"]
-        + ["--log-format", "json", "--quiet"],
+        "base_args": ["run", "--manifest", manifest_uri or "{manifest_uri}"] + ["--log-format", "json", "--quiet"],
         "per_entity_args": ["--entities", "{entity_name}"],
         "log_format": "json",
         "result_contract": {
@@ -354,9 +327,7 @@ def _runner_definition(definition: dict[str, object]) -> Json:
         runner[k] = v
     if kind == "kubernetes_job":
         # `job_scope`, `domain_resources`, `job_resources` and the pod options, only when set
-        runner |= {
-            k: v for k, v in definition.items() if k not in runner and v is not None
-        }
+        runner |= {k: v for k, v in definition.items() if k not in runner and v is not None}
     if kind == "databricks_job":
         runner["job_name"] = runner["job_name"] or "floe-{domain}-{env}"
     return runner
@@ -367,12 +338,7 @@ def _runners(profile: ProfileConfig | None) -> Json:
     default = "local" if definition["type"] == "local_process" else "default"
     definitions = {default: definition}
     if profile:
-        definitions.update(
-            {
-                name: _runner_definition(runner)
-                for name, runner in (profile.runners or {}).items()
-            }
-        )
+        definitions.update({name: _runner_definition(runner) for name, runner in (profile.runners or {}).items()})
     return {"default": default, "definitions": definitions}
 
 
@@ -393,9 +359,7 @@ def _config_files(files: list[Path]) -> list[Json] | None:
         parts = file.parts
         common = sum(1 for _ in takewhile(lambda p: p[0] == p[1], zip(parts, root)))
         path = "/".join([".."] * (len(root) - common) + list(parts[common:]))
-        entries.append(
-            {"path": path, "sha256": hashlib.sha256(file.read_bytes()).hexdigest()}
-        )
+        entries.append({"path": path, "sha256": hashlib.sha256(file.read_bytes()).hexdigest()})
     return sorted(entries, key=lambda e: e["path"])
 
 
@@ -407,8 +371,7 @@ def _blocks(root: RootConfig) -> Json:
             {
                 "default": root.storages.default,
                 "definitions": [
-                    d.model_dump(exclude={"type"}) | {"fs_type": d.type}
-                    for d in root.storages.definitions
+                    d.model_dump(exclude={"type"}) | {"fs_type": d.type} for d in root.storages.definitions
                 ],
             }
         )
@@ -431,9 +394,7 @@ def _blocks(root: RootConfig) -> Json:
                             "host": c.host,
                             "catalog": c.catalog,
                             "schema": c.schema_,
-                            "token": _secret(
-                                f"catalogs.definitions[name={c.name}].token", c.token
-                            ),
+                            "token": _secret(f"catalogs.definitions[name={c.name}].token", c.token),
                             "create_schema_if_missing": c.create_schema_if_missing,
                         }
                         if c.type == "unity"
@@ -444,7 +405,8 @@ def _blocks(root: RootConfig) -> Json:
                             "credential": _secret(
                                 f"catalogs.definitions[name={c.name}].credential",
                                 c.credential,
-                                r"(?:token:|(?:client_credentials:)?(?:\$\{[^{}:]+\}|[^:{}]*):)?\$\{[^{}:]+\}",  # no `:`, the run splits on it
+                                # no `:`, the run splits on it
+                                r"(?:token:|(?:client_credentials:)?(?:\$\{[^{}:]+\}|[^:{}]*):)?\$\{[^{}:]+\}",
                                 "its secret",
                             ),
                             "warehouse": c.warehouse,
@@ -460,12 +422,10 @@ def _blocks(root: RootConfig) -> Json:
         )
     if root.lineage:
         # a profile's `lineage` block is never templated: its `{{VAR}}` is no secret, and the run ignores it; a blank key is absent
-        key = _secret("lineage.api_key", root.lineage.api_key, rf"{API_KEY_REF}|\s*(?:\{{\{{[^{{}}]+\}}\}})?\s*")  # fmt: skip
+        key = _secret("lineage.api_key", root.lineage.api_key, rf"{API_KEY_REF}|\s*(?:\{{\{{[^{{}}]+\}}\}})?\s*")
         # the opt-in is written only when set, so existing manifests stay byte-identical
-        opt_in: set[str] = set() if root.lineage.allow_plain_http_api_key else {"allow_plain_http_api_key"}  # fmt: skip
-        blocks["lineage"] = _sorted(
-            root.lineage.model_dump(exclude={"api_key"} | opt_in) | {"api_key": key}
-        )
+        opt_in: set[str] = set() if root.lineage.allow_plain_http_api_key else {"allow_plain_http_api_key"}
+        blocks["lineage"] = _sorted(root.lineage.model_dump(exclude={"api_key"} | opt_in) | {"api_key": key})
     return blocks
 
 
@@ -477,16 +437,12 @@ def _sources(entities: list[Json]) -> list[Json] | None:
         if (ref := source.get("ref")) is None:
             continue
         # ponytail: an entity overlay can change a named source's format; the first entity's wins
-        entry = index.setdefault(
-            ref, {"name": ref, "format": source["format"], "uri": source["uri"]}
-        )
+        entry = index.setdefault(ref, {"name": ref, "format": source["format"], "uri": source["uri"]})
         pairs = zip(entry["uri"].split("/"), source["uri"].split("/"))
         common = takewhile(lambda p: p[0] == p[1], pairs)
         entry["uri"] = "/".join(a for a, _ in common)
         entry.setdefault("entities", []).append(entity["name"])
-    for (
-        entry
-    ) in index.values():  # consumers on different storages or buckets share no location
+    for entry in index.values():  # consumers on different storages or buckets share no location
         if entry["uri"].rstrip("/").endswith(":") or not entry["uri"]:
             entry["uri"] = None
     return sorted(index.values(), key=lambda s: s["name"]) or None
@@ -507,16 +463,10 @@ def _config_uri(typed: str, canonical: Path, work_root: str | None) -> str:
         return f"local://{canonical}"
     parts = ["" if p.startswith("/") else p for p in PurePosixPath(typed).parts]
     rel = "/".join(parts) or "."
-    return (
-        f"local://{rel}"
-        if rel.startswith("/")
-        else f"local://{work_root.rstrip('/')}/{rel}"
-    )
+    return f"local://{rel}" if rel.startswith("/") else f"local://{work_root.rstrip('/')}/{rel}"
 
 
-def build_manifest(
-    root: RootConfig, config_path: Path, options: Options, selectors: list[str]
-) -> Json:
+def build_manifest(root: RootConfig, config_path: Path, options: Options, selectors: list[str]) -> Json:
     if options.path_mode not in ("default", "resolved-uri"):
         raise FloeError(
             f"unknown --manifest-path-mode value '{options.path_mode}'; expected 'default' or 'resolved-uri'",
@@ -598,9 +548,7 @@ def build_manifest(
         metadata=root.metadata and root.metadata.model_dump(exclude_none=True),
         sources=_sources(manifest["entities"]),
     )
-    manifest = {
-        k: v for k, v in manifest.items() if k not in _OPTIONAL or v is not None
-    }
+    manifest = {k: v for k, v in manifest.items() if k not in _OPTIONAL or v is not None}
     if not options.deterministic:
         manifest["generated_at_ts_ms"] = time.time_ns() // 1_000_000
     manifest["manifest_revision"] = _revision(manifest)

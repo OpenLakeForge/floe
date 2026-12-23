@@ -7,14 +7,10 @@ from floe.errors import FloeConfigError
 
 def parse_s3_uri(uri: str) -> tuple[str, str]:
     if not uri.startswith("s3://"):
-        raise FloeConfigError(
-            f"expected s3 uri, got {uri}", code="config_invalid_value"
-        )
+        raise FloeConfigError(f"expected s3 uri, got {uri}", code="config_invalid_value")
     bucket, _, key = uri.removeprefix("s3://").partition("/")
     if not bucket:
-        raise FloeConfigError(
-            f"missing bucket in s3 uri: {uri}", code="config_invalid_value"
-        )
+        raise FloeConfigError(f"missing bucket in s3 uri: {uri}", code="config_invalid_value")
     return bucket, key
 
 
@@ -61,18 +57,14 @@ def _truncate_utf8(value: str, max_bytes: int) -> str:
 
 
 def run_component(run_id: str) -> str:
-    safe = "".join(
-        c if c.isascii() and (c.isalnum() or c in "-_.") else "_" for c in run_id
-    )
+    safe = "".join(c if c.isascii() and (c.isalnum() or c in "-_.") else "_" for c in run_id)
     safe = safe.strip("_") or "run"
     if len(safe) <= _MAX_ARCHIVE_RUN_COMPONENT_BYTES:
         return safe
     return f"{_truncate_utf8(safe, _MAX_ARCHIVE_RUN_COMPONENT_BYTES)}_{fnv1a_hex(run_id)[:8]}"
 
 
-def archive_relative_path_for_run(
-    entity: str, filename: str, run_id: str, source_uri: str
-) -> str:
+def archive_relative_path_for_run(entity: str, filename: str, run_id: str, source_uri: str) -> str:
     name = filename.rsplit("/", 1)[-1] or filename
     stem, _, ext = name.rpartition(".")
     if not ext or not stem:

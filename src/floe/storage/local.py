@@ -109,20 +109,16 @@ class LocalClient:
             # renamed over the target once complete: a crash never leaves it half written, and the rename never
             # writes through a symlink or shared inode; a short name (the target's may be near the 255-byte limit)
             # that matches no `part-*` listing
-            fd, tmp = tempfile.mkstemp(prefix=".floe-copy-", suffix=".tmp", dir=dst.parent)  # fmt: skip
+            fd, tmp = tempfile.mkstemp(prefix=".floe-copy-", suffix=".tmp", dir=dst.parent)
             with os.fdopen(fd, "wb") as fout, src.open("rb") as fin:
                 os.fchmod(fout.fileno(), mode)  # mkstemp creates it 0600
                 shutil.copyfileobj(fin, fout)
             os.replace(tmp, dst)
         except OSError as e:
             if tmp is not None:
-                with suppress(
-                    OSError
-                ):  # best effort: the copy's error is the one to report
+                with suppress(OSError):  # best effort: the copy's error is the one to report
                     Path(tmp).unlink(missing_ok=True)
-            raise FloeStorageError(
-                f"local copy failed from {src} to {dst}: {e}", code="storage_error"
-            ) from e
+            raise FloeStorageError(f"local copy failed from {src} to {dst}: {e}", code="storage_error") from e
 
     def source_mtime(self, uri: str) -> str | None:
         return None
@@ -133,18 +129,14 @@ class LocalClient:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(body)
         except OSError as e:
-            raise FloeStorageError(
-                f"local write failed for {path}: {e}", code="storage_error"
-            ) from e
+            raise FloeStorageError(f"local write failed for {path}: {e}", code="storage_error") from e
 
     def delete(self, uri: str) -> None:
         path = _path(uri)
         try:
             path.unlink(missing_ok=True)
         except OSError as e:
-            raise FloeStorageError(
-                f"local delete failed for {path}: {e}", code="storage_error"
-            ) from e
+            raise FloeStorageError(f"local delete failed for {path}: {e}", code="storage_error") from e
 
     def read(self, uri: str) -> StoredObject | None:
         path = _path(uri)
@@ -156,13 +148,9 @@ class LocalClient:
                     return None
                 return StoredObject(path.read_bytes(), _version(path))
         except OSError as e:
-            raise FloeStorageError(
-                f"local read failed for {path}: {e}", code="storage_error"
-            ) from e
+            raise FloeStorageError(f"local read failed for {path}: {e}", code="storage_error") from e
 
-    def write_conditional(
-        self, uri: str, expected_version: str | None, body: bytes
-    ) -> str | None:
+    def write_conditional(self, uri: str, expected_version: str | None, body: bytes) -> str | None:
         path = _path(uri)
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -183,6 +171,4 @@ class LocalClient:
                     tmp.unlink(missing_ok=True)
                 return _version(path)
         except OSError as e:
-            raise FloeStorageError(
-                f"local write failed for {path}: {e}", code="storage_error"
-            ) from e
+            raise FloeStorageError(f"local write failed for {path}: {e}", code="storage_error") from e

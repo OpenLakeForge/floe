@@ -8,9 +8,7 @@ from importlib.metadata import version
 from pathlib import Path
 from typing import Any, cast
 
-__version__ = version(
-    "floe-python"
-)  # before the imports below: `floe.report.summary` reads it
+__version__ = version("floe-python")  # before the imports below: `floe.report.summary` reads it
 
 from floe import manifest as _manifest
 from floe import run as _run
@@ -73,7 +71,7 @@ class EntityConfig:
     incremental_mode: str
 
     def __repr__(self) -> str:
-        return f"EntityConfig(name={_debug(self.name)}, source_format={_debug(self.source_format)}, accepted_format={_debug(self.accepted_format)})"  # fmt: skip
+        return f"EntityConfig(name={_debug(self.name)}, source_format={_debug(self.source_format)}, accepted_format={_debug(self.accepted_format)})"
 
 
 @dataclass(frozen=True, repr=False)
@@ -86,7 +84,7 @@ class RootConfig:
         return [e.name for e in self.entities]
 
     def __repr__(self) -> str:
-        return f"RootConfig(version={_debug(self.version)}, entities={len(self.entities)})"  # fmt: skip
+        return f"RootConfig(version={_debug(self.version)}, entities={len(self.entities)})"
 
 
 @dataclass(frozen=True, repr=False)
@@ -102,7 +100,7 @@ class RunOutcome:
         return asdict(self)
 
     def __repr__(self) -> str:
-        return f"RunOutcome(run_id={_debug(self.run_id)}, entities={len(self.entity_reports)}, dry_run={str(self.dry_run).lower()})"  # fmt: skip
+        return f"RunOutcome(run_id={_debug(self.run_id)}, entities={len(self.entity_reports)}, dry_run={str(self.dry_run).lower()})"
 
     def _repr_html_(self) -> str:
         colors = {"success": "#2e7d32", "success_with_warnings": "#e65100"}
@@ -114,7 +112,7 @@ class RunOutcome:
             f'<td style="padding:4px 8px;text-align:right">{e["results"]["accepted_total"]}</td>'
             f'<td style="padding:4px 8px;text-align:right">{e["results"]["rejected_total"]}</td></tr>'
             for e in self.summary.get("entities", [])
-        )  # fmt: skip
+        )
         return (
             '<div style="font-family:monospace;border:1px solid #ddd;border-radius:4px;padding:12px;max-width:600px">'
             '<div style="margin-bottom:8px"><strong>RunOutcome</strong> '
@@ -127,21 +125,17 @@ class RunOutcome:
             '<th style="padding:4px 8px;text-align:left">Entity</th><th style="padding:4px 8px;text-align:left">Status</th>'
             '<th style="padding:4px 8px;text-align:right">Accepted</th><th style="padding:4px 8px;text-align:right">Rejected</th>'
             f"</tr></thead><tbody>{rows}</tbody></table></div>"
-        )  # fmt: skip
+        )
 
 
-def _profile(
-    path: str | None, variables: dict[str, str] | None
-) -> ProfileConfig | None:
+def _profile(path: str | None, variables: dict[str, str] | None) -> ProfileConfig | None:
     """`profile_vars` extend the profile's, or stand alone."""
     if path is None:
-        return None if variables is None else ProfileConfig("", {}, variables, None, None, None)  # fmt: skip
+        return None if variables is None else ProfileConfig("", {}, variables, None, None, None)
     try:
         profile = parse_profile(path)
     except FloeError as e:
-        raise FloeConfigError(
-            f"failed to load profile {_debug(path)}: {e}", code=e.code
-        ) from e
+        raise FloeConfigError(f"failed to load profile {_debug(path)}: {e}", code=e.code) from e
     return replace(profile, variables=profile.variables | (variables or {}))
 
 
@@ -177,9 +171,17 @@ def run(
     validate_runners(root, profile)
     # as `floe run -c`: OpenLineage events, and validation after the observer so lineage sees a failure
     out = run_with_lineage(
-        path, root, root.entities, str(path), _emit, validate=True, run_id=run_id,
-        entities=entities or [], dry_run=dry_run, full_refresh=full_refresh,
-    )  # fmt: skip
+        path,
+        root,
+        root.entities,
+        str(path),
+        _emit,
+        validate=True,
+        run_id=run_id,
+        entities=entities or [],
+        dry_run=dry_run,
+        full_refresh=full_refresh,
+    )
     return _outcome(root, entities, out)
 
 
@@ -199,7 +201,9 @@ def maintain(
     profile = _profile(profile_path, profile_vars)
     path, root = _load(config_path, profile)
     validate_runners(root, profile)
-    return _maintain(path, root, entities or [], older_than_days, retain_last, orphan_delay_days, dry_run, compact, experimental)  # fmt: skip
+    return _maintain(
+        path, root, entities or [], older_than_days, retain_last, orphan_delay_days, dry_run, compact, experimental
+    )
 
 
 def run_manifest(
@@ -212,10 +216,18 @@ def run_manifest(
     """`floe run --manifest`, OpenLineage included; the manifest was validated when it was generated."""
     root, observed, path = load_manifest(manifest_path)
     out = run_with_lineage(
-        path, root, observed, "", _emit, validate=False, run_id=run_id,
-        entities=entities or [], dry_run=dry_run, full_refresh=full_refresh,
+        path,
+        root,
+        observed,
+        "",
+        _emit,
+        validate=False,
+        run_id=run_id,
+        entities=entities or [],
+        dry_run=dry_run,
+        full_refresh=full_refresh,
         config_uri=shown(manifest_path),
-    )  # fmt: skip
+    )
     return _outcome(root, entities, out)
 
 
@@ -241,9 +253,16 @@ def build_manifest(
     root = _cli_load(path, profile)
     validate_config(root)
     options = _manifest.Options(
-        config_path, deterministic, manifest_name, default_domain, path_mode,
-        runtime, manifest_uri, profile_path, profile,
-    )  # fmt: skip
+        config_path,
+        deterministic,
+        manifest_name,
+        default_domain,
+        path_mode,
+        runtime,
+        manifest_uri,
+        profile_path,
+        profile,
+    )
     return _manifest.build_manifest(root, path, options, entities or [])
 
 
@@ -252,16 +271,17 @@ def _emit(event: dict[str, Any]) -> None:
         _observer(cast(RunEvent, event))
 
 
-def _outcome(
-    root: _Root, entities: list[str] | None, out: _run.RunOutcome
-) -> RunOutcome:
+def _outcome(root: _Root, entities: list[str] | None, out: _run.RunOutcome) -> RunOutcome:
     base = out.summary["report"]["path"]
     if out.dry_run is None:
         return RunOutcome(out.run_id, base, False, out.summary, out.entity_reports)
     previews = [
         {
-            "name": e.id, "input_path": e.source.path, "input_format": e.source.format,
-            "accepted_path": e.sink.accepted.path, "accepted_format": e.sink.accepted.format,
+            "name": e.id,
+            "input_path": e.source.path,
+            "input_format": e.source.format,
+            "accepted_path": e.sink.accepted.path,
+            "accepted_format": e.sink.accepted.format,
             "rejected_path": e.sink.rejected and e.sink.rejected.path,
             "rejected_format": e.sink.rejected and e.sink.rejected.format,
             "archive_path": e.sink.archive.path if e.sink.archive else "",
@@ -270,18 +290,29 @@ def _outcome(
             "scanned_files": out.dry_run[e.id],
         }
         for e in _run.select_entities(root, entities or [])
-    ]  # fmt: skip
+    ]
     return RunOutcome(out.run_id, base, True, out.summary, [], previews)
 
 
 def load_config(config_path: str) -> RootConfig:
     _, root = _load(config_path)
-    return RootConfig(root.version, [
-        EntityConfig(e.name, e.domain, e.source.format, e.source.path, e.source.storage,
-                     e.sink.accepted.format, e.sink.accepted.path, e.sink.accepted.storage,
-                     e.incremental_mode)
-        for e in root.entities
-    ])  # fmt: skip
+    return RootConfig(
+        root.version,
+        [
+            EntityConfig(
+                e.name,
+                e.domain,
+                e.source.format,
+                e.source.path,
+                e.source.storage,
+                e.sink.accepted.format,
+                e.sink.accepted.path,
+                e.sink.accepted.storage,
+                e.incremental_mode,
+            )
+            for e in root.entities
+        ],
+    )
 
 
 def extract_config_env_vars(config_path: str) -> dict[str, str]:
@@ -303,9 +334,7 @@ def inspect_entity_state(config_path: str, entity_name: str) -> dict[str, Any]:
         "entity_name": name,
         "incremental_mode": mode,
         "path_uri": uri,
-        "path_local": uri.removeprefix("local://")
-        if uri.startswith("local://")
-        else None,
+        "path_local": uri.removeprefix("local://") if uri.startswith("local://") else None,
         "state": json.loads(dump_state(state)) if state else None,
     }
 
@@ -329,9 +358,34 @@ def clear_observer() -> None:
 
 
 __all__ = [
-    "EntityConfig", "EntityFinishedEvent", "EntityStartedEvent", "FileFinishedEvent", "FileStartedEvent",
-    "FloeConfigError", "FloeError", "FloeIoError", "FloeRunError", "FloeStorageError", "LogEvent", "RootConfig",
-    "RunEvent", "RunFinishedEvent", "RunOutcome", "RunStartedEvent", "SchemaEvolutionAppliedEvent", "__version__",
-    "build_manifest", "clear_observer", "extract_config_env_vars", "inspect_entity_state", "load_config", "maintain", "maintain_table", "reset_entity_state", "run",
-    "run_manifest", "set_observer", "validate",
-]  # fmt: skip
+    "EntityConfig",
+    "EntityFinishedEvent",
+    "EntityStartedEvent",
+    "FileFinishedEvent",
+    "FileStartedEvent",
+    "FloeConfigError",
+    "FloeError",
+    "FloeIoError",
+    "FloeRunError",
+    "FloeStorageError",
+    "LogEvent",
+    "RootConfig",
+    "RunEvent",
+    "RunFinishedEvent",
+    "RunOutcome",
+    "RunStartedEvent",
+    "SchemaEvolutionAppliedEvent",
+    "__version__",
+    "build_manifest",
+    "clear_observer",
+    "extract_config_env_vars",
+    "inspect_entity_state",
+    "load_config",
+    "maintain",
+    "maintain_table",
+    "reset_entity_state",
+    "run",
+    "run_manifest",
+    "set_observer",
+    "validate",
+]

@@ -33,7 +33,9 @@ def _os_errors() -> Generator[None]:
         os = e if isinstance(e, OSError) else e.__cause__
         if not isinstance(os, OSError):
             raise
-        raise FloeError(f"{os.strerror} (os error {os.errno})" if os.errno is not None else str(os), code="storage_error") from os  # fmt: skip
+        raise FloeError(
+            f"{os.strerror} (os error {os.errno})" if os.errno is not None else str(os), code="storage_error"
+        ) from os
 
 
 @dataclass(frozen=True)
@@ -49,14 +51,16 @@ class AcceptedWrite:
 
 def part_uris(client: StorageClient, base: str, ext: str) -> list[str]:
     """The `part-*.<ext>` files directly under `base`, sorted."""
-    key = (
-        split_uri(base)[1] if base.startswith(("s3://", "abfss://", "gs://")) else None
-    )
-    prefix = (
-        base.removeprefix("local://") if key is None else key and f"{key}/"
-    )  # a bucket root lists every key
+    key = split_uri(base)[1] if base.startswith(("s3://", "abfss://", "gs://")) else None
+    prefix = base.removeprefix("local://") if key is None else key and f"{key}/"  # a bucket root lists every key
     uris = (r.uri for r in client.list(prefix))
-    return sorted(u for u in uris if u.rpartition("/")[0] == base and u.endswith(f".{ext}") and _PART.fullmatch(u.rpartition("/")[2].removesuffix(f".{ext}")))  # fmt: skip
+    return sorted(
+        u
+        for u in uris
+        if u.rpartition("/")[0] == base
+        and u.endswith(f".{ext}")
+        and _PART.fullmatch(u.rpartition("/")[2].removesuffix(f".{ext}"))
+    )
 
 
 def keyed_part(key: str, index: int, ext: str) -> str:
@@ -65,7 +69,9 @@ def keyed_part(key: str, index: int, ext: str) -> str:
 
 
 @contextmanager
-def _parts(client: StorageClient, base: str, mode: WriteMode, ext: str, key: str | None = None) -> Generator[Callable[[bytes, str | None], str]]:  # fmt: skip
+def _parts(
+    client: StorageClient, base: str, mode: WriteMode, ext: str, key: str | None = None
+) -> Generator[Callable[[bytes, str | None], str]]:
     """Yield `put(body, name) -> name`; a None `name` is chosen below. Every part is staged as `_staging-<id>-<name>`
     (invisible to `part_uris`).
 
@@ -82,7 +88,13 @@ def _parts(client: StorageClient, base: str, mode: WriteMode, ext: str, key: str
     names: list[str] = []
 
     def put(body: bytes, name: str | None) -> str:
-        name = name or (f"part-{len(names):05}.{ext}" if overwrite else keyed_part(key, len(names), ext) if key else f"part-{uuid.uuid4()}.{ext}")  # fmt: skip
+        name = name or (
+            f"part-{len(names):05}.{ext}"
+            if overwrite
+            else keyed_part(key, len(names), ext)
+            if key
+            else f"part-{uuid.uuid4()}.{ext}"
+        )
         names.append(name)  # before the write: a partial file needs cleanup too
         client.write(f"{base}/{stage}{name}", body)
         return name
@@ -128,9 +140,7 @@ def _part_frames(
         if height >= rows:
             whole = pl.concat(pool)
             full = height - height % rows
-            yield from (
-                (whole.slice(i, rows), fresh and not i) for i in range(0, full, rows)
-            )
+            yield from ((whole.slice(i, rows), fresh and not i) for i in range(0, full, rows))
             fresh = fresh and not full
             rest = whole.slice(full)
             pool = [rest] if rest.height else []
@@ -167,9 +177,7 @@ def write_accepted(
             # ponytail: a part is held in memory (≤ max_size_per_file) before the put; stream multipart uploads if that is too much
             body = io.BytesIO()
             chunk.write_parquet(body, **kwargs)  # pyright: ignore[reportArgumentType]  # ponytail: kwargs loses the compression Literal; validated by the config
-            files.append(
-                put(body.getvalue(), next(markers) if first and markers else None)
-            )
+            files.append(put(body.getvalue(), next(markers) if first and markers else None))
             sizes.append(body.tell())
     total = sum(sizes)
     return AcceptedWrite(
@@ -181,7 +189,9 @@ def write_accepted(
     )
 
 
-def write_rejected(df: pl.DataFrame, client: StorageClient, base: str, mode: WriteMode = "overwrite", key: str | None = None) -> str:  # fmt: skip
+def write_rejected(
+    df: pl.DataFrame, client: StorageClient, base: str, mode: WriteMode = "overwrite", key: str | None = None
+) -> str:
     """Write the rejected frame from `split_rows` as one CSV part under `base`; returns its URI.
 
     With a `key` (the run's input hash and the file) a non-overwrite part is named from it, so a retry rewrites the same part.
@@ -197,7 +207,9 @@ def write_rejected(df: pl.DataFrame, client: StorageClient, base: str, mode: Wri
     return f"{base}/{name}"
 
 
-def write_rejected_parquet(frames: Iterable[pl.DataFrame], client: StorageClient, base: str, mode: WriteMode, key: str) -> list[str]:  # fmt: skip
+def write_rejected_parquet(
+    frames: Iterable[pl.DataFrame], client: StorageClient, base: str, mode: WriteMode, key: str
+) -> list[str]:
     """Write the rejected `frames` (at least one) as bounded `part-*.parquet` files; returns the first `MAX_REPORTED_PARTS` URIs.
 
     Staged and published like the accepted parts; the `key` names a non-overwrite part so a retry rewrites it.
