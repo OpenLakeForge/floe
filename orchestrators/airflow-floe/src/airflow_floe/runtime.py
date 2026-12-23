@@ -147,10 +147,11 @@ def build_entity_assets(manifest: AirflowManifest, manifest_path: str) -> dict[s
 def parse_run_finished(stdout: str) -> dict[str, Any]:
     run_finished: dict[str, Any] | None = None
     for line in stdout.splitlines():
-        if not line.strip():
-            continue
-        event = json.loads(line)
-        if event.get("schema") != "floe.log.v1":
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue  # a plain line, such as a warning: a pod log merges stdout and stderr
+        if not isinstance(event, dict) or event.get("schema") != "floe.log.v1":
             continue
         if event.get("event") == "run_finished":
             run_finished = event

@@ -99,6 +99,11 @@ class RuntimeHelpersTests(unittest.TestCase):
         self.assertEqual(event["event"], "run_finished")
         self.assertEqual(event["run_id"], "run-1")
 
+    def test_parse_run_finished_skips_lines_that_are_not_json_objects(self) -> None:
+        event = json.dumps({"schema": "floe.log.v1", "event": "run_finished", "run_id": "run-1"})
+        stdout = f"warn: lineage: connection refused\nnull\n[1]\n{event}\nbye"
+        self.assertEqual(parse_run_finished(stdout)["run_id"], "run-1")
+
     def test_parse_run_finished_missing_raises(self) -> None:
         with self.assertRaisesRegex(ValueError, "run_finished event not found"):
             parse_run_finished(json.dumps({"schema": "floe.log.v1", "event": "run_started"}))
