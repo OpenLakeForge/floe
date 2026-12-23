@@ -989,21 +989,43 @@ def test_an_omitted_manifest_enum_keeps_its_default(
     assert (entity.sink.write_mode, entity.policy.severity, entity.incremental_mode) == ("overwrite", "warn", "none")  # fmt: skip
 
 
+_STRING = "Input should be a valid string"
+
+
+def _bad(field: str, why: str, kind: str, value: object) -> str:
+    return f"manifest parse error: 1 validation error for EntityConfig\n{field}\n  {why} [type={kind}, input_value={value!r}, input_type={type(value).__name__}]"  # fmt: skip
+
+
+def _unknown(field: str) -> str:
+    return f"unknown field entities[spike.orders].{field}"
+
+
 @pytest.mark.parametrize(
-    ("block", "value", "field"),
+    ("block", "value", "code", "message"),
     [
-        ("source.options", {"separator": 1}, "source.options.separator"),
-        ("sinks.accepted.options", {"compression": 1}, "sink.accepted.options.compression"),
-        ("sinks.accepted.merge", {"ignore_columns": "a"}, "sink.accepted.merge.ignore_columns"),
-        ("sinks.accepted.iceberg", {"catalog": 1}, "sink.accepted.iceberg.catalog"),
-        ("schema.normalize_columns", {"enabled": "maybe"}, "schema.normalize_columns.enabled"),
-        ("schema.mismatch", {"missing_columns": 1}, "schema.mismatch.missing_columns"),
-        ("schema.schema_evolution", {"mode": 1}, "schema.schema_evolution.mode"),
-        ("schema.mismatch", "reject_file", "schema.mismatch"),
+        ("source.options", {"separator": 1}, "config_invalid_value", _bad("source.options.separator", _STRING, "string_type", 1)),
+        ("sinks.accepted.options", {"compression": 1}, "config_invalid_value", _bad("sink.accepted.options.compression", _STRING, "string_type", 1)),
+        ("sinks.accepted.merge", {"ignore_columns": "a"}, "config_invalid_value", _bad("sink.accepted.merge.ignore_columns", "Input should be a valid list", "list_type", "a")),
+        ("sinks.accepted.iceberg", {"catalog": 1}, "config_invalid_value", _bad("sink.accepted.iceberg.catalog", _STRING, "string_type", 1)),
+        ("schema.normalize_columns", {"enabled": "maybe"}, "config_invalid_value", _bad("schema.normalize_columns.enabled", "Input should be a valid boolean, unable to interpret input", "bool_parsing", "maybe")),
+        ("schema.mismatch", {"missing_columns": 1}, "config_invalid_value", _bad("schema.mismatch.missing_columns", _STRING, "string_type", 1)),
+        ("schema.schema_evolution", {"mode": 1}, "config_invalid_value", _bad("schema.schema_evolution.mode", "Input should be 'strict' or 'add_columns'", "literal_error", 1)),
+        ("schema.mismatch", "reject_file", "config_invalid_value", _bad("schema.mismatch", "Input should be a valid dictionary or instance of SchemaMismatchConfig", "model_type", "reject_file")),
+        ("source.options", {"seperator": ","}, "config_unknown_key", _unknown("source.options.seperator")),
+        ("source.partitioning", {"patern": "x"}, "config_unknown_key", _unknown("source.partitioning.patern")),
+        ("sinks.accepted.options", {"compresion": "zstd"}, "config_unknown_key", _unknown("sinks.accepted.options.compresion")),
+        ("sinks.accepted.merge", {"ignore_colums": ["a"]}, "config_unknown_key", _unknown("sinks.accepted.merge.ignore_colums")),
+        ("sinks.accepted.merge", {"scd2": {"valid_form_column": "a"}}, "config_unknown_key", _unknown("sinks.accepted.merge.scd2.valid_form_column")),
+        ("sinks.accepted.iceberg", {"catalgo": "x"}, "config_unknown_key", _unknown("sinks.accepted.iceberg.catalgo")),
+        ("sinks.accepted.delta", {"schema_": "x"}, "config_unknown_key", _unknown("sinks.accepted.delta.schema_")),
+        ("sinks.accepted.partition_spec", [{"column": "a", "transform": "identity", "buckets": 4}], "config_unknown_key", _unknown("sinks.accepted.partition_spec[0].buckets")),
+        ("schema.normalize_columns", {"enable": True}, "config_unknown_key", _unknown("schema.normalize_columns.enable")),
+        ("schema.mismatch", {"missing_column": "reject_file"}, "config_unknown_key", _unknown("schema.mismatch.missing_column")),
+        ("schema.schema_evolution", {"mod": "add_columns"}, "config_unknown_key", _unknown("schema.schema_evolution.mod")),
     ],
 )  # fmt: skip
 def test_a_malformed_manifest_option_block_fails_closed(
-    block: str, value: object, field: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+    block: str, value: object, code: str, message: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
 ) -> None:  # fmt: skip
     """Dropping the block would run with the defaults: another separator, or a file the config rejects accepted."""
     work = copy_case("severity_warn", tmp_path / "w")
@@ -1018,8 +1040,29 @@ def test_a_malformed_manifest_option_block_fails_closed(
     Path("m.json").write_text(json.dumps(doc))
     with pytest.raises(FloeConfigError) as err:
         load_manifest("m.json")
-    assert err.value.code == "config_invalid_value"
+    # pydantic ends its text with a link that holds its version
+    shown = str(err.value).split("\n    For further information")[0]
+    assert (err.value.code, shown) == (code, message)
     capsys.readouterr()
     assert floe(monkeypatch, "run", "--manifest", "m.json", "--run-id", "r") == 1
-    assert field in capsys.readouterr().err
+    assert message in capsys.readouterr().err
     assert not list(work.glob("out/**/*.*"))
+
+
+@pytest.mark.parametrize(
+    "newer", [{"source": {"options": {"new_option": 1}}}, {"write_mode": "merge_scd3"}]
+)
+def test_a_newer_manifest_is_refused_for_its_version_first(
+    newer: dict[str, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """What only the newer Floe knows is no mistake in the manifest: the fix is to upgrade."""
+    work = copy_case("severity_warn", tmp_path / "w")
+    monkeypatch.chdir(work)
+    assert floe(monkeypatch, "manifest", "generate", "-c", "config.yml", "-o", "m.json") == 0  # fmt: skip
+    doc = json.loads(Path("m.json").read_text())
+    doc["spec_version"] = "99.0"
+    doc["entities"][0] |= newer
+    Path("m.json").write_text(json.dumps(doc))
+    with pytest.raises(FloeConfigError) as err:
+        load_manifest("m.json")
+    assert err.value.code == "config_version"

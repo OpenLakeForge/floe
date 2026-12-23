@@ -1,7 +1,7 @@
 """Rebuild the `RootConfig` a run needs from a manifest.
 
 The manifest was validated and resolved when it was generated: the config rules are not checked again here.
-A malformed block, and a `write_mode`, `policy_severity` or `incremental_mode` outside its values, fail closed.
+A malformed block, an unknown key in an option block, and a `write_mode`, `policy_severity` or `incremental_mode` outside its values, fail closed.
 """
 
 import json
@@ -39,6 +39,7 @@ from floe.config.types import (
     SourcePartitioning,
 )
 from floe.config.validate import FLOE_VERSION, check_on_changed_file
+from floe.config.yaml import validate_known_keys
 from floe.errors import NOT_SUPPORTED, FloeConfigError, FloeIoError
 from floe.storage.paths import normalize_local_path, parse_s3_uri, split_uri
 from floe.storage.resolve import read_object
@@ -53,16 +54,19 @@ _ON_CHANGED_FILE = ("skip", "fail", "reprocess")
 _ABSENT = object()  # an omitted field keeps its default; an explicit `null` is refused
 
 
-def _omitted_as_none(model: type[BaseModel], value: object) -> object:
-    """An omitted nullable field is `None`, in nested blocks too."""
+def _omitted_as_none(model: type[BaseModel], value: object, at: str | None = None) -> object:  # fmt: skip
+    """An omitted nullable field is `None`, in nested blocks too; with `at`, the block's place, an unknown key is refused."""
     if not isinstance(value, dict):
         return value
+    if at:
+        known = [f.alias or n for n, f in model.model_fields.items()]
+        validate_known_keys(cast("dict[object, object]", value), at, known)
     filled = dict(cast(Json, value))
     for name, field in model.model_fields.items():
         args = get_args(field.annotation)
         nested = next((a for a in args if isinstance(a, type) and issubclass(a, BaseModel)), None)  # fmt: skip
         if name in filled and nested:
-            filled[name] = _omitted_as_none(nested, filled[name])
+            filled[name] = _omitted_as_none(nested, filled[name], at and f"{at}.{name}")  # fmt: skip
         elif name not in filled and field.is_required() and type(None) in args:
             filled[name] = None
     return filled
@@ -101,7 +105,8 @@ def _storage(name: str, named_local: bool) -> str | None:
 
 
 def _sink(t: Json, write_mode: str, named_local: bool, entity: str, target: str) -> Json:  # fmt: skip
-    merge = _omitted_as_none(MergeOptions, t.get("merge"))
+    at = f"entities[{entity}].sinks.{target}"
+    merge = _omitted_as_none(MergeOptions, t.get("merge"), f"{at}.merge")
     if write_mode == "merge_scd1" and isinstance(merge, dict) and cast(Json, merge).get("compare_columns") is not None:  # fmt: skip
         raise FloeConfigError(
             f"sink.accepted.merge.compare_columns with sink.write_mode=merge_scd1 {NOT_SUPPORTED}",
@@ -111,14 +116,20 @@ def _sink(t: Json, write_mode: str, named_local: bool, entity: str, target: str)
         "format": t["format"],
         "path": t["path"],
         "storage": _storage(t["storage"], named_local),
-        "options": _omitted_as_none(SinkOptions, t.get("options")),
+        "options": _omitted_as_none(SinkOptions, t.get("options"), f"{at}.options"),
         "merge": merge,
-        "iceberg": _omitted_as_none(IcebergSinkOptions, t.get("iceberg")),
-        "delta": (d := t.get("delta")) and _omitted_as_none(DeltaSinkOptions, d),
+        "iceberg": _omitted_as_none(
+            IcebergSinkOptions, t.get("iceberg"), f"{at}.iceberg"
+        ),
+        "delta": (d := t.get("delta"))
+        and _omitted_as_none(DeltaSinkOptions, d, f"{at}.delta"),
         "partition_by": t.get("partition_by"),
         # `num_buckets` may be omitted
         "partition_spec": (spec := t.get("partition_spec"))
-        and [_omitted_as_none(IcebergPartitionField, f) for f in spec],
+        and [
+            _omitted_as_none(IcebergPartitionField, f, f"{at}.partition_spec[{i}]")
+            for i, f in enumerate(spec)
+        ],
         "write_mode": _pick(
             t.get("write_mode", _ABSENT),
             _WRITE_MODES,
@@ -129,7 +140,7 @@ def _sink(t: Json, write_mode: str, named_local: bool, entity: str, target: str)
     }
 
 
-def _schema(s: Json) -> Json:
+def _schema(s: Json, at: str) -> Json:
     keys = ("source", "nullable", "rule_severity", "min", "max", "allowed_values",
             "pattern", "min_length", "max_length")  # fmt: skip
     for c in s["columns"]:
@@ -152,11 +163,15 @@ def _schema(s: Json) -> Json:
         "primary_key": s["primary_key"] or None,
         "unique_keys": s["unique_keys"] or None,
         "normalize_columns": _omitted_as_none(
-            NormalizeColumnsConfig, s.get("normalize_columns")
+            NormalizeColumnsConfig,
+            s.get("normalize_columns"),
+            f"{at}.normalize_columns",
         ),
-        "mismatch": _omitted_as_none(SchemaMismatchConfig, s.get("mismatch")),
+        "mismatch": _omitted_as_none(
+            SchemaMismatchConfig, s.get("mismatch"), f"{at}.mismatch"
+        ),
         "schema_evolution": _omitted_as_none(
-            SchemaEvolutionConfig, s.get("schema_evolution")
+            SchemaEvolutionConfig, s.get("schema_evolution"), f"{at}.schema_evolution"
         ),
         "checks": s.get("checks"),
     }
@@ -187,11 +202,17 @@ def _entity(m: Json, named_local: bool) -> EntityConfig:
         "storage": _storage(src["storage"], named_local),
         "options": SourceOptions()
         if src.get("options") is None
-        else _omitted_as_none(SourceOptions, src["options"]),
+        else _omitted_as_none(
+            SourceOptions, src["options"], f"entities[{name}].source.options"
+        ),
         "cast_mode": src.get("cast_mode") or "strict",
         "source_ref": src.get("ref"),
         "resource": src.get("resource"),
-        "partitioning": _omitted_as_none(SourcePartitioning, src.get("partitioning")),
+        "partitioning": _omitted_as_none(
+            SourcePartitioning,
+            src.get("partitioning"),
+            f"entities[{name}].source.partitioning",
+        ),
     }
     sink = {
         "write_mode": write_mode,
@@ -242,7 +263,7 @@ def _entity(m: Json, named_local: bool) -> EntityConfig:
                 "min_rows_per_file": m.get("policy_min_rows_per_file"),
                 "rule_severity": m.get("policy_rule_severity"),
             },
-            "schema": _schema(m["schema"]),
+            "schema": _schema(m["schema"], f"entities[{name}].schema"),
             "pii": _pii(m),
         }
     )
@@ -352,6 +373,16 @@ def _replay_base(location: str, m: Json) -> Path:
     return Path(root) / "manifest.json"  # the run resolves against its parent
 
 
+def _check_spec(spec: str) -> None:
+    try:
+        supported = config_version(spec) <= FLOE_VERSION
+    except FloeConfigError:
+        supported = False
+    if not supported:
+        floe = f"{FLOE_VERSION[0]}.{FLOE_VERSION[1]}"
+        raise FloeConfigError(f"manifest spec_version={spec} is unsupported (newer than Floe {floe})", code="config_version")  # fmt: skip
+
+
 def load_manifest(location: str | Path) -> tuple[RootConfig, list[EntityConfig], Path]:
     """The run's config, the entities its lineage observes, and the path its relative paths resolve against."""
     location = str(location)
@@ -359,6 +390,8 @@ def load_manifest(location: str | Path) -> tuple[RootConfig, list[EntityConfig],
     try:
         m = json.loads(data.decode())
         spec = m["spec_version"]
+        # first: what only a newer Floe knows is not a malformed block
+        _check_spec(spec)
         entities = [_entity(e, _named_local(m)) for e in m["entities"]]
         report_base = m["report_base_uri"]
         workers = entity_workers(
@@ -371,13 +404,6 @@ def load_manifest(location: str | Path) -> tuple[RootConfig, list[EntityConfig],
         raise FloeConfigError(
             f"manifest parse error: {why}", code="config_invalid_value"
         ) from e
-    try:
-        supported = config_version(spec) <= FLOE_VERSION
-    except FloeConfigError:
-        supported = False
-    if not supported:
-        floe = f"{FLOE_VERSION[0]}.{FLOE_VERSION[1]}"
-        raise FloeConfigError(f"manifest spec_version={spec} is unsupported (newer than Floe {floe})", code="config_version")  # fmt: skip
     storages = _section(StoragesConfig, m, "storages", _storage_def)
     report, storages = _report(report_base, m.get("report_formatter"), storages)
     root = RootConfig(
