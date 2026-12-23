@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
-from dagster import AssetKey, AssetOut, Definitions, materialize, multi_asset
+from dagster import AssetKey, AssetOut, DagsterInstance, Definitions, materialize, multi_asset
 
 from floe_dagster.assets import (
     _count_files_with_rejections,
@@ -171,6 +171,20 @@ def test_a_run_without_events_reports_the_floe_run_id_it_used() -> None:
     ]
     digest = hashlib.sha1(b"hr__employees").hexdigest()[:16]
     assert accepted.metadata["run_id"].value == f"{result.run_id}_{digest}"
+
+
+def test_a_crashed_runs_output_is_logged_once() -> None:
+    class _Crashing(_NoopRunner):
+        def run_floe_entity(self, *args, **kwargs) -> RunResult:
+            event = {"schema": "floe.log.v1", "event": "entity_started", "run_id": "r1", "name": "employees"}
+            return RunResult(stdout=json.dumps(event), stderr="out of memory", exit_code=137)
+
+    assets, sources, _ = build_floe_asset_defs(manifest_path=str(FIXTURE), runner=_Crashing(), entities=["employees"])
+    instance = DagsterInstance.ephemeral()
+    result = materialize([*assets, *sources], raise_on_error=False, instance=instance)
+    messages = [r.user_message for r in instance.all_logs(result.run_id) if r.dagster_event is None]
+    assert messages.count("floe entity started run_id=r1 entity=employees") == 1
+    assert messages.count("floe stderr | out of memory") == 1
 
 
 def test_a_long_entity_name_keeps_the_floe_run_id_short(tmp_path) -> None:

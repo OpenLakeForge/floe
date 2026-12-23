@@ -356,22 +356,18 @@ def _for_run(execution: ManifestExecution, run: Any) -> ManifestExecution:
 
 
 def _parse_finished(context: Any, result: RunResult, execution: ManifestExecution, run_id: str | None):
+    events = parse_json_event_lines(result.stdout)
+    if not result.logged:
+        _log_floe_output(context, result.stdout, events)
+    if result.stderr.strip():
+        _log_floe_stderr(context, result.stderr)
     try:
-        events = parse_json_event_lines(result.stdout)
-        if not result.logged:
-            _log_floe_output(context, result.stdout, events)
-        if result.stderr.strip():
-            _log_floe_stderr(context, result.stderr)
         finished_event = last_run_finished(events)
         return parse_run_finished(
             finished_event,
             summary_uri_field=execution.result_contract.summary_uri_field,
         )
     except ValueError as exc:
-        if not result.logged:
-            _log_floe_output(context, result.stdout, [])
-        if result.stderr.strip():
-            _log_floe_stderr(context, result.stderr)
         context.log.warning(f"failed to parse Floe run events: {exc}")
         synthetic_status = result.status or ("success" if result.exit_code == 0 else "failed")
         return FloeRunFinished(
