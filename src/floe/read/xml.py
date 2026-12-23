@@ -173,7 +173,7 @@ def read_xml(
 
     def frame() -> pl.DataFrame:
         cols = zip(*target.rows, strict=True) if target.rows else [() for _ in names]
-        return pl.DataFrame({n: pl.Series(n, list(c), dtype=pl.String) for n, c in zip(names, cols)})
+        return pl.DataFrame({n: pl.Series(n, list(c), dtype=pl.String) for n, c in zip(names, cols, strict=True)})
 
     try:
         with path.open("rb") as handle:

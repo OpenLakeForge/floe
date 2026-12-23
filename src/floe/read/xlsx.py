@@ -76,4 +76,4 @@ def read_xlsx(path: Path, options: SourceOptions) -> pl.DataFrame:
             f"header_row={header_row} is outside sheet bounds in {path}",
         )
     names = _header(raw.row(header_idx))
-    return raw.slice(max(data_row - 1, 0)).rename(dict(zip(raw.columns, names)))
+    return raw.slice(max(data_row - 1, 0)).rename(dict(zip(raw.columns, names, strict=True)))

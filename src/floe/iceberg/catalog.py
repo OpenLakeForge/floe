@@ -374,7 +374,7 @@ def check_schema_matches(existing: Schema, expected: Schema, entity: str) -> Non
             f"(column count differs: existing={len(existing.fields)}, incoming={len(expected.fields)})",
             code="run_schema_evolution",
         )
-    for index, (old, new) in enumerate(zip(existing.fields, expected.fields)):
+    for index, (old, new) in enumerate(zip(existing.fields, expected.fields, strict=True)):
         if (old.name, old.required, old.field_type) != (
             new.name,
             new.required,

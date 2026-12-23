@@ -9,6 +9,7 @@ import json
 import os
 import sys
 import uuid
+from contextlib import suppress
 from pathlib import Path
 
 import pytest
@@ -33,10 +34,8 @@ def test_report_and_manifest_are_read_through_a_custom_path_style_endpoint(monke
     monkeypatch.setenv("AWS_S3_FORCE_PATH_STYLE", "true")
     monkeypatch.delenv("AWS_ENDPOINT_URL", raising=False)
     s3 = boto3.client("s3", endpoint_url=ENDPOINT, region_name="us-east-1")
-    try:
+    with suppress(s3.exceptions.BucketAlreadyOwnedByYou):
         s3.create_bucket(Bucket=BUCKET)
-    except s3.exceptions.BucketAlreadyOwnedByYou:
-        pass
     prefix = f"dagster-floe-it/{uuid.uuid4().hex}"
     report = {"run": {"status": "success"}, "entities": []}
     s3.put_object(Bucket=BUCKET, Key=f"{prefix}/run.summary.json", Body=json.dumps(report).encode())

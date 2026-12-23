@@ -9,6 +9,7 @@ Skipped unless `FLOE_GLUE_ENDPOINT` and `FLOE_S3_ENDPOINT` are set, e.g. both to
 
 import os
 import uuid
+from contextlib import suppress
 from pathlib import Path
 
 import boto3
@@ -57,10 +58,8 @@ def test_overwrite_then_append_lands_in_the_glue_database(tmp_path: Path, monkey
     monkeypatch.setenv("AWS_ENDPOINT_URL_GLUE", GLUE or "")
     database, prefix = f"floe_{uuid.uuid4().hex[:8]}", f"glue-it/{uuid.uuid4().hex[:8]}"
     s3 = boto3.client("s3", endpoint_url=S3, region_name="us-east-1")
-    try:
+    with suppress(s3.exceptions.BucketAlreadyOwnedByYou):
         s3.create_bucket(Bucket=BUCKET)
-    except s3.exceptions.BucketAlreadyOwnedByYou:
-        pass
     config = tmp_path / "floe.yml"
     for mode, rows in (("overwrite", "1\n2\n"), ("append", "3\n4\n5\n")):
         source = tmp_path / f"{mode}.csv"  # another file: the retry guard skips a re-appended batch
@@ -122,10 +121,8 @@ def test_domain_token_writes_each_domain_to_its_own_glue_database(
     monkeypatch.setenv("AWS_ENDPOINT_URL_GLUE", GLUE or "")
     database, prefix = f"floe_{uuid.uuid4().hex[:8]}", f"glue-it/{uuid.uuid4().hex[:8]}"
     s3 = boto3.client("s3", endpoint_url=S3, region_name="us-east-1")
-    try:
+    with suppress(s3.exceptions.BucketAlreadyOwnedByYou):
         s3.create_bucket(Bucket=BUCKET)
-    except s3.exceptions.BucketAlreadyOwnedByYou:
-        pass
     (tmp_path / "orders.csv").write_text("id\n1\n2\n")
     (tmp_path / "ledger.csv").write_text("id\n7\n")
     config = tmp_path / "floe.yml"

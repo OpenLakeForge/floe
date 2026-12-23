@@ -324,13 +324,13 @@ def read_json(
 
     def frame(rows: list[list[str | None]]) -> pl.DataFrame:
         cols = zip(*rows, strict=True) if rows else [() for _ in names]
-        return pl.DataFrame({n: pl.Series(n, list(c), dtype=pl.String) for n, c in zip(names, cols)})
+        return pl.DataFrame({n: pl.Series(n, list(c), dtype=pl.String) for n, c in zip(names, cols, strict=True)})
 
     exact = [decimal_type(c.column_type) is not None for c in columns]
     rows: list[list[str | None]] = []
     done = 0
     for where, value in json_records(path, mode) if records is None else records:
-        rows.append([_cell(value, p, n, cast_mode, where, e) for p, n, e in zip(plans, names, exact)])
+        rows.append([_cell(value, p, n, cast_mode, where, e) for p, n, e in zip(plans, names, exact, strict=True)])
         if len(rows) == chunk_rows:
             yield JsonChunk(done, frame(rows))
             done += len(rows)

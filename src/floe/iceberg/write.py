@@ -241,7 +241,7 @@ def _keys(table: Table, file: DataFile, key: Sequence[str]) -> Iterator[tuple[ob
         col.combine_chunks().cast(pa.float64()).view(pa.uint64()) if pa.types.is_floating(col.type) else col
         for col in (rows[c] for c in key)
     ]
-    yield from (k for k in zip(*(c.to_pylist() for c in columns)) if None not in k)
+    yield from (k for k in zip(*(c.to_pylist() for c in columns), strict=True) if None not in k)
 
 
 def _revalidate_unique(

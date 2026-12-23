@@ -884,7 +884,7 @@ def test_1154_rejected_parquet_spills_chunks_and_keeps_whole_file_indices(
     (tmp_path / "config.yml").write_text(PQ_CONFIG.format(severity="reject", mismatch=""))
     run_entity(parse_config(tmp_path / "config.yml").entities[0], tmp_path, "0.3")
     rejected = _rejected_parquet(tmp_path)
-    got = {(Path(u).name, i) for u, i in zip(rejected["__floe_source_uri"], rejected["__floe_row_index"])}
+    got = {(Path(u).name, i) for u, i in zip(rejected["__floe_source_uri"], rejected["__floe_row_index"], strict=True)}
     assert got == {("a.csv", 0), ("a.csv", 2), ("a.csv", 4), ("b.csv", 1)}
     assert {"rejected-0.ipc", "rejected-1.ipc", "rejected-2.ipc"} <= set(spilled)
 

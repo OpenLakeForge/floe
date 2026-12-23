@@ -126,7 +126,7 @@ LAYOUTS: dict[str, list[tuple[int, Transform[Any, Any]]]] = {
 
 
 def arrow(schema: pa.Schema, rows: list[tuple[Any, ...]]) -> pa.Table:
-    return pa.Table.from_pylist([dict(zip(schema.names, r)) for r in rows], schema)
+    return pa.Table.from_pylist([dict(zip(schema.names, r, strict=True)) for r in rows], schema)
 
 
 def read(table: Table) -> list[tuple[Any, ...]]:
