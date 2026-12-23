@@ -142,9 +142,7 @@ class DomainResourcesTests(unittest.TestCase):
         return runner.resources
 
     def _op(self, ctx: Any, entities: list[str]) -> FloeRunOperator:
-        return FloeRunOperator(
-            task_id="t", config_path="c.yml", entities=entities, manifest_context=ctx
-        )
+        return FloeRunOperator(task_id="t", config_path="c.yml", entities=entities, manifest_context=ctx)
 
     def test_domain_scoped_task_uses_domain_resources(self) -> None:
         ctx = _context(
@@ -174,17 +172,11 @@ class DomainResourcesTests(unittest.TestCase):
         self.assertEqual(self._spec_resources(self._op(ctx, ["c"])).cpu, "1")
 
     def test_entity_scope_ignores_domain_resources(self) -> None:
-        ctx = _context(
-            _manifest(
-                runner={"resources": {"cpu": "1"}, "domain_resources": {"sales": {"cpu": "4"}}}
-            )
-        )
+        ctx = _context(_manifest(runner={"resources": {"cpu": "1"}, "domain_resources": {"sales": {"cpu": "4"}}}))
         self.assertEqual(self._spec_resources(self._op(ctx, ["a"])).cpu, "1")
 
     def test_entity_scope_ignores_an_empty_domain_entry(self) -> None:
-        ctx = _context(
-            _manifest(runner={"resources": {"cpu": "1"}, "domain_resources": {"": {"cpu": "4"}}})
-        )
+        ctx = _context(_manifest(runner={"resources": {"cpu": "1"}, "domain_resources": {"": {"cpu": "4"}}}))
         self.assertEqual(self._spec_resources(self._op(ctx, ["a"])).cpu, "1")
 
 
@@ -197,9 +189,7 @@ class JobResourcesTests(unittest.TestCase):
 
     def _cpu(self, dag_id: str, entities: list[str], job_scope: str | None) -> str | None:
         ctx = _context(_manifest(runner={**self._RUNNER, "job_scope": job_scope}))
-        op = FloeRunOperator(
-            task_id="t", config_path="c.yml", entities=entities, manifest_context=ctx
-        )
+        op = FloeRunOperator(task_id="t", config_path="c.yml", entities=entities, manifest_context=ctx)
         with patch.object(FloeRunOperator, "dag_id", dag_id, create=True):  # no DAG to take it from
             _, runner = op._resolve_execution_contract()
         assert runner is not None and runner.resources is not None
@@ -231,9 +221,7 @@ class ResourcesByNameTests(unittest.TestCase):
         for key in ("domain_resources", "job_resources"):
             with (
                 self.subTest(key=key),
-                self.assertRaisesRegex(
-                    ValueError, rf"runners\.definitions\.\*\.{key}\.sales must be object or null"
-                ),
+                self.assertRaisesRegex(ValueError, rf"runners\.definitions\.\*\.{key}\.sales must be object or null"),
             ):
                 self._load(key, {"sales": "4"})
 
@@ -252,9 +240,7 @@ class JobScopeTests(unittest.TestCase):
 
     def test_domain_scope_is_one_task_per_domain(self) -> None:
         plan = plan_floe_tasks(_context(_manifest(runner={"job_scope": "domain"})))
-        self.assertEqual(
-            plan, [("floe_domain_sales_k8s", ["a", "b"]), ("floe_domain_hr_k8s", ["c"])]
-        )
+        self.assertEqual(plan, [("floe_domain_sales_k8s", ["a", "b"]), ("floe_domain_hr_k8s", ["c"])])
 
     def test_fallback_context_without_manifest_runs_one_task(self) -> None:
         ctx = build_dag_manifest_context_or_empty("missing.json", default_config_path="c.yml")

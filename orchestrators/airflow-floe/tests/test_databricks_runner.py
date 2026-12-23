@@ -61,9 +61,7 @@ class DatabricksRunnerTests(unittest.TestCase):
                 entities=["orders"],
             )
 
-        client.run_now.assert_called_once_with(
-            job_id=123, parameters=["floe", "run", "-c", "dbfs:/floe/config.yml"]
-        )
+        client.run_now.assert_called_once_with(job_id=123, parameters=["floe", "run", "-c", "dbfs:/floe/config.yml"])
         self.assertEqual(payload["schema"], "floe.airflow.run.v1")
         self.assertEqual(payload["status"], "success")
         self.assertEqual(payload["backend_type"], "databricks")
@@ -74,9 +72,7 @@ class DatabricksRunnerTests(unittest.TestCase):
             self.assertIsNone(payload[count], count)  # unknown, not 0
         self.assertNotIn("failure_reason", payload)
         self.assertEqual(payload["backend_metadata"]["job_id"], 123)
-        self.assertEqual(
-            payload["backend_metadata"]["run_page_url"], "https://adb.example.com/jobs/456"
-        )
+        self.assertEqual(payload["backend_metadata"]["run_page_url"], "https://adb.example.com/jobs/456")
 
     @patch.dict(os.environ, {"DATABRICKS_TOKEN": "token"}, clear=False)
     def test_failure_maps_to_failed_with_failure_reason(self) -> None:

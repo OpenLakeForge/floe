@@ -159,9 +159,7 @@ def build_k8s_job_spec(
     }
 
 
-def sized_for(
-    runner: ManifestRunnerDefinition, job_name: str | None, domain: str | None
-) -> ManifestRunnerDefinition:
+def sized_for(runner: ManifestRunnerDefinition, job_name: str | None, domain: str | None) -> ManifestRunnerDefinition:
     """`job_resources[job_name]`, else `domain_resources[domain]`, replaces `resources` wholesale."""
     sized = (runner.job_resources or {}).get(job_name) if job_name else None
     if sized is None and domain:  # no domain applies to an entity Job, not even a "" entry
@@ -421,9 +419,7 @@ def _job_names(jobs_api: Any, namespace: str, selector: str) -> list[str]:
     return [name for job in items if (name := _read(_read(job, "metadata", {}), "name", None))]
 
 
-def _delete_job_keeping_its_log(
-    core_api: Any, jobs_api: Any, job_name: str, namespace: str
-) -> None:
+def _delete_job_keeping_its_log(core_api: Any, jobs_api: Any, job_name: str, namespace: str) -> None:
     """Log the pod's state and log tail (best effort, short timeouts), then delete the Job anyway."""
     try:
         _log_stopped_job(
@@ -458,8 +454,7 @@ def _make_batch_client() -> Any:
         from kubernetes import config as k8s_config  # type: ignore[import]
     except ImportError as exc:
         raise ImportError(
-            "kubernetes Python package is required for kubernetes_job runner: "
-            "pip install kubernetes"
+            "kubernetes Python package is required for kubernetes_job runner: pip install kubernetes"
         ) from exc
     try:
         k8s_config.load_incluster_config()
@@ -473,8 +468,7 @@ def _make_core_client(batch_client: Any) -> Any:
         from kubernetes import client as k8s_client  # type: ignore[import]
     except ImportError as exc:
         raise ImportError(
-            "kubernetes Python package is required for kubernetes_job runner: "
-            "pip install kubernetes"
+            "kubernetes Python package is required for kubernetes_job runner: pip install kubernetes"
         ) from exc
     api_client = getattr(batch_client, "api_client", None)
     if api_client is not None:
@@ -500,11 +494,7 @@ def _collect_job_logs(
         if not items:
             return ""
         pod = items[0]
-        pod_name = (
-            pod.metadata.name
-            if hasattr(pod, "metadata")
-            else pod.get("metadata", {}).get("name", "")
-        )
+        pod_name = pod.metadata.name if hasattr(pod, "metadata") else pod.get("metadata", {}).get("name", "")
         if not pod_name:
             return ""
         logs = core_api.read_namespaced_pod_log(
@@ -515,9 +505,7 @@ def _collect_job_logs(
         return ""
 
 
-def _collect_pod_context(
-    core_api: Any, job_name: str, namespace: str, timeout: float | None = None
-) -> dict[str, Any]:
+def _collect_pod_context(core_api: Any, job_name: str, namespace: str, timeout: float | None = None) -> dict[str, Any]:
     try:
         pods = core_api.list_namespaced_pod(
             namespace=namespace, label_selector=f"floe-job={job_name}", _request_timeout=timeout

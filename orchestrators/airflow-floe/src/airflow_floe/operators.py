@@ -101,11 +101,7 @@ class FloeRunHook:
         args = [*_split_cmd(command)]
         args.extend(_render_tokens(execution.base_args, config_path, manifest_uri, run_id))
         if entities:
-            args.extend(
-                _render_entity_tokens(
-                    execution.per_entity_args, config_path, entities, manifest_uri, run_id
-                )
-            )
+            args.extend(_render_entity_tokens(execution.per_entity_args, config_path, entities, manifest_uri, run_id))
         return args
 
     def run(
@@ -192,9 +188,7 @@ class FloeRunHook:
             )
 
         run_finished = parse_run_finished(stdout_text)
-        summary_uri_field = (
-            execution.result_contract.summary_uri_field if execution is not None else "summary_uri"
-        )
+        summary_uri_field = execution.result_contract.summary_uri_field if execution is not None else "summary_uri"
         payload: dict[str, Any] = {
             "schema": "floe.airflow.run.v1",
             "run_id": run_finished["run_id"],
@@ -269,12 +263,8 @@ class FloeRunOperator(BaseOperator):  # pyright: ignore[reportGeneralTypeIssues]
             entities=self.entities,
             execution=execution,
             runner_definition=runner_definition,
-            manifest_uri=(
-                self.manifest_context.manifest_path if self.manifest_context is not None else None
-            ),
-            run_id=_floe_run_id(
-                context, getattr(self, "task_id", "")
-            ),  # the no-Airflow stub has no task_id
+            manifest_uri=(self.manifest_context.manifest_path if self.manifest_context is not None else None),
+            run_id=_floe_run_id(context, getattr(self, "task_id", "")),  # the no-Airflow stub has no task_id
             task_key=_task_instance_key(self, context),
             log_stdout=log_stdout,
             log_stderr=log_stderr,
@@ -300,9 +290,7 @@ class FloeRunOperator(BaseOperator):  # pyright: ignore[reportGeneralTypeIssues]
         execution = manifest.execution
         runners = manifest.runners
 
-        entity_names = (
-            self.entities if self.entities else list(self.manifest_context.entities_by_name.keys())
-        )
+        entity_names = self.entities if self.entities else list(self.manifest_context.entities_by_name.keys())
         requested_runner_names = set()
         domains = set()
         for entity_name in entity_names:
@@ -316,19 +304,14 @@ class FloeRunOperator(BaseOperator):  # pyright: ignore[reportGeneralTypeIssues]
             requested_runner_names.add(runners.default)
         if len(requested_runner_names) > 1:
             raise ValueError(
-                "multiple runner names are not supported in one FloeRunOperator call: "
-                f"{sorted(requested_runner_names)}"
+                f"multiple runner names are not supported in one FloeRunOperator call: {sorted(requested_runner_names)}"
             )
 
         runner_name = next(iter(requested_runner_names))
         runner_definition = runners.definitions.get(runner_name)
         if runner_definition is None:
             raise ValueError(f"runner '{runner_name}' not found in manifest.runners.definitions")
-        domain = (
-            next(iter(domains))
-            if runner_definition.job_scope == "domain" and len(domains) == 1
-            else None
-        )
+        domain = next(iter(domains)) if runner_definition.job_scope == "domain" and len(domains) == 1 else None
         runner_definition = sized_for(runner_definition, getattr(self, "dag_id", None), domain)
 
         return execution, runner_definition
@@ -401,19 +384,13 @@ def plan_floe_tasks(context: DagManifestContext) -> list[tuple[str, list[str]]]:
     return list(plan.items())
 
 
-def build_floe_tasks(
-    context: DagManifestContext, *, floe_cmd: str | None = None
-) -> list[FloeRunOperator]:
+def build_floe_tasks(context: DagManifestContext, *, floe_cmd: str | None = None) -> list[FloeRunOperator]:
     """Create the planned `FloeRunOperator`s; call it inside a DAG definition.
 
     Pass `max_active_tasks=orchestration_max_active_tasks(context)` to the DAG.
     """
-    if (
-        context.manifest is None
-    ):  # manifest failed to load: the `FLOE_CONFIG` fallback runs everything
-        return [
-            FloeRunOperator(task_id="run_floe", config_path=context.config_path, floe_cmd=floe_cmd)
-        ]
+    if context.manifest is None:  # manifest failed to load: the `FLOE_CONFIG` fallback runs everything
+        return [FloeRunOperator(task_id="run_floe", config_path=context.config_path, floe_cmd=floe_cmd)]
     return [
         FloeRunOperator(
             task_id=task_id,

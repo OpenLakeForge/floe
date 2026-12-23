@@ -23,9 +23,7 @@ def discover_manifest_dag_specs(
     if not directory.exists() or not directory.is_dir():
         return []
 
-    manifest_paths = sorted(
-        path.resolve() for path in directory.glob("*.manifest.json") if path.is_file()
-    )
+    manifest_paths = sorted(path.resolve() for path in directory.glob("*.manifest.json") if path.is_file())
 
     specs: list[ManifestDagSpec] = []
     used_ids: set[str] = set()
