@@ -7,7 +7,7 @@ import tempfile
 import types
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 
 def _install_airflow_stub() -> None:
@@ -411,6 +411,38 @@ class HookAndOperatorTests(unittest.TestCase):
                 outlet_event.extra["entity_report_file"],
                 str(base / "report" / "run-1" / "orders" / "run.json"),
             )
+
+    def test_run_totals_reach_an_asset_event_only_when_the_task_ran_one_entity(self) -> None:
+        payload = {
+            "run_id": "run-1",
+            "status": "success",
+            "accepted": 8,
+            "rejected": 2,
+            "warnings": 1,
+            "errors": 0,
+            "summary_uri": "s3://bucket/report/run.summary.json",  # remote: not read
+        }
+        totals = ("accepted_total", "rejected_total", "warnings_total", "errors_total")
+        for names, expected in (
+            (["orders"], (8, 2, 1, 0)),
+            (["orders", "customers"], (None, None, None, None)),
+        ):
+            for selected in (names, None):  # None runs every entity of the manifest
+                with self.subTest(names=names, selected=selected):
+                    context = MagicMock()
+                    context.entities_by_name = {n: MagicMock() for n in names}
+                    context.assets_by_entity = {n: n for n in names}
+                    events = {n: MagicMock() for n in names}
+                    operator = FloeRunOperator(
+                        task_id="run_floe",
+                        config_path="/cfg.yml",
+                        entities=selected,
+                        manifest_context=context,
+                    )
+                    operator._emit_asset_events(payload, {"outlet_events": events})
+                    for event in events.values():
+                        self.assertEqual(tuple(event.extra[t] for t in totals), expected)
+                        self.assertEqual(event.extra["run_id"], "run-1")
 
 
 class ManifestRoutingTests(unittest.TestCase):

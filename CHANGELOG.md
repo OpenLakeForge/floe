@@ -2,6 +2,10 @@
 
 All notable changes to Floe are documented in this file.
 
+## v1.8.1 (unreleased)
+
+- **airflow-floe:** a task that runs several entities no longer publishes the whole run's counts on each entity's asset event; without a readable run summary they are null (#1688). A `databricks_job` run reports its counts as null instead of 0, so the counts in the `floe.airflow.run.v1` payload can now be null.
+
 ## v1.8.0
 
 Floe 1.8 accepts configs with `version:` up to `"1.8"` and generates manifests with `spec_version: "1.8"`; use
