@@ -101,7 +101,7 @@ entities:
       URIs are `abfss://<container>@<account>.dfs.core.windows.net/...`. See [ADLS](../storages/adls.md).
     - `gcs`: `bucket` (required), `prefix`, `endpoint` (a fake-gcs-server-style service).
       URIs are `gs://<bucket>/...`. See [GCS](../storages/gcs.md).
-  - `floe maintain`, `floe manifest generate`, and `floe manifest replay` support `adls` and `gcs`.
+  - `floe maintain`, `floe manifest generate`, and `floe run --manifest` support `adls` and `gcs`.
     Iceberg merges and compaction on GCS are unsupported.
   - Iceberg accepted sinks support `s3`, `gcs`, and `adls`. Catalog `warehouse_storage` accepts `s3`
     and `gcs`; Delta is refused on `adls` and `gcs`.
