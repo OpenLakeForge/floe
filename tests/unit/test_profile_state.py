@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+import floe
 from floe._cli import main
 from floe.config.parse import parse_config
 from floe.config.profile import apply_profile, parse_profile
@@ -67,6 +68,27 @@ def test_two_profiles_with_different_prefixes_use_different_state(tmp_path: Path
     bob = uri(tmp_path, profile(tmp_path, "bob", "bob/state"))
     assert alice == f"local://{tmp_path}/alice/state/.floe/state/d/orders/state.json"
     assert bob == f"local://{tmp_path}/bob/state/.floe/state/d/orders/state.json"
+
+
+def test_state_functions_read_the_profile_state_block(tmp_path: Path) -> None:
+    cfg, prof = str(config(tmp_path)), str(profile(tmp_path, "alice", "alice/state"))
+    (tmp_path / "in").mkdir()
+    (tmp_path / "in/a.csv").write_text("id\n1\n")
+    floe.run(cfg, profile_path=prof)
+    found = floe.inspect_entity_state(cfg, "orders", profile_path=prof)
+    assert found["path_local"] == f"{tmp_path}/alice/state/.floe/state/d/orders/state.json"
+    assert list(found["state"]["files"]) == [f"local://{tmp_path}/in/a.csv"]
+    assert floe.inspect_entity_state(cfg, "orders")["state"] is None  # without the profile, beside the source
+    assert floe.reset_entity_state(cfg, "orders") is False
+    assert floe.reset_entity_state(cfg, "orders", profile_path=prof) is True
+    assert floe.inspect_entity_state(cfg, "orders", profile_path=prof)["state"] is None
+
+
+def test_state_functions_take_profile_vars(tmp_path: Path) -> None:
+    cfg = config(tmp_path)
+    cfg.write_text(cfg.read_text().replace("./in", '"{{ROOT}}/in"'))
+    found = floe.inspect_entity_state(str(cfg), "orders", profile_vars={"ROOT": "landing"})
+    assert found["path_local"] == f"{tmp_path}/landing/in/.floe/state/d/orders/state.json"
 
 
 def test_a_relative_entity_state_path_is_the_tail(tmp_path: Path) -> None:

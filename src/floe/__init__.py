@@ -306,16 +306,23 @@ def extract_config_env_vars(config_path: str) -> dict[str, str]:
     return _env_vars(Path(config_path))
 
 
-def _state(config_path: str, entity_name: str) -> tuple[str, str, str, StorageClient]:
+def _state(
+    config_path: str, entity_name: str, profile_vars: dict[str, str] | None, profile_path: str | None
+) -> tuple[str, str, str, StorageClient]:
     clear_storage_clients()
-    path, root = load_project(config_path, None, check_runners=False)
+    path, root = load_project(config_path, _profile(profile_path, profile_vars), check_runners=False)
     [entity] = _run.select_entities(root, [entity_name])
     uri, client = state_uri(entity, normalize_local_path(path.parent), root.storages)
     return entity.name, entity.incremental_mode, uri, client
 
 
-def inspect_entity_state(config_path: str, entity_name: str) -> dict[str, Any]:
-    name, mode, uri, client = _state(config_path, entity_name)
+def inspect_entity_state(
+    config_path: str,
+    entity_name: str,
+    profile_vars: dict[str, str] | None = None,
+    profile_path: str | None = None,
+) -> dict[str, Any]:
+    name, mode, uri, client = _state(config_path, entity_name, profile_vars, profile_path)
     state = read_state(client, uri, name)
     return {
         "entity_name": name,
@@ -326,8 +333,13 @@ def inspect_entity_state(config_path: str, entity_name: str) -> dict[str, Any]:
     }
 
 
-def reset_entity_state(config_path: str, entity_name: str) -> bool:
-    name, _, uri, client = _state(config_path, entity_name)
+def reset_entity_state(
+    config_path: str,
+    entity_name: str,
+    profile_vars: dict[str, str] | None = None,
+    profile_path: str | None = None,
+) -> bool:
+    name, _, uri, client = _state(config_path, entity_name, profile_vars, profile_path)
     return reset(client, uri, name)
 
 

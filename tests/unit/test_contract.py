@@ -106,7 +106,7 @@ FROZEN_PARAMS: dict[str, tuple[str, ...]] = {
     ),
     "clear_observer": (),
     "extract_config_env_vars": ("config_path",),
-    "inspect_entity_state": ("config_path", "entity_name"),
+    "inspect_entity_state": ("config_path", "entity_name", "profile_vars", "profile_path"),
     "load_config": ("config_path",),
     "maintain_table": ("table", "storage", "older_than_days", "retain_last", "orphan_delay_days", "dry_run"),
     "maintain": (
@@ -121,7 +121,7 @@ FROZEN_PARAMS: dict[str, tuple[str, ...]] = {
         "compact",
         "experimental",
     ),
-    "reset_entity_state": ("config_path", "entity_name"),
+    "reset_entity_state": ("config_path", "entity_name", "profile_vars", "profile_path"),
     "run": (
         "config_path",
         "entities",
