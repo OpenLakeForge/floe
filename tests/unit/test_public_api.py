@@ -1,9 +1,9 @@
 """Ported from `crates/floe-python/tests/test_floe.py`: the public `floe` API (`_floe.pyi`)."""
 
 import shutil
+import typing
 from collections.abc import Callable
 from pathlib import Path
-from typing import cast
 
 import pytest
 
@@ -311,7 +311,7 @@ def test_an_invalid_profile_gives_the_same_error_for_a_path_and_a_str(tmp_path: 
     profile = tmp_path / "bad.yml"
     profile.write_text("a: [1\n")
     messages: list[str] = []
-    for path in (str(profile), cast("str", profile)):  # typed `str`, but a `Path` works too
+    for path in (str(profile), typing.cast("str", profile)):  # typed `str`, but a `Path` works too
         with pytest.raises(floe.FloeConfigError) as err:
             floe.validate(VALID_CONFIG, profile_path=path)
         messages.append(str(err.value))
