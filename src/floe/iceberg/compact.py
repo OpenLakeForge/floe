@@ -139,7 +139,7 @@ def compact(table: Table, con: duckdb.DuckDBPyConnection) -> dict[str, int]:
             f"iceberg compaction wrote {sum(f.record_count for f in new)} rows, expected {live and live[0]}; nothing was committed",
             code="run_commit_failed",
         )
-    with run_error("iceberg compaction commit failed"):
+    with run_error("iceberg compaction commit failed", code="run_commit_failed"):
         table.refresh()  # the head may have moved: its manifests are the ones carried over
         tx = table.transaction()
         rewrite = _RewriteFiles(Operation.OVERWRITE, tx, table.io, snapshot_properties={"floe.maintenance": "compact"})

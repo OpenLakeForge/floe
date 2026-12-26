@@ -117,8 +117,9 @@ def test_a_merge_racing_the_compaction_fails_it(
             merge_scd1(con, other, reader((3, "m")), ["id"])
 
     before_commit(monkeypatch, table, merge)
-    with open_duckdb(definition) as con, pytest.raises(FloeRunError, match="compaction commit failed"):
+    with open_duckdb(definition) as con, pytest.raises(FloeRunError, match="compaction commit failed") as err:
         compact(table, con)
+    assert err.value.code == "run_commit_failed"
     table.refresh()
     assert (3, "m") in rows(table) and files(table)[1] > 0
 
