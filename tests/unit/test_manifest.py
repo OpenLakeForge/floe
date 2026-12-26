@@ -73,6 +73,18 @@ def test_literal_pii_hash_key_is_refused(
     assert "${ENV_VAR}" in err
 
 
+@pytest.mark.parametrize("output", ["a-directory", ".", "config.yml/m.json"])
+def test_an_output_that_cannot_be_written_is_a_clean_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], output: str
+) -> None:
+    (tmp_path / "a-directory").mkdir()
+    monkeypatch.chdir(tmp_path)
+    assert generate(tmp_path, monkeypatch, "-o", output) == 1
+    [line] = capsys.readouterr().err.splitlines()
+    assert line.startswith(f"Error: failed to write manifest at {output}: ")
+    assert sorted(p.name for p in tmp_path.rglob("*")) == ["a-directory", "config.yml"]
+
+
 def test_an_unsupported_remote_output_spelling_is_refused(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

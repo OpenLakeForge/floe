@@ -3,6 +3,7 @@ import json
 import os
 import re
 import sys
+from contextlib import suppress
 from dataclasses import asdict, is_dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -295,10 +296,16 @@ def _manifest(args: argparse.Namespace) -> int:
         write_object(args.output, text.encode())
     else:
         out = Path(args.output)
-        out.parent.mkdir(parents=True, exist_ok=True)
-        tmp = out.with_name(f".{out.name}.tmp")
-        tmp.write_text(text)
-        tmp.replace(out)
+        tmp = out.parent / f".{out.name}.tmp"  # not `with_name`: it refuses `.` and `/`
+        try:
+            out.parent.mkdir(parents=True, exist_ok=True)
+            tmp.write_text(text)
+            tmp.replace(out)
+        except OSError as e:
+            with suppress(OSError):
+                tmp.unlink()
+            why = f"{e.strerror} (os error {e.errno})"
+            raise FloeIoError(f"failed to write manifest at {args.output}: {why}", code="io_write_error") from e
     print(f"Manifest written: {args.output}")
     return 0
 
