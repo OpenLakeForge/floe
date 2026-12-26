@@ -1,4 +1,5 @@
 import pytest
+import requests
 
 from floe_dagster.databricks_client import FLOE_SETTINGS_VERSION, DatabricksJobsClient, DatabricksJobSpec
 
@@ -202,3 +203,65 @@ def test_databricks_client_cancels_a_run_and_survives_a_refusal(caplog) -> None:
     client.cancel_run(88)
     assert calls == [("POST", "https://adb.example.com/api/2.1/jobs/runs/cancel", {"run_id": 88})]
     assert "could not cancel Databricks run 88" in caplog.text
+
+
+def _http_error(status: int) -> requests.HTTPError:
+    response = requests.Response()
+    response.status_code = status
+    return requests.HTTPError(f"{status} for url", response=response)
+
+
+def _poll(monkeypatch, *answers: dict | Exception, timeout_seconds: int = 60):
+    """Polls a run whose status reads give `answers` in turn; returns the result and how many were read."""
+    left = list(answers)
+    clock = [0.0]
+    monkeypatch.setattr("floe_dagster.databricks_client.time.monotonic", lambda: clock[0])
+    monkeypatch.setattr(
+        "floe_dagster.databricks_client.time.sleep", lambda seconds: clock.__setitem__(0, clock[0] + seconds)
+    )
+
+    class Http:
+        def request(self, method, url, *, headers=None, json_body=None, timeout_seconds=None):
+            answer = left.pop(0)
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+
+    client = DatabricksJobsClient(http_client=Http(), workspace_url="https://adb.example.com", oauth_bearer_token="t")
+    try:
+        result = client.poll_run_to_terminal(run_id=88, poll_interval_seconds=10, timeout_seconds=timeout_seconds)
+    except OSError as exc:
+        result = exc
+    return result, len(answers) - len(left)
+
+
+_RUNNING = {"state": {"life_cycle_state": "RUNNING"}}
+_DONE = {"state": {"life_cycle_state": "TERMINATED", "result_state": "SUCCESS"}}
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        _http_error(503),
+        _http_error(429),
+        requests.ConnectionError("reset"),
+        requests.ReadTimeout("slow"),
+        requests.exceptions.ChunkedEncodingError("cut off"),
+    ],
+    ids=["503", "429", "dropped", "read timeout", "cut off"],
+)
+def test_a_failed_status_read_is_retried(monkeypatch, caplog, error: Exception) -> None:
+    result, reads = _poll(monkeypatch, _RUNNING, error, _DONE)
+    assert (result.result_state, reads) == ("SUCCESS", 3)
+    assert f"retrying the status read of Databricks run 88: {error}" in caplog.text
+
+
+@pytest.mark.parametrize("status", [401, 403, 404])
+def test_a_refused_status_read_is_not_retried(monkeypatch, status: int) -> None:
+    error = _http_error(status)
+    assert _poll(monkeypatch, _RUNNING, error, _DONE) == (error, 2)
+
+
+def test_a_status_read_is_retried_until_the_timeout(monkeypatch) -> None:
+    errors = [_http_error(503) for _ in range(9)]
+    assert _poll(monkeypatch, *errors, timeout_seconds=30) == (errors[3], 4)  # at 0, 10, 20 and 30 s

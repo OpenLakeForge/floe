@@ -126,7 +126,17 @@ class DatabricksJobsClient:
     ) -> DatabricksRunResult:
         deadline = time.monotonic() + timeout_seconds
         while True:
-            run = self._call("GET", "/api/2.1/jobs/runs/get", {"run_id": run_id})
+            try:
+                run = self._call("GET", "/api/2.1/jobs/runs/get", {"run_id": run_id})
+            except OSError as exc:  # any `requests` error; one with a response is an HTTP status
+                # one failed read says nothing about the run: failing here would cancel a healthy one
+                status = getattr(getattr(exc, "response", None), "status_code", None)
+                refused = status is not None and status != 429 and status < 500
+                if refused or time.monotonic() >= deadline:
+                    raise
+                _log.warning("retrying the status read of Databricks run %s: %s", run_id, exc)
+                time.sleep(max(1, poll_interval_seconds))
+                continue
             state = run.get("state") or {}
             life_cycle_state = str(state.get("life_cycle_state") or "")
             result_state = state.get("result_state")
