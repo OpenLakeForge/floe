@@ -59,6 +59,7 @@ class FileFinishedEvent(TypedDict):
     entity: str
     input: str
     status: str
+    skip_reason: NotRequired[str]
     rows: int
     accepted: int
     rejected: int
@@ -81,6 +82,7 @@ class EntityFinishedEvent(TypedDict):
     name: str
     status: str
     files: int
+    files_skipped: int
     rows: int
     accepted: int
     rejected: int
@@ -98,13 +100,16 @@ class RunFinishedEvent(TypedDict):
     status: str
     exit_code: int
     files: int
+    files_skipped: int
     rows: int
     accepted: int
     rejected: int
     warnings: int
     errors: int
     summary_uri: str | None
+    report_base: str
     report_write_ms: int
+    entity_report_uris: dict[str, str]
     ts_ms: int
 
 

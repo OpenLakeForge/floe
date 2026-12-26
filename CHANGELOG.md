@@ -17,6 +17,7 @@ All notable changes to Floe are documented in this file.
 - `floe validate` and `floe manifest generate` now refuse a path that is not in its storage, such as `s3://other/in` on a storage with `bucket: lake` (#1732). Only the run did, and a `gs://` or `abfss://` path on an S3 storage became a key named `gs://...` in the bucket.
 - A manifest records `sink.archive` on the source's storage (#1732). When the source was not on `storages.default`, `floe run --manifest` wrote the output and then failed on the archive.
 - **airflow-floe:** a `kubernetes_job` task retries a status read that fails with a 429, a 5xx or a dropped connection, until the timeout (#1687). It used to delete the running Job and fail the task.
+- The typed run events (`floe.RunFinishedEvent` and the others) declare every field a run sends (#1738): `files_skipped`, `report_base`, `entity_report_uris` and `skip_reason` were missing, so a type checker refused code that read them.
 - **dagster-floe:** a crashed run reports the run id Floe logged, so its report files can be found (#1742). It used to report the Kubernetes Job name, and a domain run with a custom runner reported Dagster's run id.
 - A JSON or XML column read from a nested `source`, such as `{name: user_id, source: user.id}`, is no longer null when the file also has an undeclared top-level field with the column's name (#1684).
 - A large config is parsed about five times faster (#1723), with the same values and error messages.
