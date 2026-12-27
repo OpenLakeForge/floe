@@ -214,7 +214,7 @@ lists the missing and extra columns, values the declared type does not cast and
 nulls in `nullable: false` columns, each with its class (`breaking`, `loosening`,
 `additive`), and exits non-zero on a breaking one. Under `cast_mode: coerce` a
 value that does not cast is reported only as a null in a `nullable: false`
-column, never on a nullable one. XML entities are not supported yet (#1621).
+column, never on a nullable one.
 Then reproduce it with a scratch run. Also run an older sample against the unedited contract, from a
 fresh scratch directory, and keep its report as the baseline. Then classify the
 change:
