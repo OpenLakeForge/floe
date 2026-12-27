@@ -648,7 +648,7 @@ def test_the_circuit_opens_once_when_entities_post_from_threads(
     assert capsys.readouterr().err.count("disabled for this run") == 1
 
 
-def test_a_run_names_its_glue_tables_from_the_catalogs_of_the_config(
+def test_a_run_names_its_datasets_from_the_catalogs_and_storages_of_the_config(
     server: Server, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     import floe
@@ -665,3 +665,4 @@ def test_a_run_names_its_glue_tables_from_the_catalogs_of_the_config(
     monkeypatch.setattr("floe.lineage.observer.run", one_entity)
     assert cli_run(tmp_path, monkeypatch, server.url, "orders.csv", template) == 1
     assert [o["name"] for b in server.bodies for o in b["outputs"]] == ["silver.orders"]
+    assert [i["namespace"] for b in server.bodies for i in b["inputs"]] == ["s3://b"]

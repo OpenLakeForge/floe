@@ -18,7 +18,7 @@ from typing import IO, Any
 from urllib.parse import urlsplit
 
 from floe.config.project import LineageConfig, RootConfig
-from floe.config.storage import CatalogsConfig
+from floe.config.storage import CatalogsConfig, StoragesConfig
 from floe.config.types import EntityConfig
 from floe.config.validate import validate_config
 from floe.errors import FloeError
@@ -132,9 +132,10 @@ class OpenLineageObserver:
         entities: Sequence[EntityConfig],
         config_path: str,
         catalogs: CatalogsConfig | None = None,
+        storages: StoragesConfig | None = None,
     ) -> None:
         self.config = config
-        self.events = EventBuilder(config, entities, config_path, catalogs)
+        self.events = EventBuilder(config, entities, config_path, catalogs, storages)
         path = (config.endpoint or "").strip() or "api/v1/lineage"
         self.url = f"{config.url.rstrip('/')}/{path.lstrip('/')}"
         secret = config.api_key.get_secret_value() if config.api_key else None
@@ -274,7 +275,7 @@ def run_with_lineage(
     config_uri: str | None = None,
 ) -> RunOutcome:
     """`run`, posting OpenLineage events when the config has a `lineage` block."""
-    lineage = OpenLineageObserver(root.lineage, observed, job, root.catalogs) if root.lineage else None
+    lineage = OpenLineageObserver(root.lineage, observed, job, root.catalogs, root.storages) if root.lineage else None
 
     def observe(event: dict[str, Any]) -> None:
         try:
