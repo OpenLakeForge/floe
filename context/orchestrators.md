@@ -22,8 +22,6 @@ the identical change to both copies.
 framework code: none of them imports Dagster or Airflow. When you fix one, check the other connector for the
 same bug. Sharing them is planned in #1680.
 
-Airflow 1.0 assessment and build plan: [airflow-1.0-plan.md](airflow-1.0-plan.md).
-
 ---
 
 ## The Manifest

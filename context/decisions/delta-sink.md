@@ -238,7 +238,7 @@ takes a `RecordBatchReader` source, accepts `commit_properties` (custom metadata
 changed 0 rows and wrote 0 files. Parenthesise each `IS DISTINCT FROM`: without parentheses delta-rs failed in type
 coercion. A 2M-row source into a 10M-row table (one file) took 4.5 s with a 1466 MB peak; it has `streamed_exec`,
 `max_spill_size` and `max_temp_directory_size` knobs, not tuned here. SCD2 (closing and inserting versions) was not
-tried: the sub-issue must prototype it first. This is the same decision `merge-delegated-to-sink.md` recorded for Rust
+tried: the sub-issue must prototype it first. The Rust core made the same decision
 (Delta merges through the library).
 
 ## Q7. ADLS and GCS

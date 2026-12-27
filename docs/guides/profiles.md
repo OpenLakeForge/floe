@@ -559,26 +559,3 @@ execution:
 
 Existing profiles that already say `strategy: parallel` for Dagster now also run the entities of a
 `domain` Job in parallel inside its `floe run`.
-
-## Hardening assessment and plan
-
-Current profile feature gaps and fixes:
-
-1. **No standalone profile validation path** — previously `floe validate` always
-   required a config. Fixed by allowing `floe validate --profile <file>` to parse
-   and validate an `EnvironmentProfile` by itself.
-2. **Environment-specific catalogs forced into shared configs** — catalog targets
-   are often environment-specific. Fixed by adding `profile.catalogs` and applying
-   it as an invocation-scoped replacement for config-level `catalogs`.
-3. **Partial profile validation only** — profile parsing rejected unknown keys and
-   checked runner/variable basics, but catalog duplicates/default references had
-   no profile-level guard. Fixed with profile catalog validation.
-4. **Validation order inconsistency** — manifest generation validated the config
-   before loading the profile, so profile-provided catalogs could not satisfy
-   catalog bindings. Fixed by loading the profile first and passing profile
-   catalogs into config validation.
-5. **Remaining hardening work** — profile paths are local-only while config supports URI resolution,
-   and profile catalog validation cannot fully verify `warehouse_storage` without
-   a config. Future work should reuse config URI
-   resolution for profile loading, and add a combined validation report that
-   clearly separates profile-only errors from config/profile integration errors.
