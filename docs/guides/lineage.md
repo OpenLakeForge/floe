@@ -25,7 +25,7 @@ lineage:
 | `url`          | yes      | Base URL of the OpenLineage-compatible endpoint |
 | `endpoint`     | no       | Path joined to `url` for POST requests (default: `api/v1/lineage`) |
 | `namespace`    | yes      | OpenLineage namespace used for job identity |
-| `dataset_namespace` | no   | Namespace for accepted Iceberg output datasets; defaults to `namespace` |
+| `dataset_namespace` | no   | Namespace for Iceberg output datasets, accepted and rejected; defaults to `namespace` |
 | `api_key`      | no       | Bearer token for the `Authorization` header. `${VAR}` reads it from environment variable `VAR` at run time; if `VAR` is unset or empty, no key is sent. When `api_key` is not set at all, Floe falls back to the `OPENLINEAGE_API_KEY` environment variable at run time. |
 | `allow_plain_http_api_key` | no | `true` sends the key over plain `http://` to a non-loopback host (default: `false`; see below) |
 | `timeout_secs` | no       | HTTP request timeout in seconds (default: `5`) |
@@ -89,8 +89,10 @@ lineage:
   dataset_namespace: iceberg    # catalog-service dataset namespace
 ```
 
-`dataset_namespace` governs the accepted Iceberg output dataset; source and
-non-Iceberg sink datasets retain their physical storage namespaces.
+`dataset_namespace` governs the Iceberg output datasets, accepted and rejected; source and
+non-Iceberg sink datasets retain their physical storage namespaces. An Iceberg dataset is named
+`<namespace>.<table>` after the table the run writes, with the Glue database in place of the namespace
+on a Glue catalog (see [Table location](../sinks/iceberg.md#table-location)).
 
 | Floe lifecycle        | OpenLineage event type | Notes                                                                  |
 |-----------------------|------------------------|------------------------------------------------------------------------|

@@ -1,9 +1,10 @@
 """Storage and catalog definitions, ported from `config/parse.rs` (`parse_storages`, `parse_catalogs_with_context`)."""
 
-from typing import Literal
+from typing import Literal, NamedTuple
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
+from floe.config.types import NO_ICEBERG, EntityConfig, catalog_ident
 from floe.config.yaml import (
     get_string,
     opt_bool,
@@ -67,6 +68,31 @@ class CatalogDefinition(_Model):
 class CatalogsConfig(_Model):
     default: str | None
     definitions: list[CatalogDefinition]
+
+
+class IcebergName(NamedTuple):
+    catalog: CatalogDefinition | None  # None: the reference is unknown, which validation refuses
+    folder: str  # the namespace part of a table location
+    namespace: str  # where the table is: the Glue database when there is one, else `folder`
+    table: str
+
+
+def iceberg_name(
+    catalogs: CatalogsConfig | None, entity: EntityConfig, kind: Literal["accepted", "rejected"]
+) -> IcebergName:
+    """The table an Iceberg sink writes. A rejected sink's table defaults to `<entity>_rejected`."""
+    sink = entity.sink.accepted if kind == "accepted" else entity.sink.rejected
+    options = (sink and sink.iceberg) or NO_ICEBERG
+    name = options.catalog or (catalogs and catalogs.default)
+    catalog = next((c for c in (catalogs.definitions if catalogs else []) if c.name == name), None)
+    # what `{domain}` in the database stands for (validated: set when the database has the token)
+    scope = options.namespace or entity.domain
+    database = catalog and catalog.database
+    if database is not None:
+        database = database.replace("{domain}", catalog_ident(scope or ""))
+    folder = catalog_ident(scope or database or "default")
+    table = catalog_ident(options.table or (entity.name if kind == "accepted" else f"{entity.name}_rejected"))
+    return IcebergName(catalog, folder, folder if database is None else database, table)
 
 
 def _items(value: object, context: str) -> tuple[Hash, list[object]]:
