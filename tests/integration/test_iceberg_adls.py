@@ -2,21 +2,36 @@
 
 Skipped unless `FLOE_AZURITE_ENDPOINT` is set (the `object-stores` job), e.g. `http://127.0.0.1:10000/devstoreaccount1`;
 the container is `FLOE_AZURITE_CONTAINER` (default `warehouse`) and the key `AZURE_STORAGE_ACCOUNT_KEY` (Azurite's
-public dev key when unset). There is no catalog: the FileIO is built from the props `_open_catalog` hands PyIceberg.
+public dev key when unset). The FileIO is built from the props `_open_catalog` hands PyIceberg; the run that writes a
+table uses it with an in-process catalog, so no REST catalog is covered here.
 """
+
+# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportUntypedBaseClass=false
+# ^ the in-process catalog comes from a unit test module that pyright does not find
 
 import base64
 import hashlib
 import hmac
 import os
+import sys
 import urllib.error
 import urllib.request
 import uuid
 from datetime import UTC, datetime
+from pathlib import Path
 
 import pytest
 from pyiceberg.io import FileIO, load_file_io
+from pyiceberg.partitioning import PartitionSpec
+from pyiceberg.schema import Schema
+from pyiceberg.table import Table
 
+sys.path.insert(0, str(Path(__file__).parents[1] / "unit/run"))  # the Iceberg catalog stub's module
+from test_run_iceberg import (  # pyright: ignore[reportMissingImports] -- a unit test module, put on the path above
+    LocalCatalog,
+)
+
+import floe
 from floe.config.storage import CatalogDefinition, StorageDefinition
 from floe.iceberg.catalog import (
     _duckdb_setup,  # pyright: ignore[reportPrivateUsage] -- the secret statement is what is under test
@@ -139,3 +154,69 @@ def test_duckdb_reaches_azurite_through_the_connection_string_secret(
     uri = f"azure://{CONTAINER}/floe-it/{uuid.uuid4().hex}.parquet"
     con.execute(f"COPY (SELECT 1 AS id, 'a' AS name) TO '{uri}' (FORMAT parquet)")
     assert con.execute(f"SELECT id, name FROM read_parquet('{uri}')").fetchall() == [(1, "a")]
+
+
+class AdlsCatalog(LocalCatalog):
+    """Tables at the location Floe asks for, read and written through the FileIO it configures."""
+
+    def __init__(self, io: FileIO) -> None:
+        super().__init__(Path())
+        self.io = io
+
+    def create_table(
+        self,
+        identifier: tuple[str, str],
+        schema: Schema,
+        location: str | None,
+        partition_spec: PartitionSpec,
+    ) -> Table:
+        table = super().create_table(identifier, schema, location, partition_spec)
+        table.metadata = table.metadata.model_copy(update={"location": location})
+        table.io = self.io
+        return table
+
+
+def test_a_run_writes_and_reads_a_table_on_an_adls_warehouse_storage(
+    storage: StorageDefinition, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    prefix = f"floe-it/{uuid.uuid4().hex}"
+    root = azure_store(storage).resolve_uri(prefix)
+    catalog = AdlsCatalog(floe_file_io(storage, monkeypatch, root))
+    monkeypatch.setattr("floe.iceberg.sink.open_catalog", lambda *_: catalog)  # pyright: ignore[reportUnknownLambdaType] -- stub
+    config = """\
+version: "0.3"
+storages:
+  default: local
+  definitions:
+    - {{name: local, type: local}}
+    - {{name: lake, type: adls, account: {account}, container: {container}, endpoint: "{endpoint}"}}
+catalogs:
+  default: rest
+  definitions:
+    - {{name: rest, type: rest, uri: "http://localhost:1", warehouse_storage: lake, warehouse_prefix: "{prefix}"}}
+entities:
+  - name: orders
+    source: {{format: csv, path: in}}
+    sink:
+      write_mode: {mode}
+      accepted: {{format: iceberg, path: out, iceberg: {{namespace: sales}}}}
+    policy: {{severity: warn}}
+    schema: {{columns: [{{name: id, type: int64}}, {{name: name, type: string}}]}}
+report: {{path: report}}
+"""
+    names = {"account": ACCOUNT, "container": CONTAINER, "endpoint": ENDPOINT, "prefix": prefix}
+    (tmp_path / "in").mkdir()
+
+    def run(mode: str, rows: str) -> list[tuple[int, str]]:
+        (tmp_path / "in/orders.csv").write_text(f"id;name\n{rows}")
+        (tmp_path / "floe.yml").write_text(config.format(mode=mode, **names))
+        assert floe.run(str(tmp_path / "floe.yml")).summary["run"]["status"] == "success"
+        found = catalog.load_table(("sales", "orders")).scan().to_arrow().to_pylist()
+        return sorted((row["id"], row["name"]) for row in found)
+
+    assert run("overwrite", "1;a\n2;b\n") == [(1, "a"), (2, "b")]
+    assert run("append", "3;c\n") == [(1, "a"), (2, "b"), (3, "c")]
+    assert run("overwrite", "4;d\n") == [(4, "d")]
+    table = catalog.load_table(("sales", "orders"))
+    assert table.location() == f"{root}/sales/orders"
+    assert all(t.file.file_path.startswith(f"{root}/sales/orders/data/") for t in table.scan().plan_files())
