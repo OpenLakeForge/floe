@@ -24,7 +24,7 @@ from floe.report.summary import (
     run_dir,
     run_domain,
     write_entity_report,
-    write_reports,
+    write_summary,
 )
 from floe.run.entity import EntityRun, run_entity
 from floe.run.events import Emitter, Observer
@@ -263,7 +263,7 @@ def run(  # noqa: PLR0915 -- older than the limit, see #1679
             local=root.local,
         )
         writing = time.monotonic()
-        write_reports(summary, [], client)
+        write_summary(summary, client)
         report_write_ms = int((time.monotonic() - writing) * 1000)
     # an interrupt too (BaseException): its running entities are left "unknown"
     except BaseException as err:
