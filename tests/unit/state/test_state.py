@@ -11,7 +11,6 @@ from botocore.stub import Stubber
 import floe.state as state_mod
 from floe.errors import FloeConfigError, FloeRunError
 from floe.state import (
-    SCHEMA_V1,
     SCHEMA_V2,
     Claim,
     EntityState,
@@ -66,20 +65,12 @@ def test_read_state_returns_none_when_missing(tmp_path: Path) -> None:
     assert read_state(LocalClient(), str(tmp_path / "missing/state.json"), "x") is None
 
 
-def test_v1_state_is_upgraded_and_claims_dropped(tmp_path: Path) -> None:
-    uri, client = str(tmp_path / "state.json"), LocalClient()
-    doc = {
-        "schema": SCHEMA_V1,
-        "entity": "sales",
-        "updated_at": None,
-        "files": {"a": {"processed_at": "t", "size": None, "mtime": None}},
-        "claims": {"b": asdict_claim()},
-    }
-    client.write_conditional(uri, None, json.dumps(doc).encode())
-    state = read_state(client, uri, "sales")
-    expected = EntityState("sales", None, {"a": FileState("t", None, None)}, {})
-    assert state == expected
-    assert json.loads(dump_state(expected))["schema"] == SCHEMA_V2
+def test_a_v1_state_file_is_refused() -> None:
+    v1 = "floe.state.file-ingest.v1"
+    with pytest.raises(FloeConfigError) as e:
+        parse_state("sales", json.dumps({"schema": v1, "entity": "sales", "files": {}}).encode())
+    assert e.value.code == "config_invalid_value"
+    assert str(e.value) == f"entity.name=sales state schema mismatch: expected {SCHEMA_V2}, got {v1}"
 
 
 def test_omitted_optional_fields_default_to_none(tmp_path: Path) -> None:
@@ -93,16 +84,6 @@ def test_omitted_optional_fields_default_to_none(tmp_path: Path) -> None:
     client.write_conditional(uri, None, json.dumps(doc).encode())
     expected = EntityState("sales", None, {"a": FileState("t")}, {"b": Claim("r", "a", "e")})
     assert read_state(client, uri, "sales") == expected
-
-
-def asdict_claim() -> dict[str, object]:
-    return {
-        "run_id": "r",
-        "acquired_at": "a",
-        "expires_at": "e",
-        "size": 1,
-        "mtime": None,
-    }
 
 
 def test_reads_state_written_by_rust_0_7() -> None:
@@ -128,7 +109,7 @@ def test_reads_state_written_by_rust_0_7() -> None:
     [
         (
             {"schema": "bad", "entity": "sales", "updated_at": None},
-            f"entity.name=sales state schema mismatch: expected {SCHEMA_V1} or {SCHEMA_V2}, got bad",
+            f"entity.name=sales state schema mismatch: expected {SCHEMA_V2}, got bad",
         ),
         (
             {"schema": SCHEMA_V2, "entity": "other", "updated_at": None},

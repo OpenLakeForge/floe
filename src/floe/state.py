@@ -13,7 +13,6 @@ from floe.errors import FloeConfigError, FloeRunError
 from floe.storage.inputs import InputFile
 from floe.storage.types import StorageClient
 
-SCHEMA_V1 = "floe.state.file-ingest.v1"
 SCHEMA_V2 = "floe.state.file-ingest.v2"
 CAS_RETRIES = 8
 _BASE_BACKOFF_MS = 50
@@ -93,16 +92,16 @@ def parse_state(entity: str, body: bytes) -> EntityState:
             doc["entity"],
             doc.get("updated_at"),
             {k: FileState(**v) for k, v in doc.get("files", {}).items()},
-            {k: Claim(**v) for k, v in doc.get("claims", {}).items()} if schema != SCHEMA_V1 else {},
+            {k: Claim(**v) for k, v in doc.get("claims", {}).items()},
             doc.get("watermark"),
             doc.get("pruned_before"),
             doc.get("binding"),
         )
     except (ValueError, KeyError, TypeError, AttributeError) as e:
         raise FloeConfigError(f"entity.name={entity} invalid state file: {e}", code="config_invalid_value") from e
-    if schema not in (SCHEMA_V1, SCHEMA_V2):
+    if schema != SCHEMA_V2:
         raise FloeConfigError(
-            f"entity.name={entity} state schema mismatch: expected {SCHEMA_V1} or {SCHEMA_V2}, got {schema}",
+            f"entity.name={entity} state schema mismatch: expected {SCHEMA_V2}, got {schema}",
             code="config_invalid_value",
         )
     if state.pruned_before is not None:  # compared as an ISO date string
