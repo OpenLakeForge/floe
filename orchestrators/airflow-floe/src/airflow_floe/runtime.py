@@ -9,16 +9,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import unquote, urlparse
 
-try:
-    from airflow.sdk import Asset  # pyright: ignore[reportAssignmentType] -- the fallback class below stands in for it
-except Exception:  # pragma: no cover - fallback for local unit tests without Airflow
-
-    @dataclass
-    class Asset:  # type: ignore[override]
-        name: str
-        uri: str
-        group: str | None = None
-
+from airflow.sdk import Asset
 
 from .manifest import AirflowManifest, ManifestEntity, load_manifest
 

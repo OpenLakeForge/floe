@@ -7,7 +7,5 @@ extend-exclude = ["src/airflow_floe/databricks_client.py", "src/airflow_floe/k8s
 "src/airflow_floe/manifest.py" = ["TRY004"]
 # Best-effort Kubernetes cleanup and status reads must never mask the run's own error.
 "src/airflow_floe/kubernetes_runner.py" = ["BLE001", "S110"]
-# Importing Airflow can fail in many ways; the fallback stub keeps the package importable without it.
-"src/airflow_floe/{operators,runtime}.py" = ["BLE001"]
 # Nested with-blocks keep the patched environment visible apart from the assertion context.
 "tests/test_databricks_runner.py" = ["SIM117"]

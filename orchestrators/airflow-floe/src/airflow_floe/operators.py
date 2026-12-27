@@ -14,6 +14,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
+from airflow.sdk import BaseOperator
+
 from .databricks_runner import run_databricks_job
 from .kubernetes_runner import run_kubernetes_job, sized_for
 from .manifest import ManifestExecution, ManifestRunnerDefinition
@@ -24,16 +26,6 @@ from .runtime import (
     parse_run_finished,
     summary_entities_by_name,
 )
-
-try:
-    from airflow.models.baseoperator import BaseOperator  # pyright: ignore[reportMissingImports] -- Airflow 3 re-exports it through a lazy deprecation shim pyright cannot follow
-except Exception:  # pragma: no cover - fallback for local unit tests without Airflow
-
-    class BaseOperator:  # type: ignore[override]
-        template_fields: tuple[str, ...] = ()
-
-        def __init__(self, *args: Any, **kwargs: Any) -> None:
-            del args, kwargs
 
 
 def _split_cmd(command: str) -> list[str]:
