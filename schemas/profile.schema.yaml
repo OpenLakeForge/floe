@@ -39,6 +39,16 @@ properties:
 
   catalogs:
     $ref: "#/$defs/catalogs"
+    description: >
+      Environment-specific catalog definitions for Iceberg and Delta sinks.
+      When provided with a main config, the profile catalogs block replaces the
+      config-level catalogs block for that command invocation.
+    properties:
+      definitions:
+        items:
+          properties:
+            name:
+              pattern: \S
 
   validation:
     $ref: "#/$defs/profile_validation"
@@ -461,39 +471,43 @@ $defs:
     type: object
     additionalProperties: false
     required:
-      - definitions
-    description: >
-      Environment-specific catalog definitions for Iceberg and Delta sinks.
-      When provided with a main config, the profile catalogs block replaces the
-      config-level catalogs block for that command invocation.
+    - definitions
     properties:
       default:
-        type: [string, 'null']
+        type:
+        - string
+        - 'null'
         description: Default catalog name used when entity sinks omit a catalog.
       definitions:
         type: array
-        minItems: 1
         items:
-          $ref: "#/$defs/catalog_definition"
+          $ref: '#/$defs/catalog_definition'
+        minItems: 1
 
   catalog_definition:
     type: object
     additionalProperties: false
     required:
-      - name
-      - type
+    - name
+    - type
     properties:
       name:
         type: string
-        pattern: '\S'
       type:
         type: string
-        enum: [glue, rest, unity]
+        enum:
+        - glue
+        - rest
+        - unity
       warehouse_storage:
-        type: string
+        type:
+        - string
+        - 'null'
         description: Optional storage definition name used as the catalog warehouse root.
       warehouse_prefix:
-        type: string
+        type:
+        - string
+        - 'null'
         description: Optional path prefix under the warehouse storage.
       region:
         type: string
@@ -502,20 +516,32 @@ $defs:
         type: string
         description: Glue database; required when type is glue. "{domain}" expands per entity to its iceberg namespace or domain.
       create_database_if_missing:
-        type: boolean
+        type:
+        - boolean
+        - 'null'
       allow_takeover:
-        type: boolean
+        type:
+        - boolean
+        - 'null'
       uri:
         type: string
         description: REST catalog URI; required when type is rest.
       credential:
-        type: string
+        type:
+        - string
+        - 'null'
       warehouse:
-        type: string
+        type:
+        - string
+        - 'null'
       oauth2_server_uri:
-        type: string
+        type:
+        - string
+        - 'null'
       scope:
-        type: string
+        type:
+        - string
+        - 'null'
       host:
         type: string
         description: Unity Catalog host; required when type is unity.
@@ -529,26 +555,35 @@ $defs:
         type: string
         description: Unity authentication token or substituted secret.
       create_schema_if_missing:
-        type: boolean
+        type:
+        - boolean
+        - 'null'
     allOf:
-      - if:
-          properties:
-            type:
-              const: glue
-        then:
-          required: [region, database]
-      - if:
-          properties:
-            type:
-              const: rest
-        then:
-          required: [uri]
-      - if:
-          properties:
-            type:
-              const: unity
-        then:
-          required: [host, catalog, schema, token]
+    - if:
+        properties:
+          type:
+            const: glue
+      then:
+        required:
+        - region
+        - database
+    - if:
+        properties:
+          type:
+            const: rest
+      then:
+        required:
+        - uri
+    - if:
+        properties:
+          type:
+            const: unity
+      then:
+        required:
+        - host
+        - catalog
+        - schema
+        - token
 
   profile_validation:
     type: object

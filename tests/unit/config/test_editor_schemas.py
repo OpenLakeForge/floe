@@ -2,6 +2,9 @@
 
 import dataclasses
 import json
+import shutil
+import subprocess
+import sys
 from itertools import zip_longest
 from pathlib import Path
 from typing import Any, TypeAlias
@@ -485,7 +488,7 @@ ACCEPTED: dict[str, list[str]] = {
     "profile": [
         "profile: {variables: {B: x, A: '${B}/y', C: '$${B} $ {'}}",
         "profile: {storages: {default: a, definitions: [{name: a, type: local}]}, report: {storage: a}}",
-        "profile: {catalogs: {default: null, definitions: [{name: r, type: rest, uri: u}]}}",
+        "profile: {catalogs: {default: null, definitions: [{name: r, type: rest, uri: u, warehouse: null, scope: null}]}}",
         "profile: {lineage: {url: 'https://lineage.example', namespace: floe}}",
     ],
     "local": runner(
@@ -586,10 +589,39 @@ def test_the_schema_has_every_config_field(model: type[Any]) -> None:
 
 
 @pytest.mark.parametrize("name", SCHEMAS)
-def test_every_copy_of_a_definition_is_the_same(name: str) -> None:
-    """The cases above check a rule on one document; the other schemas hold copies of it."""
+def test_a_schema_is_valid(name: str) -> None:
     Draft202012Validator.check_schema(SCHEMAS[name].schema)
-    original, copies = SCHEMAS["project"].schema["$defs"], SCHEMAS[name].schema["$defs"]
-    different = {key for key in original.keys() & copies.keys() if original[key] != copies[key]}
-    # a profile's catalogs are parsed on their own: only there must a name not be blank
-    assert different == ({"catalogs", "catalog_definition"} if name == "profile" else set())
+
+
+def sync(root: Path, *args: str) -> tuple[int, str]:
+    script = [sys.executable, str(root / "scripts/sync_schemas.py"), *args]
+    result = subprocess.run(script, check=False, capture_output=True, text=True)
+    return result.returncode, result.stdout + result.stderr
+
+
+def test_every_copy_of_a_definition_is_the_same() -> None:
+    """The cases above check a rule on one document; the other schemas hold copies of it."""
+    assert sync(ROOT, "--check") == (0, "")
+
+
+def test_the_sync_script_updates_a_copy(tmp_path: Path) -> None:
+    for folder in ("schemas", "scripts"):
+        shutil.copytree(ROOT / folder, tmp_path / folder)
+    project, entity = (tmp_path / f"schemas/{name}.schema.yaml" for name in ("project", "entity"))
+    before = entity.read_text()
+    entity.write_text(before.replace("    minItems: 1\n", "    minItems: 2\n"))
+    assert entity.read_text() != before
+    stale = "entity.schema.yaml differs from project.schema.yaml: run scripts/sync_schemas.py\n"
+    assert sync(tmp_path, "--check") == (1, stale)
+    assert sync(tmp_path) == (0, "updated entity.schema.yaml\n")
+    assert entity.read_text() == before
+
+    # a shared definition that now uses a new one
+    old = "  entity_state:\n    type: object\n"
+    assert old in before
+    project.write_text(
+        project.read_text().replace(old, f"{old}    $ref: '#/$defs/new'\n") + "  new:\n    minProperties: 1\n"
+    )
+    assert sync(tmp_path)[0] == 0
+    assert entity.read_text().endswith("  new:\n    minProperties: 1\n")
+    assert sync(tmp_path, "--check") == (0, "")
