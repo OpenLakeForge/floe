@@ -23,14 +23,15 @@ Current model:
   `remote` extra; AWS default credential chain).
 - One Dagster job per manifest (stable job names).
 - Multi-manifest loading (`*.manifest.json`) with collision checks.
-- Local runner (`local_process`) support.
+- `local_process`, `kubernetes_job` and `databricks_job` runners.
 - `execution.defaults.env` and `execution.defaults.workdir` support.
 - Floe quality outcomes exposed as Dagster native Asset Checks (`cast_error`, `not_null`, `unique`, `schema_mismatch`, `file_status`) from Floe reports.
 
 ## Install
 
 Prereqs:
-- Floe 0.8.3 or newer, 0.9 for a 0.9 manifest, 0.10 for a 0.10 manifest, 1.0 for a 1.0 manifest, 1.1 for a 1.1 manifest, 1.2 for a 1.2 manifest, 1.3 for a 1.3 manifest, 1.4 for a 1.4 manifest, 1.5 for a 1.5 manifest, 1.6 for a 1.6 manifest, 1.7 for a 1.7 manifest, 1.8 for a 1.8 manifest (`pip install floe-python`, **or** Docker with the `ghcr.io/openlakeforge/floe` image).
+- Floe 0.8.3 or newer, and at least the version that generated the manifest: see
+  [Supported Floe versions](#supported-floe-versions) (`pip install floe-python`, **or** Docker with the `ghcr.io/openlakeforge/floe` image).
 - A `databricks_job` runner needs the Floe installed on the cluster to accept `floe run --env` (Floe 1.4.0 or newer):
   the connector passes the Dagster lineage parent with it, and an older Floe rejects the flag, so every run fails.
   Upgrade the cluster's Floe before the connector.
@@ -38,7 +39,7 @@ Prereqs:
 
 ```bash
 pip install dagster-floe
-pip install "dagster-floe[floe]"   # also installs floe-python>=1.8,<2 for the in-process runner
+pip install "dagster-floe[floe]"   # also installs floe-python, for the in-process runner
 ```
 
 ## Supported Floe versions
@@ -241,7 +242,7 @@ When a run fails, the step failure's metadata adds what `run.failure.json` says:
 
 ## Notes
 
-- This connector does **not** parse YAML directly; it consumes Floe manifests (`spec_version` `0.8`, `0.9`, `0.10`, `1.0`, `1.1`, `1.2`, `1.3`, `1.4`, `1.5`, `1.6`, `1.7` or `1.8`), read from a file or built by `floe.build_manifest` in config mode.
+- This connector does **not** parse YAML directly; it consumes Floe manifests (see [Supported Floe versions](#supported-floe-versions)), read from a file or built by `floe.build_manifest` in config mode.
 - Connector logic lives under `src/floe_dagster/`; local wiring for demo lives in `example/definitions.py`.
 - For local development without an installed `floe` command, you can point `LocalRunner` to a custom command, e.g.:
   - `LocalRunner("python -m floe")`
@@ -251,9 +252,7 @@ When a run fails, the step failure's metadata adds what `run.failure.json` says:
 
 ## What Is Not Implemented Yet
 
-- Kubernetes/ECS runner adapters.
-- Cloud summary loading (`s3://`, `gs://`, `abfs://`).
-- Single-process multi-entity fan-out execution mode.
+- An ECS runner.
 
 ## Releasing
 

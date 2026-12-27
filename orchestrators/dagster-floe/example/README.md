@@ -10,7 +10,7 @@ invalid so you can verify rejected asset metadata in the Dagster UI.
 |---|---|
 | Asset lineage graph | `employees_source`, `orders_source`, `invoices_source` appear as **external** (grey/cloud) nodes upstream of each job asset |
 | `employees_source` metadata | Shows `format: csv` and `dagster/uri` pointing to `in/hr/employees.csv` |
-| After materialising employees | `employees_rejected` asset page shows `rejection_rate`, `dagster/uri` (rejected sink path), `files_with_rejections`, `dominant_rejection_reason` |
+| After materialising employees | `hr/rejected/employees` asset page shows `rejection_rate`, `dagster/uri` (rejected sink path), `files_with_rejections`, `dominant_rejection_reason` |
 
 ## Prerequisites
 
@@ -50,7 +50,7 @@ Dagster UI opens at **http://localhost:3000**.
 2. Wait for the run to finish (it will succeed even though some rows are
    rejected — `policy.severity: reject` routes bad rows to the sink without
    failing the job).
-3. Click **Assets** → `hr/employees_rejected`.
+3. Click **Assets** → `hr/rejected/employees`.
 4. In the **Metadata** panel you should see:
 
    | Key | Example value |
@@ -62,7 +62,7 @@ Dagster UI opens at **http://localhost:3000**.
    | `dominant_rejection_reason` | `cast_error` or `not_null` |
 
 5. Repeat for **Sales** job (`floe_mfv1_dagster_sales_job`) and inspect
-   `sales/orders_rejected` and `sales/invoices_rejected`.
+   `sales/rejected/orders` and `sales/rejected/invoices`.
 
 ## Input data
 
