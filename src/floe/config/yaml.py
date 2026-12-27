@@ -70,7 +70,7 @@ def _build(node: Node, active: tuple[int, ...] = ()) -> object:
     for key_node, value_node in cast("list[tuple[Node, Node]]", node.value):
         key = _build(key_node, active)
         if isinstance(key, (list, dict)):
-            raise FloeError("unsupported complex mapping key", code="config_invalid_yaml")
+            raise FloeConfigError("unsupported complex mapping key", code="config_invalid_yaml")
         value = _build(value_node, active)
         # yaml-rust2 keeps `true`, `1`, `1.0`, `1.00` apart. ponytail: `result` still merges `true` and `1`
         identity = (type(key), key_node.value if isinstance(key, float) else key)
@@ -80,7 +80,7 @@ def _build(node: Node, active: tuple[int, ...] = ()) -> object:
             mark = value_node.end_mark if collection else value_node.start_mark
             back = int(collection and bool(value_node.flow_style))
             where = _where(mark.line, mark.column - back)
-            raise FloeError(f"duplicated key {key!r} in mapping {where}", code="config_duplicate")
+            raise FloeConfigError(f"duplicated key {key!r} in mapping {where}", code="config_duplicate")
         seen.add(identity)
         result[key] = value
     return result
@@ -118,9 +118,9 @@ def parse_yaml(text: str) -> list[object]:
         problem = e.problem or ""
         mark = e.problem_mark
         where = _where(mark.line, mark.column) if mark else ""
-        raise FloeError(f"{context}{problem} {where}".strip(), code="config_invalid_yaml") from e
+        raise FloeConfigError(f"{context}{problem} {where}".strip(), code="config_invalid_yaml") from e
     except yaml.YAMLError as e:
-        raise FloeError(str(e), code="config_invalid_yaml") from e
+        raise FloeConfigError(str(e), code="config_invalid_yaml") from e
 
 
 def load_single_doc(path: Path) -> object:

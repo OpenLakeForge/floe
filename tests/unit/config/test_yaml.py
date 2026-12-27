@@ -234,6 +234,14 @@ def test_yaml_errors_carry_a_code(tmp_path: Path, content: str, code: str) -> No
     assert err.value.code == code
 
 
+# a duplicate key, a list as a key, a syntax error, and a character YAML forbids
+@pytest.mark.parametrize("text", ["a: 1\na: 2\n", "? [a]\n: b\n", "a: [1\n", "a: \x01\n"])
+def test_invalid_yaml_is_a_config_error(text: str) -> None:
+    with pytest.raises(FloeConfigError) as err:
+        parse_yaml(text)
+    assert str(err.value.code).startswith("config_")
+
+
 def test_a_missing_file_is_an_io_read_error(tmp_path: Path) -> None:
     with pytest.raises(FloeIoError) as err:
         load_yaml(tmp_path / "missing.yml")

@@ -1,6 +1,7 @@
 """Ported from `crates/floe-python/tests/test_floe.py`: the public `floe` API (`_floe.pyi`)."""
 
 import shutil
+import typing
 from collections.abc import Callable
 from pathlib import Path
 
@@ -304,6 +305,18 @@ def test_inspection_and_state_api_do_not_require_a_runner_profile(
         "execution: {runner: {type: local}, runners: {large: {}}}\n"
     )
     floe.validate(config, profile_path=str(profile))
+
+
+def test_an_invalid_profile_gives_the_same_error_for_a_path_and_a_str(tmp_path: Path) -> None:
+    profile = tmp_path / "bad.yml"
+    profile.write_text("a: [1\n")
+    messages: list[str] = []
+    for path in (str(profile), typing.cast("str", profile)):  # typed `str`, but a `Path` works too
+        with pytest.raises(floe.FloeConfigError) as err:
+            floe.validate(VALID_CONFIG, profile_path=path)
+        messages.append(str(err.value))
+    assert messages[0] == messages[1]
+    assert messages[0].startswith(f'failed to load profile "{profile}": ')
 
 
 def test_1100_state_calls_do_not_reuse_a_client_built_for_an_earlier_endpoint(
