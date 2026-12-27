@@ -19,7 +19,7 @@ Config fields follow the models in `src/floe/config/` (`types.py`, `project.py`,
 Resolved fields such as entity IDs, config file lists and resolved incoming
 paths are not YAML inputs. The regression suite checks the model field coverage.
 
-The project schema supports legacy full configs and config 0.3 project roots.
+The project schema supports a full config in one file and, from `version: "0.3"`, a project root with includes.
 An inline entity can inherit from its declared domain. Included entity files
 receive their domain from assembly and supply their own name and schema columns.
 Domain defaults and named sources can be partial, because Floe merges them before
@@ -49,6 +49,8 @@ For the VS Code YAML extension, example schema associations are:
 ```
 
 Adapt the document paths to your project. Run
-`python3 scripts/test_config_schema.py` to check all four schemas, their internal
-references, Rust model fields and checked-in project examples. CI runs these
-checks when schemas or example configurations change.
+`uv run python scripts/test_config_schema.py` to check the five schemas, their internal
+references, the config model fields and the checked-in project examples, and
+`uv run pytest tests/unit/config/test_editor_schemas.py` to check that every config Floe
+accepts under `conformance/` and `example/` passes its schema. CI runs both when a schema
+or an example changes.

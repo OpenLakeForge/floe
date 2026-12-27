@@ -119,10 +119,10 @@ allOf:
 properties:
   version:
     type: string
-    pattern: '^\+?0+\.\+?0*[1-8](?![\s\S])'
-    description: Minimum Floe release the config targets, as numeric major.minor (e.g. "0.8"), with optional
-      leading plus signs and zeroes. It must not be newer than this Floe release (0.8); 0.1 to 0.3 keep their
-      config semantics.
+    pattern: '^\+?(?:0+\.\+?0*[1-9]|0*[1-9][0-9]*\.\+?[0-9])[0-9]*(?![\s\S])'
+    description: Minimum Floe release the config targets, as numeric major.minor (e.g. "1.8"), with optional
+      leading plus signs and zeroes. Floe refuses a version newer than its own; 0.1 to 0.3 keep their config
+      semantics.
   metadata:
     $ref: '#/$defs/project_metadata'
   storages:
@@ -408,7 +408,6 @@ $defs:
         enum:
         - csv
         - tsv
-        - fixed
         - parquet
         - json
         - xlsx
@@ -639,7 +638,7 @@ $defs:
               format:
                 enum:
                 - parquet
-                - iceberg
+                - delta
             required:
             - format
       then:
@@ -680,16 +679,9 @@ $defs:
     type: object
     additionalProperties: false
     not:
-      anyOf:
-      - required:
-        - delta
-        - iceberg
-      - required:
-        - delta
-        - duckdb
-      - required:
-        - iceberg
-        - duckdb
+      required:
+      - delta
+      - iceberg
     properties:
       format:
         type: string
@@ -697,7 +689,6 @@ $defs:
         - parquet
         - delta
         - iceberg
-        - duckdb
       path:
         type:
         - string
@@ -736,8 +727,6 @@ $defs:
         $ref: '#/$defs/iceberg'
       delta:
         $ref: '#/$defs/delta'
-      duckdb:
-        $ref: '#/$defs/duckdb'
       partition_by:
         uniqueItems: true
         description: Entries must be unique; this catches exact repeats only, Rust also compares trimmed values.
@@ -805,35 +794,6 @@ $defs:
     - if:
         required:
         - format
-        - duckdb
-        properties:
-          format:
-            const: duckdb
-          duckdb:
-            required:
-            - connection
-            properties:
-              connection:
-                type: string
-                pattern: '^\s*md:'
-      then:
-        not:
-          anyOf:
-          - required:
-            - storage
-            properties:
-              storage:
-                not:
-                  type: 'null'
-          - required:
-            - filesystem
-            properties:
-              filesystem:
-                not:
-                  type: 'null'
-    - if:
-        required:
-        - format
         - partition_by
         properties:
           partition_by:
@@ -866,14 +826,6 @@ $defs:
         properties:
           format:
             const: delta
-    - if:
-        required:
-        - format
-        - duckdb
-      then:
-        properties:
-          format:
-            const: duckdb
   merge:
     type: object
     additionalProperties: false
@@ -950,28 +902,6 @@ $defs:
         - string
         - 'null'
       table:
-        type:
-        - string
-        - 'null'
-  duckdb:
-    type: object
-    additionalProperties: false
-    properties:
-      table:
-        type: string
-        pattern: \S
-      schema:
-        type:
-        - string
-        - 'null'
-      connection:
-        type:
-        - string
-        - 'null'
-        anyOf:
-        - pattern: '^\s*md:'
-        - pattern: ^\s*$
-      token:
         type:
         - string
         - 'null'
@@ -1384,7 +1314,7 @@ $defs:
         - 'null'
       type:
         type: string
-        pattern: ^[_-]*(?:[sS][_-]*[tT][_-]*[rR][_-]*[iI][_-]*[nN][_-]*[gG][_-]*|[sS][_-]*[tT][_-]*[rR][_-]*|[tT][_-]*[eE][_-]*[xX][_-]*[tT][_-]*|[bB][_-]*[oO][_-]*[oO][_-]*[lL][_-]*[eE][_-]*[aA][_-]*[nN][_-]*|[bB][_-]*[oO][_-]*[oO][_-]*[lL][_-]*|[iI][_-]*[nN][_-]*[tT][_-]*8[_-]*|[iI][_-]*[nN][_-]*[tT][_-]*1[_-]*6[_-]*|[iI][_-]*[nN][_-]*[tT][_-]*3[_-]*2[_-]*|[iI][_-]*[nN][_-]*[tT][_-]*6[_-]*4[_-]*|[iI][_-]*[nN][_-]*[tT][_-]*|[iI][_-]*[nN][_-]*[tT][_-]*[eE][_-]*[gG][_-]*[eE][_-]*[rR][_-]*|[lL][_-]*[oO][_-]*[nN][_-]*[gG][_-]*|[uU][_-]*[iI][_-]*[nN][_-]*[tT][_-]*8[_-]*|[uU][_-]*[iI][_-]*[nN][_-]*[tT][_-]*1[_-]*6[_-]*|[uU][_-]*[iI][_-]*[nN][_-]*[tT][_-]*3[_-]*2[_-]*|[uU][_-]*[iI][_-]*[nN][_-]*[tT][_-]*6[_-]*4[_-]*|[fF][_-]*[lL][_-]*[oO][_-]*[aA][_-]*[tT][_-]*3[_-]*2[_-]*|[fF][_-]*[lL][_-]*[oO][_-]*[aA][_-]*[tT][_-]*6[_-]*4[_-]*|[fF][_-]*[lL][_-]*[oO][_-]*[aA][_-]*[tT][_-]*|[dD][_-]*[oO][_-]*[uU][_-]*[bB][_-]*[lL][_-]*[eE][_-]*|[nN][_-]*[uU][_-]*[mM][_-]*[bB][_-]*[eE][_-]*[rR][_-]*|[dD][_-]*[eE][_-]*[cC][_-]*[iI][_-]*[mM][_-]*[aA][_-]*[lL][_-]*|[dD][_-]*[aA][_-]*[tT][_-]*[eE][_-]*|[dD][_-]*[aA][_-]*[tT][_-]*[eE][_-]*[tT][_-]*[iI][_-]*[mM][_-]*[eE][_-]*|[tT][_-]*[iI][_-]*[mM][_-]*[eE][_-]*[sS][_-]*[tT][_-]*[aA][_-]*[mM][_-]*[pP][_-]*|[tT][_-]*[iI][_-]*[mM][_-]*[eE][_-]*)$
+        pattern: ^(?:[dD][eE][cC][iI][mM][aA][lL]\(\s*0*(?:[1-9]|[12][0-9]|3[0-8])\s*,\s*[0-9]+\s*\)|[_-]*(?:[sS][_-]*[tT][_-]*[rR][_-]*[iI][_-]*[nN][_-]*[gG][_-]*|[sS][_-]*[tT][_-]*[rR][_-]*|[tT][_-]*[eE][_-]*[xX][_-]*[tT][_-]*|[bB][_-]*[oO][_-]*[oO][_-]*[lL][_-]*[eE][_-]*[aA][_-]*[nN][_-]*|[bB][_-]*[oO][_-]*[oO][_-]*[lL][_-]*|[iI][_-]*[nN][_-]*[tT][_-]*8[_-]*|[iI][_-]*[nN][_-]*[tT][_-]*1[_-]*6[_-]*|[iI][_-]*[nN][_-]*[tT][_-]*3[_-]*2[_-]*|[iI][_-]*[nN][_-]*[tT][_-]*6[_-]*4[_-]*|[iI][_-]*[nN][_-]*[tT][_-]*|[iI][_-]*[nN][_-]*[tT][_-]*[eE][_-]*[gG][_-]*[eE][_-]*[rR][_-]*|[lL][_-]*[oO][_-]*[nN][_-]*[gG][_-]*|[uU][_-]*[iI][_-]*[nN][_-]*[tT][_-]*8[_-]*|[uU][_-]*[iI][_-]*[nN][_-]*[tT][_-]*1[_-]*6[_-]*|[uU][_-]*[iI][_-]*[nN][_-]*[tT][_-]*3[_-]*2[_-]*|[uU][_-]*[iI][_-]*[nN][_-]*[tT][_-]*6[_-]*4[_-]*|[fF][_-]*[lL][_-]*[oO][_-]*[aA][_-]*[tT][_-]*3[_-]*2[_-]*|[fF][_-]*[lL][_-]*[oO][_-]*[aA][_-]*[tT][_-]*6[_-]*4[_-]*|[fF][_-]*[lL][_-]*[oO][_-]*[aA][_-]*[tT][_-]*|[dD][_-]*[oO][_-]*[uU][_-]*[bB][_-]*[lL][_-]*[eE][_-]*|[nN][_-]*[uU][_-]*[mM][_-]*[bB][_-]*[eE][_-]*[rR][_-]*|[dD][_-]*[aA][_-]*[tT][_-]*[eE][_-]*|[dD][_-]*[aA][_-]*[tT][_-]*[eE][_-]*[tT][_-]*[iI][_-]*[mM][_-]*[eE][_-]*|[tT][_-]*[iI][_-]*[mM][_-]*[eE][_-]*[sS][_-]*[tT][_-]*[aA][_-]*[mM][_-]*[pP][_-]*))$
       nullable:
         type:
         - boolean
@@ -1630,7 +1560,6 @@ $defs:
         enum:
         - csv
         - tsv
-        - fixed
         - parquet
         - json
         - xlsx
@@ -1716,7 +1645,7 @@ $defs:
               format:
                 enum:
                 - parquet
-                - iceberg
+                - delta
       then:
         properties:
           write_mode:
@@ -1726,48 +1655,10 @@ $defs:
     - $ref: '#/$defs/sink_accepted_fragment'
     - required:
       - format
-    - anyOf:
-      - required:
-        - path
-        properties:
-          path:
-            type: string
-      - required:
-        - duckdb
-        properties:
-          format:
-            const: duckdb
-          duckdb:
-            required:
-            - connection
-            - table
-            properties:
-              connection:
-                pattern: '^\s*md:'
-                type: string
-    - if:
-        required:
-        - duckdb
-      then:
-        properties:
-          format:
-            const: duckdb
-          duckdb:
-            required:
-            - table
-    - if:
-        required:
-        - format
-        properties:
-          format:
-            const: duckdb
-      then:
-        required:
-        - duckdb
-        properties:
-          duckdb:
-            required:
-            - table
+      - path
+      properties:
+        path:
+          type: string
     - if:
         required:
         - iceberg
@@ -1813,35 +1704,6 @@ $defs:
         properties:
           format:
             const: delta
-    - if:
-        required:
-        - format
-        - duckdb
-        properties:
-          format:
-            const: duckdb
-          duckdb:
-            required:
-            - connection
-            properties:
-              connection:
-                pattern: '^\s*md:'
-                type: string
-      then:
-        not:
-          anyOf:
-          - required:
-            - storage
-            properties:
-              storage:
-                not:
-                  type: 'null'
-          - required:
-            - filesystem
-            properties:
-              filesystem:
-                not:
-                  type: 'null'
   sink_rejected:
     allOf:
     - $ref: '#/$defs/sink_rejected_fragment'
@@ -1916,7 +1778,7 @@ $defs:
             accepted:
               properties:
                 format:
-                  const: delta
+                  const: iceberg
   domain_legacy:
     type: object
     additionalProperties: false
@@ -2184,7 +2046,6 @@ $defs:
         enum:
         - csv
         - tsv
-        - fixed
         - parquet
         - json
         - xlsx
@@ -2506,10 +2367,6 @@ $defs:
               severity:
                 not:
                   const: abort
-          sink:
-            not:
-              required:
-              - archive
           schema:
             properties:
               mismatch:
