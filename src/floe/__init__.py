@@ -4,14 +4,12 @@ import json
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field, replace
 from html import escape
-from importlib.metadata import version
 from pathlib import Path
 from typing import Any, cast
 
-__version__ = version("floe-python")  # before the imports below: `floe.report.summary` reads it
-
 from floe import manifest as _manifest
 from floe import run as _run
+from floe._version import __version__
 from floe.config.profile import (
     ProfileConfig,
     load_project,

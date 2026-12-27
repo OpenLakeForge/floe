@@ -10,6 +10,7 @@ import shlex
 import subprocess
 import threading
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
@@ -40,6 +41,14 @@ def _split_cmd(command: str) -> list[str]:
     if not parts:
         raise ValueError("FLOE_CMD cannot be empty")
     return parts
+
+
+def _resolve_workdir(config_path: str, workdir: str | None) -> str | None:
+    """`execution.defaults.workdir`, relative to the config's folder, as dagster-floe resolves it."""
+    if not workdir:
+        return None
+    base = Path() if "://" in config_path else Path(config_path).resolve().parent
+    return str((base / workdir).resolve())
 
 
 # `backend_status` of a finished remote job: Kubernetes `succeeded`, Databricks `result_state`.
@@ -166,9 +175,12 @@ class FloeRunHook:
             manifest_uri=manifest_uri,
             run_id=run_id,
         )
+        defaults = execution.defaults if execution is not None else None
         process = subprocess.Popen(
             args,
-            env={**os.environ, "FLOE_PROFILE": ""},  # no profile of the worker's own (#1652)
+            cwd=_resolve_workdir(config_path, defaults.workdir) if defaults else None,
+            # empty `FLOE_PROFILE`: no profile of the worker's own; the manifest's env wins (#1652)
+            env={**os.environ, "FLOE_PROFILE": "", **(defaults.env if defaults else {})},
             text=True,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,

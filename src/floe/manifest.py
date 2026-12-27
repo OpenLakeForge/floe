@@ -16,7 +16,7 @@ from typing import Any, NamedTuple, cast
 
 from pydantic import BaseModel, SecretStr
 
-from floe import __version__
+from floe._version import __version__
 from floe.config.profile import ENV_PREFIX, ProfileConfig, read_env_profile
 from floe.config.project import ReportConfig, RootConfig
 from floe.config.storage import StoragesConfig

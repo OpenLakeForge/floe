@@ -15,7 +15,7 @@ from typing import NamedTuple, cast
 
 import polars as pl
 
-from floe import __version__
+from floe._version import __version__
 from floe.config.include import glob_base
 from floe.config.parse import parse_config
 from floe.config.project import V0_3, config_version, validate_domains

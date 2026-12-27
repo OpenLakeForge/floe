@@ -99,8 +99,9 @@ wildcard. Listing is recursive and sorted by key.
 
 - Iceberg on ADLS writes through PyIceberg's fsspec FileIO (`adlfs`, installed with the `adls`
   extra). Merges and compaction attach DuckDB with an Azure secret. Against Azurite CI tests the FileIO
-  settings, an `abfss://` read and write, and DuckDB reaching the endpoint; no catalog-backed Iceberg run
-  (`overwrite`, `append` or a merge) is tested, so they are `untested` end to end.
+  settings, an `abfss://` read and write, DuckDB reaching the endpoint, and an `overwrite` and `append` run
+  with an in-process catalog; no run with a real REST catalog and no merge is tested, so they are
+  `untested` end to end.
 - Delta on ADLS is refused with `config_not_supported`.
 - `floe maintain` lists table locations on `adls` through the object-store client.
   `floe manifest generate` and `floe manifest replay` support `adls`: the manifest records the

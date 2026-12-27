@@ -103,7 +103,7 @@ entities:
       URIs are `gs://<bucket>/...`. See [GCS](../storages/gcs.md).
   - `floe maintain` and `floe manifest generate`/`replay` refuse a config that defines any `adls` or
     `gcs` storage, even an unused one.
-  - Iceberg sinks and `warehouse_storage` accept `s3` and `gcs` storage, not `adls`. Delta is
+  - Iceberg sinks and the `warehouse_storage` of a REST catalog accept `s3`, `gcs` and `adls` storage. Delta is
     refused on `adls` and `gcs`.
 - `catalogs` (optional)
   - Defines named Iceberg REST catalogs (Polaris, Nessie, Snowflake Open Catalog, etc.).
@@ -120,7 +120,7 @@ entities:
       - `warehouse` (optional): warehouse/prefix hint forwarded to the REST catalog
       - `oauth2_server_uri` (optional): override OAuth2 server URL for client-credentials flow
       - `scope` (optional): OAuth2 scope
-      - `warehouse_storage` (optional): storage name for table location resolution; must be an S3 or GCS storage
+      - `warehouse_storage` (optional): storage name for table location resolution; must be an S3, GCS or ADLS storage
       - `warehouse_prefix` (optional): prefix for deterministic table locations
     - Glue definitions (`type: glue`) take `name`, `region` (required), `database` (required:
       the Glue database that holds the tables; `{domain}` expands per entity to its

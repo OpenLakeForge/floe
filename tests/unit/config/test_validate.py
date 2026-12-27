@@ -678,6 +678,15 @@ def test_rejected_location_and_path_are_compared_in_the_same_storage(tmp_path: P
     )
 
 
+def test_a_rest_catalog_takes_an_adls_warehouse_storage_and_glue_does_not(tmp_path: Path) -> None:
+    adls = WAREHOUSE.replace("type: s3, bucket: b, region: r", "type: adls, account: a, container: c") + "\n"
+    sink = "{accepted: {format: iceberg, path: out, storage: loc, iceberg: {}}}"
+    check(tmp_path, f"{{{COLS}}}", sink=sink, catalogs=adls)
+    glue = adls.replace("type: rest, uri: u", "type: glue, region: r, database: d")
+    with pytest.raises(FloeConfigError, match=r"must reference s3 storage for glue catalog \(got adls\)"):
+        check(tmp_path, f"{{{COLS}}}", sink=sink, catalogs=glue)
+
+
 def test_compare_columns_is_refused_for_merge_scd1(tmp_path: Path) -> None:
     sink = (
         "{write_mode: merge_scd1, accepted: {format: iceberg, path: out, iceberg: {}, merge: {compare_columns: [amt]}}}"
