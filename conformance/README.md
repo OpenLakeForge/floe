@@ -1,9 +1,8 @@
 # Golden suite
 
 Golden cases of the Python core: each case runs `floe` and must match its `expected/` with zero diff.
-The cases were first recorded from the Rust v0.7.0 binary; #970 folded the intentional deltas into `expected/`, so it
-now holds the Python outputs. The Rust comparison and its delta history are in [ARCHIVE.md](ARCHIVE.md) (moving to
-OpenLakeForge/floe-rust).
+`expected/` holds the Python outputs. The cases were first recorded from the Rust v0.7.0 binary; the comparison ended with
+#970 and is in this repository's history.
 
 ## Layout
 
