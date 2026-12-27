@@ -28,12 +28,12 @@ the `RunEvent` TypedDicts, and `floe.__version__`.
 | `floe.load_config(config_path)` | `RootConfig` | Inspect entities and settings without running |
 | `floe.extract_config_env_vars(config_path)` | `dict[str, str]` | List `{{VAR}}` placeholders in the config |
 | `floe.maintain(config_path, older_than_days=7, retain_last=10, orphan_delay_days=3, dry_run=False, compact=False, experimental=False)` | `list[dict]` | Expire old Iceberg snapshots and remove orphan files (compaction with `compact=True, experimental=True`), as `floe maintain` |
-| `floe.inspect_entity_state(config_path, entity_name)` / `floe.reset_entity_state(config_path, entity_name)` | `dict` / `bool` | Incremental state, as `floe state inspect` / `floe state reset` (see [below](#incremental-state)) |
+| `floe.inspect_entity_state(config_path, entity_name, …)` / `floe.reset_entity_state(config_path, entity_name, …)` | `dict` / `bool` | Incremental state, as `floe state inspect` / `floe state reset` (see [below](#incremental-state)) |
 | `floe.set_observer(callback)` / `floe.clear_observer()` | `bool` / `None` | Receive run events as they happen (see [below](#observing-runs-in-real-time)) |
 
 `run`, `run_manifest` and `maintain` also take `entities=[...]` to select entities;
 `run` and `run_manifest` take `dry_run`, `run_id` and `full_refresh`, like the CLI
-flags of the same names. `validate`, `run` and `maintain` take `profile_path` and
+flags of the same names. `validate`, `run`, `maintain` and the two state functions take `profile_path` and
 `profile_vars` (see [Working with profiles](#working-with-profiles)).
 
 A quick example for each:
@@ -160,8 +160,8 @@ floe.validate("orders.yml", profile_vars={"report_root": "/tmp"})
 # Note: load_config() is profile-unaware — it takes only config_path
 ```
 
-`profile_vars` and `profile_path` can be combined — inline vars take precedence over the file. `validate`, `run`
-and `maintain` load the config exactly as the CLI does: `${VAR}` references inside variable values are
+`profile_vars` and `profile_path` can be combined — inline vars take precedence over the file. `validate`, `run`,
+`maintain` and the state functions load the config exactly as the CLI does: `${VAR}` references inside variable values are
 resolved first, against the other variables and the config's `env.vars`, and an undefined or circular
 reference raises `FloeConfigError`. See [docs/profiles.md](profiles.md) for the full profile format.
 
@@ -181,6 +181,8 @@ print(state["state"])             # dict with ingested file list, or None
 deleted = floe.reset_entity_state("orders.yml", "orders")
 print(deleted)  # True if state existed and was removed
 ```
+
+Pass both the `profile_path` and `profile_vars` that the run used: a profile can move the state, with a `state:` block or a variable in the source path.
 
 ---
 
