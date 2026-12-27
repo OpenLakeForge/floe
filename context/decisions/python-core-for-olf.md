@@ -20,8 +20,8 @@ merge into Iceberg.** The Rust core blocks that on three fronts.
    whole v0.8 dependency track (#523, #538, #565–#569) and the blocked DuckLake work (#387) exist
    only because of this, and it recurs with every arrow-rs major.
 2. **No Iceberg merge.** iceberg-rust has no MERGE, so the Iceberg sink supports only `overwrite`
-   and `append` (`crates/floe-core/src/io/write/iceberg.rs:178-180`; see
-   `merge-delegated-to-sink.md`). DuckDB ≥ 1.5.3 supports `MERGE INTO` on Iceberg, but its Rust
+   and `append` (`crates/floe-core/src/io/write/iceberg.rs:178-180`).
+   DuckDB ≥ 1.5.3 supports `MERGE INTO` on Iceberg, but its Rust
    crate needs Arrow 58: the same wall again.
 3. **Memory on heavy loads.** Accepted rows for an entity are concatenated into one DataFrame
    before the write (`crates/floe-core/src/run/entity/accepted_write.rs:75`), and unique checks
@@ -268,8 +268,7 @@ Phases 1–3 follow the usual `AGENTS.md` workflow: one sub-issue per PR, within
 ## Consequences
 
 - Milestones are opened for phases 1–4 of the migration plan above, starting with phase 1.
-- This record supersedes the Iceberg part of `merge-delegated-to-sink.md` and the Rust-specific
-  parts of `polars-and-arrow.md`.
+- This record supersedes the Rust-specific parts of `polars-and-arrow.md`.
 - The Arrow / Polars upgrade track (#523, #538, #565–#569, #387) and non-OLF sink requests
   (#249, #250, #261) are closed.
 - #545–#549, #556 and #560 carry over as design requirements for the Python core.

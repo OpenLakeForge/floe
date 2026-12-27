@@ -32,7 +32,6 @@ airflow-floe is a supported Floe connector (Beta), linted and type-checked in CI
 
 ## Contents
 
-- `INTEGRATION_SPEC.md`: contract between Airflow and Floe CLI
 - `schemas/`: JSON Schemas for XCom payloads and manifest contract
 - `src/airflow_floe/manifest.py`: manifest loader (`spec_version` `"0.8"`, `"0.9"`, `"0.10"`, `"1.0"`, `"1.1"`, `"1.2"`, `"1.3"`, `"1.4"`, `"1.5"`, `"1.6"`, `"1.7"` or `"1.8"`)
 - `src/airflow_floe/runtime.py`: shared runtime helpers (manifest context, run event parsing, summary loading)
@@ -67,6 +66,8 @@ The example DAG calls `build_floe_tasks(context)` and passes `orchestration_max_
 | Manifest setting | Airflow behaviour |
 | --- | --- |
 | `execution.orchestration` | `strategy: sequential` sets the DAG's `max_active_tasks` to 1 (whatever `max_concurrent_entities` says); otherwise `max_concurrent_entities` is the cap; unset leaves Airflow's default. `max_active_tasks` counts across the DAG's runs, and the order of tasks is not fixed. |
+| `entities[].runner` | The runner of the entity, else `runners.default`. `local_process`, `kubernetes_job` and `databricks_job` are supported; another type fails the task. One `FloeRunOperator` takes entities of one runner only. |
+| `execution.log_format` | Must be `json` for a `local_process` run. |
 | `runners.definitions.*.job_scope` | `domain` on a `kubernetes_job` runner makes one task (one Job) per domain and runner, running its entities one after another; otherwise one task per entity. |
 | `runners.definitions.*.domain_resources` | A domain-scoped task is sized from `domain_resources[<domain>]`, which replaces `resources` wholesale; a domain not listed keeps `resources`. |
 | `runners.definitions.*.job_resources` | Every task of a DAG listed in `job_resources[<dag_id>]`, per-entity or domain-scoped, is sized from it instead of `domain_resources` and `resources` (wholesale); a DAG not listed is sized as above. |
