@@ -15,7 +15,7 @@ It is designed for data platform teams who need reliable, auditable file ingesti
 - **Declarative contracts.** Schema, quality rules, and routing are expressed in YAML — not code.
 - **Audit trail by default.** Every run produces a JSON report with row counts, rejected file paths, schema evolution info, and timing.
 - **Cloud-native storage.** S3 (and S3-compatible stores), ADLS, GCS and local, treated uniformly.
-- **Open table targets.** Accepted rows land in Parquet or Apache Iceberg through a REST catalog (Polaris), including SCD1 merges.
+- **Open table targets.** Accepted rows land in Parquet, Delta Lake or Apache Iceberg (REST catalog such as Polaris, or AWS Glue). Iceberg on a REST catalog also takes SCD1 and SCD2 merges.
 
 ## What it is NOT
 
@@ -39,15 +39,16 @@ It is designed for data platform teams who need reliable, auditable file ingesti
 
 ## Supported storage
 
-Local · AWS S3 (and S3-compatible stores) · Azure ADLS Gen2 and Google Cloud Storage (`adls` and `gcs` extras; no Iceberg on ADLS, no Iceberg merges on GCS, no manifests, `floe maintain` or remote profiles)
+Local · AWS S3 (and S3-compatible stores) · Azure ADLS Gen2 and Google Cloud Storage (`adls` and `gcs` extras; no Iceberg merges or compaction on GCS, no Delta on either)
 
 ## Supported catalogs
 
-Iceberg REST (Polaris) and AWS Glue (restored in 0.8.1; overwrite and append only)
+Iceberg REST (Polaris) and AWS Glue (overwrite and append only). A Delta table on S3 can be registered in
+Unity Catalog.
 
-Floe 0.8 dropped Delta, DuckDB/MotherDuck, fixed-width, Unity, ADLS and GCS (D1, D26 in
-#619); ADLS, GCS and Delta (path-based, `overwrite` and `append`, local and S3) are back; Unity and Delta merges are not. The Rust implementation that had them is archived at
-[OpenLakeForge/floe-rust](https://github.com/OpenLakeForge/floe-rust).
+Floe has no DuckDB/MotherDuck sink, no fixed-width input and no Delta merges. The Rust implementation (0.7 and
+earlier) had them; it is archived at [OpenLakeForge/floe-rust](https://github.com/OpenLakeForge/floe-rust).
+`docs/reference/support-matrix.md` says which combinations are tested.
 
 ## Versioning
 

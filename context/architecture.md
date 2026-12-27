@@ -1,6 +1,6 @@
 # Floe — Architecture
 
-Floe 0.8 is one pure-Python package. The Rust implementation (0.7 and earlier) is archived at
+Floe is one pure-Python package. The Rust implementation (0.7 and earlier) is archived at
 [OpenLakeForge/floe-rust](https://github.com/OpenLakeForge/floe-rust); its decisions and the
 port are in `context/decisions/python-core-for-olf.md`.
 
@@ -17,7 +17,7 @@ floe/
 ├── Dockerfile.python   ← the `ghcr.io/openlakeforge/floe` image
 └── orchestrators/
     ├── dagster-floe/   ← Dagster integration (own package and release)
-    ├── airflow-floe/   ← Airflow integration (own package and release, frozen)
+    ├── airflow-floe/   ← Airflow integration (own package and release)
     └── schemas/        ← canonical manifest schema, vendored into both connectors
 ```
 
@@ -27,14 +27,17 @@ floe/
 src/floe/
 ├── __init__.py      ← public API (`__all__`): validate, run, run_manifest, maintain, load_config,
 │                      state helpers, observer hooks, RunOutcome, typed exceptions, event TypedDicts
-├── _cli.py          ← argparse CLI: validate, run, manifest generate, add-entity, state, maintain
+├── _cli.py          ← argparse CLI: validate, run, manifest, profile, add-entity, contract, state, maintain
 ├── _cli_output.py   ← console and NDJSON output of `floe run`
 ├── config/          ← YAML decoding, includes, variables, profiles, pydantic models, validation
 ├── read/            ← one reader per format: csv (also tsv), json, parquet, orc, avro, xlsx, xml
-├── checks/          ← casts, schema mismatch, column normalisation, not_null, unique
-├── run/             ← run loop (`__init__`), one entity run (`entity.py`), observer events
-├── write/           ← accepted Parquet parts and rejected CSV parts
-├── iceberg/         ← Polaris REST catalog, overwrite/append in one commit, DuckDB merges,
+├── checks/          ← casts, schema mismatch, column normalisation, not_null, unique, column values, row predicates
+├── contract/        ← `floe contract`: import an Excel business contract, diff a sample file against an entity
+├── run/             ← run loop (`__init__`), one entity (`entity.py`), one input file (`file.py`), incremental
+│                      state (`incremental.py`), parallel entities (`parallel.py`), observer events
+├── write/           ← accepted Parquet parts, rejected CSV and Parquet parts
+├── delta/           ← Delta overwrite/append in one commit, append retry guard, unique keys, Unity registration
+├── iceberg/         ← REST and Glue catalogs, overwrite/append in one commit, DuckDB merges,
 │                      unique keys from table history, experimental compaction
 ├── storage/         ← StorageClient protocol, local, S3 and obstore (ADLS, GCS) clients, input resolution,
 │                      archiving, `source.partitioning`
@@ -46,6 +49,7 @@ src/floe/
 ├── maintain.py      ← `floe maintain`: Iceberg snapshot expiry, orphan removal, compaction
 ├── add_entity.py    ← `floe add-entity` schema inference
 ├── pii.py           ← PII masking strategies
+├── extras.py        ← imports an optional backend, or names the missing `floe-python[...]` extra
 ├── glob.py          ← glob matcher with the 0.7 semantics (decides which files are ingested)
 └── errors.py        ← FloeError, FloeConfigError, FloeRunError, FloeStorageError, FloeIoError
 ```
@@ -58,8 +62,9 @@ The CLI and the Python API share the same functions: `_cli.py` parses arguments 
 | Library | Used for |
 |---|---|
 | Polars | Reading (CSV, JSON, Parquet, Avro), casting, checks, the accepted/rejected split, Parquet and CSV output |
-| PyIceberg (+ `pyiceberg-core`) | Polaris REST catalog, table creation, schema evolution, overwrite/append commits, maintenance |
+| PyIceberg (+ `pyiceberg-core`) | REST and Glue catalogs, table creation, schema evolution, overwrite/append commits, maintenance |
 | DuckDB (pinned) | Iceberg `MERGE INTO`, compaction; spills to disk |
+| deltalake (`delta` extra) | Delta commits and table state |
 | pyarrow | Arrow exchange between the three, ORC reads |
 | fastexcel | XLSX |
 | boto3 | S3 storage client |
@@ -83,13 +88,13 @@ them (see `context/decisions/polars-and-arrow.md`).
 3. Row-level checks (per file, in bounded chunks)
    cast to declared types → not_null → unique (within the run; with `append`, against the
    accepted sink's key columns, cached once per entity in the entity's temp dir and joined per chunk) → rows with errors get `__floe_row_index` + `__floe_errors`
-   → severity decides: warn keeps them, reject routes them to rejected CSV, abort fails the entity
+   → severity decides: warn keeps them, reject routes them to the rejected output, abort fails the entity
    (severity per check: `context/decisions/per-check-severity.md`)
 
 4. Write outputs (once per entity)
    PII masking on accepted and rejected rows
-   accepted → Parquet parts, or one Iceberg catalog commit (overwrite/append via PyIceberg,
-   merge_scd1 via DuckDB MERGE INTO)
+   accepted → Parquet parts, one Delta commit, or one Iceberg catalog commit (overwrite/append via
+   PyIceberg, merge_scd1 and merge_scd2 via DuckDB MERGE INTO)
 
 5. After the commit
    archive inputs (D32) → promote state claims → write run.json
