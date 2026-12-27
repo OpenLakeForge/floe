@@ -204,10 +204,10 @@ Floe ensures every run produces a well-formed OpenLineage lifecycle:
 
 - A `START` event is always emitted before any `COMPLETE` or `FAIL` event for
   both the top-level run and each entity job.
-- If `run_with_base` fails during config validation or context construction
+- If a run fails during config validation or context construction
   (before execution begins), a `START` event is emitted in the failure path so
   consumers never see a bare `FAIL` without a prior `START`.
-- If `run_with_base` fails after the run has already started (e.g. during
+- If a run fails after it has already started (e.g. during
   input resolution), the existing `START` is not re-emitted.
 
 ## Log format and lineage

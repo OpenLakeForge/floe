@@ -222,7 +222,10 @@ FloeError
 ## Threads
 
 `floe.run()` runs its entities one after another in the calling thread and calls
-the observer from that thread, so the callback blocks the run while it executes.
+the observer from that thread. With a profile that sets
+[`strategy: parallel`](profiles.md#running-entities-in-parallel), entities run in
+worker threads and the observer is called from those, so it must be thread-safe.
+Either way the callback blocks its entity while it executes.
 Keep it fast, and use a queue to hand off work:
 
 ```python

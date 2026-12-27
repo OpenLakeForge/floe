@@ -286,23 +286,23 @@ The `{manifest_uri}`, `{entity_name}`, and `{run_id}` placeholders in `execution
 
 For production deployments where the manifest is uploaded to object storage and consumed by remote runners, you need the manifest to point at its deployed locations rather than the local generation paths.
 
-### Remote config and profile
+### Remote profile
 
-`-c` and `-p` take local paths only in 0.8 (copy a remote config locally first). The
-example below shows the intended remote form, which is not supported yet:
+`-p` takes a local path or a URI (`s3://`, `gs://`, `abfss://`). `-c` takes a local path only,
+so copy a remote config locally first:
 
 ```bash
 floe manifest generate \
-  -c s3://my-code-bucket/floe/sales/sales_poc.yml \
+  -c domains/sales/sales_poc.yml \
   -p s3://my-code-bucket/floe/profiles/prod-k8s.yml \
   --output manifests/sales.manifest.json
 ```
 
-When this lands, the manifest will record the URIs as `config_uri` and `profile_uri`.
+The manifest records the URI as `profile_uri`.
 
 ### `--output` accepts remote URIs — writes and embeds in one step
 
-`--output` accepts the same remote URI schemes as `-c` and `-p`. When you write the manifest to a remote URI, that URI is also automatically baked into `execution.base_args` (replacing the `{manifest_uri}` placeholder), producing a fully self-contained contract:
+`--output` accepts the same remote URI schemes as `-p`. When you write the manifest to a remote URI, that URI is also automatically baked into `execution.base_args` (replacing the `{manifest_uri}` placeholder), producing a fully self-contained contract:
 
 ```bash
 floe manifest generate \
@@ -360,7 +360,7 @@ floe manifest generate \
 
 This produces a manifest where:
 
-- `config_uri` / `profile_uri` reflect the local paths (or remote URIs if you pass `-c s3://...`)
+- `config_uri` / `profile_uri` reflect the paths you passed (`profile_uri` is the URI if you pass `-p s3://...`)
 - `execution.base_args` contains `s3://my-code-bucket/floe/sales/sales.manifest.json` — baked in automatically because `--output` is a remote URI
 - All entities are namespaced under `sales`
 - All source/sink `path` fields contain fully resolved URIs
@@ -402,7 +402,7 @@ If the diff is non-empty, the committed manifest is stale. Commit manifests in t
 - [Airflow connector](../../orchestrators/airflow-floe/README.md)
 - [Full manifest JSON Schema](../../orchestrators/schemas/floe.manifest.schema.json)
 
-## Known limits of manifest runs in 0.8
+## Known limits of manifest runs
 
 - PII `hash` keys must be `${ENV_VAR}` references: a manifest never stores secrets, so
   `manifest generate` refuses a literal key (#1006).

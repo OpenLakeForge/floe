@@ -28,8 +28,11 @@ The core install reads and validates local files. Optional backends are extras:
 
 | Extra | Needed for |
 |---|---|
-| `s3` | `s3` storages, and `s3://` config, profile and manifest locations |
+| `s3` | `s3` storages, and `s3://` profile and manifest locations |
+| `adls` | `adls` storages, and `abfss://` profile and manifest locations |
+| `gcs` | `gcs` storages, and `gs://` profile and manifest locations |
 | `iceberg` | `sink.accepted.format: iceberg`, `sink.rejected.format: iceberg` and `floe maintain` |
+| `delta` | `sink.accepted.format: delta` |
 | `merge` | `sink.write_mode: merge_scd1` and `merge_scd2` and `floe maintain --compact` |
 | `xlsx` | `source.format: xlsx` |
 | `all` | every extra above |
