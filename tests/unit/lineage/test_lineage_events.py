@@ -278,6 +278,63 @@ def test_iceberg_outputs_are_named_after_the_written_table(tmp_path: Path) -> No
             assert [f"{t.namespace}.{t.table}" for t in targets] == expected[e.id]
 
 
+FILES = """\
+version: "0.3"
+storages:
+  default: lake
+  definitions:
+    - {{name: lake, {lake}, prefix: floe}}
+    - {{name: disk, type: local}}
+entities:
+  - name: orders
+    source: {{format: csv, path: in/orders}}
+    sink:
+      accepted: {{format: parquet, path: "{uri}/out/orders"}}
+      rejected: {{format: csv, path: rej/orders}}
+    policy: {{severity: reject}}
+    schema: {{columns: [{{name: id, type: int64}}]}}
+  - name: here
+    source: {{format: csv, path: {disk}/in, storage: disk}}
+    sink: {{accepted: {{format: parquet, path: {disk}/out, storage: disk}}}}
+    policy: {{severity: warn}}
+    schema: {{columns: [{{name: id, type: int64}}]}}
+"""
+
+
+@pytest.mark.parametrize(
+    ("lake", "uri"),
+    [
+        ("type: s3, bucket: b, region: r", "s3://b"),
+        ("type: gcs, bucket: b", "gs://b"),
+        ("type: adls, account: a, container: c", "abfss://c@a.dfs.core.windows.net"),
+    ],
+)
+def test_a_relative_path_on_a_cloud_storage_names_its_bucket(tmp_path: Path, lake: str, uri: str) -> None:
+    """From the config and from its manifest; a local path keeps the name it has in the config."""
+    config_path = tmp_path / "floe.yml"
+    config_path.write_text(FILES.format(lake=lake, uri=uri, disk=tmp_path))
+    root = parse_config(config_path)
+    validate_config(root)
+    (tmp_path / "m.json").write_text(json.dumps(floe.build_manifest(str(config_path))))
+    from_manifest, observed, _ = load_manifest(str(tmp_path / "m.json"))
+    for loaded, entities in ((root, root.entities), (from_manifest, observed)):
+        builder = EventBuilder(config(), entities, "floe.yml", loaded.catalogs, loaded.storages)
+        found = {e.id: [d for side in builder.datasets(e.id, STATS) for d in side] for e in entities}
+        assert {id: [(d["namespace"], d["name"]) for d in names] for id, names in found.items()} == {
+            "orders": [(uri, "floe/in/orders"), (uri, "out/orders"), (uri, "floe/rej/orders")],
+            "here": [("file", f"{tmp_path}/in"), ("file", f"{tmp_path}/out")],
+        }
+
+
+@pytest.mark.parametrize("bad", ["path: in, storage: nope", 'path: "gs://other/in"'])
+def test_a_config_that_fails_validation_still_gets_dataset_names(tmp_path: Path, bad: str) -> None:
+    text = FILES.format(lake="type: s3, bucket: b, region: r", uri="s3://b", disk=tmp_path)
+    (tmp_path / "floe.yml").write_text(text.replace("path: in/orders", bad))
+    root = parse_config(tmp_path / "floe.yml")
+    inputs, _ = EventBuilder(config(), root.entities, "", None, root.storages).datasets("orders", STATS)
+    assert [(i["namespace"], i["name"]) for i in inputs] == [("gs://other", "in") if "gs:" in bad else ("file", "in")]
+
+
 def test_qualified_and_bare_entity_ids_resolve_their_own_datasets(
     tmp_path: Path,
 ) -> None:

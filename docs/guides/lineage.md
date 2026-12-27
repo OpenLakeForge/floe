@@ -107,7 +107,8 @@ on a Glue catalog (see [Table location](../sinks/iceberg.md#table-location)).
 
 Each entity event carries the actual data movement as OpenLineage datasets:
 
-- **`inputs`** — one dataset named after `source.path`
+- **`inputs`** — one dataset named after `source.path`; a path on an S3, GCS or ADLS storage is named by its
+  URI, with the bucket or container as the namespace, and a local path as it is in the config, under `file`
 - **`outputs`** — one dataset named after the accepted sink; plus one named
   after the rejected sink when a rejected sink is configured
 

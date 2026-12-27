@@ -2,14 +2,17 @@
 
 import os
 from collections.abc import Sequence
+from contextlib import suppress
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
 
 from floe import __version__
 from floe.config.project import LineageConfig
-from floe.config.storage import CatalogsConfig, iceberg_name
-from floe.config.types import EntityConfig, SinkTarget
+from floe.config.storage import CatalogsConfig, StoragesConfig, iceberg_name
+from floe.config.types import EntityConfig, SinkTarget, SourceConfig
+from floe.errors import FloeError
+from floe.storage.resolve import resolve_path
 
 DEFAULT_PRODUCER = f"https://github.com/OpenLakeForge/floe/releases/tag/v{__version__}"
 RUN_EVENT_SCHEMA = "https://openlineage.io/spec/1-0-5/OpenLineage.json#/$defs/RunEvent"
@@ -54,6 +57,17 @@ def _dataset(namespace: str, name: str) -> dict[str, Any]:
     return {"namespace": namespace, "name": name}
 
 
+def _files(storages: StoragesConfig | None, target: SourceConfig | SinkTarget) -> dict[str, Any]:
+    """A path on a cloud storage is named by its URI; a local one as it is typed."""
+    path = target.path
+    # an unknown storage or a path outside it: lineage starts before validation, which refuses the config
+    with suppress(FloeError):
+        uri, storage = resolve_path(storages, Path(), target.storage, path, "path")
+        if storage and storage.type != "local":
+            path = uri
+    return _dataset(*split_storage_uri(path))
+
+
 class EventBuilder:
     """Job identity and per-entity datasets, fixed when the run starts."""
 
@@ -63,6 +77,7 @@ class EventBuilder:
         entities: Sequence[EntityConfig],
         config_path: str,
         catalogs: CatalogsConfig | None = None,
+        storages: StoragesConfig | None = None,
     ) -> None:
         self.namespace = config.namespace
         self.producer = config.producer or DEFAULT_PRODUCER
@@ -75,11 +90,11 @@ class EventBuilder:
             if sink.format == "iceberg":
                 name = iceberg_name(catalogs, e, kind)
                 return _dataset(dataset_ns, f"{name.namespace}.{name.table}")
-            return _dataset(*split_storage_uri(sink.path))
+            return _files(storages, sink)
 
         self.uris = {
             e.id: (
-                _dataset(*split_storage_uri(e.source.path)),
+                _files(storages, e.source),
                 output(e, "accepted", e.sink.accepted),
                 *([output(e, "rejected", e.sink.rejected)] if e.sink.rejected else []),
             )
