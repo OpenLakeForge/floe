@@ -45,9 +45,10 @@ Optional `FLOE_S3COMPAT_REGION` and `FLOE_S3COMPAT_PATH_STYLE`; credentials from
 
 ## Principles
 
-**No storage mocking.** Tests use real temporary directories and real file I/O; the S3 tests
-use a real S3-compatible service. The incremental state tests exercise the actual CAS path.
-Mocking the storage layer has masked production bugs before.
+**No storage mocking.** Tests use real temporary directories and real file I/O, and the integration
+tests use real S3, ADLS and GCS services or emulators. The incremental state tests exercise the actual CAS path.
+Mocking the storage layer has masked production bugs before. A unit test that needs a bucket uses an
+in-memory client that stores what it is given (`MemS3` in `tests/unit/run/test_run_s3.py`), never canned answers.
 
 **The golden suite is the regression gate.** `conformance/` holds the golden cases: run reports,
 accepted and rejected rows, `floe validate` outcomes, error messages, CLI flags and manifests.

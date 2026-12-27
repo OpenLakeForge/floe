@@ -2,7 +2,7 @@
 
 ## Overview
 
-Floe ships two orchestrator packages: `dagster-floe` and `airflow-floe`. Both follow the same pattern: they invoke the Floe CLI as a subprocess and parse structured JSON events from stdout to determine outcome. Neither package embeds Floe logic — they are thin adapters that translate orchestrator concepts (Dagster assets, Airflow operators) into Floe CLI invocations.
+Floe ships two orchestrator packages: `dagster-floe` and `airflow-floe`. Both follow the same pattern: they run the Floe CLI as a subprocess, a Kubernetes Job or a Databricks Job (Dagster can also run Floe in its own process) and read its structured JSON events to determine the outcome. Neither package embeds Floe logic — they are thin adapters that translate orchestrator concepts (Dagster assets, Airflow operators) into Floe CLI invocations.
 
 Both packages live under `orchestrators/` and are published as independent Python packages.
 
@@ -18,9 +18,9 @@ dagster canonical) and `dagster-floe/tests/test_vendored_schema.py` (vendored ma
 connector workflows' path filters cover both sides. When changing one of these modules, apply
 the identical change to both copies.
 
-`manifest.py` and the `*_runner.py` modules are **intentionally**
-framework-specific (Dagster `Failure` vs Airflow logging/operators, different
-manifest feature sets) and are not shared.
+`manifest.py`, `kubernetes_runner.py` and `databricks_runner.py` are separate copies that have drifted, not
+framework code: none of them imports Dagster or Airflow. When you fix one, check the other connector for the
+same bug. Sharing them is planned in #1680.
 
 Airflow 1.0 assessment and build plan: [airflow-1.0-plan.md](airflow-1.0-plan.md).
 
@@ -38,7 +38,7 @@ Schema: `orchestrators/schemas/floe.manifest.schema.json`, versioned with Floe r
 {
   "generated_at_ts_ms": 1700000000000,
   "floe_version": "0.x.y",
-  "spec_version": "0.8",
+  "spec_version": "1.8",
   "manifest_id": "abc123",
   "config_uri": "local://config.yml",
   "config_checksum": "sha256:...",
@@ -64,7 +64,7 @@ Schema: `orchestrators/schemas/floe.manifest.schema.json`, versioned with Floe r
       "local": { "type": "local_process" },
       "k8s": {
         "type": "kubernetes_job",
-        "image": "my-registry/floe:0.4.0",
+        "image": "my-registry/floe:1.8.0",
         "namespace": "data-platform",
         "service_account": "floe-runner",
         "resources": { "cpu": "500m", "memory_mb": 512 },

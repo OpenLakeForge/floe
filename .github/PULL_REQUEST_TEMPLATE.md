@@ -27,5 +27,5 @@ Updated files (only if user-visible):
 - [ ] Within the size budget (≤300 non-test src lines, ≤8 files), or split into stacked PRs
 - [ ] Bug fix includes a test that fails without the fix
 - [ ] `/ponytail-review` run and findings resolved or justified above (non-Claude agents: ladder applied)
-- [ ] fmt / clippy / tests from AGENTS.md §5 pass
+- [ ] Every check from AGENTS.md §5 passes
 - [ ] CHANGELOG / docs updated if user-visible
