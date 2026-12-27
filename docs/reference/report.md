@@ -36,7 +36,7 @@ stays `<report.path>`. Floe 0.7 always wrote `<report.path>/run_<run_id>/`.
 
 Each entity produces its own `run.json`. The run summary aggregates all entities.
 
-Golden example files live under `example/report/run_2026-01-19T10-23-45Z/`.
+The golden suite holds complete examples, such as `conformance/archive_mode/expected/reports/`.
 
 ## Top-level sections
 
@@ -134,7 +134,7 @@ Merge-specific metrics (Iceberg `merge_scd1`):
 - `mode`: resolved config mode (`strict` or `add_columns`)
 - `applied`: `true` when Floe added columns to the Iceberg table during the write (D13)
 - `added_columns`: ordered list of the columns added in that write; present only when `applied` is `true`
-- `incompatible_changes_detected`: always `false` in 0.8 (a non-additive change fails the entity before the report)
+- `incompatible_changes_detected`: always `false` (a non-additive change fails the entity before the report)
 
 Floe also emits a `schema_evolution_applied` event when it adds columns (see [Logging](logging.md)).
 

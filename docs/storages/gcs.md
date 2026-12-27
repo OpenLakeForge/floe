@@ -104,8 +104,8 @@ wildcard. Listing is recursive and sorted by key.
   Credentials. `floe validate` does not catch it.
 - Delta on GCS is refused with `config_not_supported`.
 - `floe maintain` lists table locations on `gcs` through the object-store client.
-  `floe manifest generate` and `floe manifest replay` support `gcs`: the manifest records the
-  `gs://` URIs the run writes, and a replay writes its report there.
+  `floe manifest generate` and `floe run --manifest` support `gcs`: the manifest records the
+  `gs://` URIs the run writes, and a manifest run writes its report there.
 - A manifest (`--manifest`, `manifest generate -o`) and a profile (`-p`) can be read and written at a
   `gs://` URI, as at `s3://` and `abfss://` ([profiles](../guides/profiles.md)); CI covers it with an in-memory object store only.
 - What is tested, and against which emulator: [support matrix](../reference/support-matrix.md#tested-combinations).
