@@ -1183,10 +1183,10 @@ def _check_storages(config: RootConfig) -> None:  # noqa: C901 -- older than the
                     f"reference s3 storage for glue catalog (got {kind})",
                     code="config_conflict",
                 )
-            if kind not in ("s3", "gcs"):
+            if kind not in ("s3", "gcs", "adls"):
                 raise FloeConfigError(
                     f"catalogs.definitions name={c.name} warehouse_storage must "
-                    f"reference s3 or gcs storage for rest catalog (got {kind})",
+                    f"reference s3, gcs or adls storage for rest catalog (got {kind})",
                     code="config_conflict",
                 )
         if c.name in seen:

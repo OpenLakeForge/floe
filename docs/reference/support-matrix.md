@@ -54,7 +54,7 @@ local copy (cloud inputs are downloaded first). All nine formats are covered by 
 | Iceberg | S3 | REST (Polaris) | `overwrite`, `append`, `merge_scd1`, `merge_scd2` | `CI-tested` (Polaris + SeaweedFS) | `tests/integration/test_iceberg_*.py`; the fault scenarios are below |
 | Iceberg | Scaleway, OVHcloud (S3 API) | REST (a **local** Polaris, not a provider's) | `append`, `merge_scd1`, rejected Iceberg table | `real-provider-tested` 2026-11-23 | the bucket was real, the catalog was not; `overwrite` and `merge_scd2` are not in the records |
 | Iceberg | S3 | AWS Glue | `overwrite`, `append` | `CI-tested` (moto, nightly) | real AWS Glue and S3: `untested`; merges are `unsupported` on Glue |
-| Iceberg | ADLS | REST | `overwrite`, `append`, merges | `untested` | only the FileIO settings, an `abfss://` read and write, and DuckDB's Azure secret are tested on Azurite (`test_iceberg_adls.py`); no catalog-backed run |
+| Iceberg | ADLS | REST | `overwrite`, `append`, merges | `untested` | tested on Azurite with an in-process catalog only (`test_iceberg_adls.py`): an `overwrite` and `append` run, and DuckDB's Azure secret; no run with a real REST catalog, no merge |
 | Iceberg | GCS | REST | `overwrite`, `append` | `untested` | no emulator run; merges and compaction are `unsupported` (the run fails with `config_not_supported`) |
 | Delta | local | none (path) | `overwrite`, `append` | `CI-tested` (local) | golden cases `delta_*` and `tests/unit/delta/` |
 | Delta | S3 | none (path) | `overwrite`, `append` | `CI-tested` (SeaweedFS) | `tests/integration/test_delta_seaweedfs.py`: create, overwrite, append, the retry guard, racing appends |
