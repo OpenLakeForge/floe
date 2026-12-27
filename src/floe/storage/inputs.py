@@ -104,7 +104,8 @@ def _local_files(
     def no_match(base: object, used: str) -> NoInputsError:
         return NoInputsError(
             f"entity.name={entity} source.storage={storage} no input files matched "
-            f"(base_path={base}, glob={used}, recursive={str(recursive).lower()})"
+            f"(base_path={base}, glob={used}, recursive={str(recursive).lower()})",
+            code="run_invalid_input",
         )
 
     if any(c in raw for c in "*?["):
@@ -211,7 +212,8 @@ def _cloud_refs(
     if not refs:
         used = "glob=<none>" if matcher is None else f"glob={key}"
         raise NoInputsError(
-            f"{where} no input objects matched ({location}, prefix={prefix}, {used}, suffixes={','.join(suffixes)})"
+            f"{where} no input objects matched ({location}, prefix={prefix}, {used}, suffixes={','.join(suffixes)})",
+            code="run_invalid_input",
         )
     return sorted(refs, key=lambda r: r.uri)
 

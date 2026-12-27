@@ -33,6 +33,6 @@ The code shows up as `error_code` in JSON logs, in `run.failure.json`, and as `e
 | `run_merge_key` | the merge or unique keys clash with data already committed |
 | `run_aborted` | the run stopped on a policy abort |
 | `run_not_supported` | a format, sink or table feature is not supported at run time |
-| `run_invalid_input` | an input cannot be processed: for example a path that does not match the partitioning, or a value that cannot be cast |
+| `run_invalid_input` | no input file matches the source, or an input cannot be processed: for example a path that does not match the partitioning, or a value that cannot be cast |
 | `run_invalid_setup` | something the run needs is missing: for example an environment variable, a storage client or a namespace |
 | `run_archive_failed` | an input file was copied to the archive but deleting the original failed |

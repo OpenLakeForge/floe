@@ -15,6 +15,7 @@ All notable changes to Floe are documented in this file.
 - **airflow-floe:** a line in the log that is not a Floe event, such as a warning on stderr, no longer makes a `kubernetes_job` task lose the run's counts, `exit_code` and `summary_uri` (#1686). A finished Job whose log has no `run_finished` event is logged as a warning.
 - A `merge_scd2` no longer leaves two current rows for a key, or closes a version that another run just wrote, when that run commits while the merge reads the table (#1682). The changed rows are now read in the merge's own transaction, so such a commit is a conflict and the merge reruns.
 - **dagster-floe:** the output of a run that crashed is logged once instead of twice (#1741).
+- A run that fails because no input file matches has the error code `run_invalid_input` in `run.failure.json` and the logs (#1737). It used to have none, so an alert could not tell an empty source from a crash.
 - A unique check on a large file takes about half the memory (#1722): 16 million keys peak at 0.9 GB instead of 1.7 GB, in 4.2 s instead of 6.4 s.
 - `floe validate` and `floe manifest generate` now refuse a path that is not in its storage, such as `s3://other/in` on a storage with `bucket: lake` (#1732). Only the run did, and a `gs://` or `abfss://` path on an S3 storage became a key named `gs://...` in the bucket.
 - A manifest records `sink.archive` on the source's storage (#1732). When the source was not on `storages.default`, `floe run --manifest` wrote the output and then failed on the archive.
