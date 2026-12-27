@@ -112,7 +112,6 @@ $defs:
         enum:
         - csv
         - tsv
-        - fixed
         - parquet
         - json
         - xlsx
@@ -343,7 +342,7 @@ $defs:
               format:
                 enum:
                 - parquet
-                - iceberg
+                - delta
             required:
             - format
       then:
@@ -384,16 +383,9 @@ $defs:
     type: object
     additionalProperties: false
     not:
-      anyOf:
-      - required:
-        - delta
-        - iceberg
-      - required:
-        - delta
-        - duckdb
-      - required:
-        - iceberg
-        - duckdb
+      required:
+      - delta
+      - iceberg
     properties:
       format:
         type: string
@@ -401,7 +393,6 @@ $defs:
         - parquet
         - delta
         - iceberg
-        - duckdb
       path:
         type:
         - string
@@ -440,8 +431,6 @@ $defs:
         $ref: '#/$defs/iceberg'
       delta:
         $ref: '#/$defs/delta'
-      duckdb:
-        $ref: '#/$defs/duckdb'
       partition_by:
         uniqueItems: true
         description: Entries must be unique; this catches exact repeats only, Rust also compares trimmed values.
@@ -509,35 +498,6 @@ $defs:
     - if:
         required:
         - format
-        - duckdb
-        properties:
-          format:
-            const: duckdb
-          duckdb:
-            required:
-            - connection
-            properties:
-              connection:
-                type: string
-                pattern: '^\s*md:'
-      then:
-        not:
-          anyOf:
-          - required:
-            - storage
-            properties:
-              storage:
-                not:
-                  type: 'null'
-          - required:
-            - filesystem
-            properties:
-              filesystem:
-                not:
-                  type: 'null'
-    - if:
-        required:
-        - format
         - partition_by
         properties:
           partition_by:
@@ -570,14 +530,6 @@ $defs:
         properties:
           format:
             const: delta
-    - if:
-        required:
-        - format
-        - duckdb
-      then:
-        properties:
-          format:
-            const: duckdb
   merge:
     type: object
     additionalProperties: false
@@ -654,28 +606,6 @@ $defs:
         - string
         - 'null'
       table:
-        type:
-        - string
-        - 'null'
-  duckdb:
-    type: object
-    additionalProperties: false
-    properties:
-      table:
-        type: string
-        pattern: \S
-      schema:
-        type:
-        - string
-        - 'null'
-      connection:
-        type:
-        - string
-        - 'null'
-        anyOf:
-        - pattern: '^\s*md:'
-        - pattern: ^\s*$
-      token:
         type:
         - string
         - 'null'

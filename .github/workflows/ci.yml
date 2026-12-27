@@ -45,6 +45,8 @@ jobs:
               - "src/floe/**"
               - "tests/**"
               - "conformance/**"
+              - "example/**"
+              - "schemas/**"
               - "scripts/**"
               - "orchestrators/dagster-floe/**"
               - "orchestrators/airflow-floe/**"

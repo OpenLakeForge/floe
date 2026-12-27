@@ -128,13 +128,13 @@ class ConfigSchemaTest(unittest.TestCase):
             types.ColumnConfig: "column",
             types.PredicateCheck: "predicate_check",
             types.PredicateCondition: "predicate_condition",
-        }  # `duckdb` stays raw in the model (D1) and has no binding.
+        }
         internal = {
             project.RootConfig: {"config_files", "entity_workers", "local"},
             project.DomainConfig: {"resolved_incoming_dir"},
             types.EntityConfig: {"id"},
             types.SourceConfig: {"exclude"},
-            types.SinkTarget: {"write_mode"},
+            types.SinkTarget: {"write_mode", "duckdb"},  # Floe refuses every `duckdb` block
             types.EntityStateConfig: {"storage"},
         }
         aliases = {types.SourceConfig: {"source_ref": "ref"}, types.ColumnConfig: {"column_type": "type"}}
@@ -167,10 +167,10 @@ class ConfigSchemaTest(unittest.TestCase):
         for version in ("abc", "0.0", "0.3.1", "-1.0"):
             with self.subTest(version=version):
                 self.assert_invalid(ROOT_VALIDATOR, {"version": version, "entities": [fragment]})
-        for version in ("0.03", "00.8", "+0.+08"):
+        for version in ("0.03", "00.8", "+0.+08", "0.9", "0.10", "01.0", "+1.+0"):
             with self.subTest(version=version):
                 self.assert_valid(ROOT_VALIDATOR, {"version": version, "entities": [complete_entity()]})
-        for version in ("+0.+0", "0.9", "0.10", "01.0", "+1.+0", "0.1\n"):
+        for version in ("+0.+0", "0.1\n"):
             with self.subTest(version=version):
                 self.assert_invalid(ROOT_VALIDATOR, {"version": version, "entities": [complete_entity()]})
 
@@ -319,8 +319,10 @@ class ConfigSchemaTest(unittest.TestCase):
         self.assert_invalid(ROOT_VALIDATOR, {"version": "0.1", "entities": [entity]})
         self.assert_valid(ROOT_VALIDATOR, {"version": "0.2", "entities": [entity]})
         entity["schema"]["schema_evolution"]["mode"] = "add_columns"
-        self.assert_invalid(ROOT_VALIDATOR, {"version": "0.2", "entities": [entity]})
-        entity["sink"]["accepted"]["format"] = "delta"
+        for sink in ("parquet", "delta"):
+            entity["sink"]["accepted"]["format"] = sink
+            self.assert_invalid(ROOT_VALIDATOR, {"version": "0.2", "entities": [entity]})
+        entity["sink"]["accepted"]["format"] = "iceberg"
         self.assert_valid(ROOT_VALIDATOR, {"version": "0.2", "entities": [entity]})
 
     def test_inherited_pii(self):
@@ -333,10 +335,6 @@ class ConfigSchemaTest(unittest.TestCase):
     def test_existing_rust_model_sections(self):
         entity = complete_entity()
         entity["source"]["filesystem"] = "local"
-        entity["sink"]["accepted"] = {
-            "format": "duckdb",
-            "duckdb": {"table": "orders", "connection": "md:lake"},
-        }
         document = {
             "version": "0.3",
             "entities": [entity],
@@ -411,11 +409,7 @@ class ConfigSchemaTest(unittest.TestCase):
                 self.assert_invalid(validator_for("domain_file"), {"name": "sales", "defaults": {"pii": entity["pii"]}})
 
     def test_unformatted_sink_fragments_cannot_combine_catalog_blocks(self):
-        combinations = (
-            {"delta": {}, "iceberg": {}},
-            {"delta": {}, "duckdb": {"table": "orders"}},
-            {"iceberg": {}, "duckdb": {"table": "orders"}},
-        )
+        combinations = ({"delta": {}, "iceberg": {}},)
         for schema_name in ("entity", "domain", "project"):
             for blocks in combinations:
                 if schema_name == "entity":
@@ -453,74 +447,6 @@ class ConfigSchemaTest(unittest.TestCase):
                     )
                 with self.subTest(schema=schema_name, blocks=blocks):
                     self.assertFalse(valid, blocks)
-
-    def test_motherduck_has_no_filesystem_storage(self):
-        entity = complete_entity()
-        target = {"format": "duckdb", "duckdb": {"table": "orders", "connection": "md:lake"}}
-        entity["sink"]["accepted"] = target
-        document = {"version": "0.3", "entities": [entity]}
-        self.assert_valid(ROOT_VALIDATOR, document)
-        for alias in ("storage", "filesystem"):
-            target[alias] = None
-            self.assert_valid(ROOT_VALIDATOR, document)
-            self.assert_valid(validator_for("entity_file"), entity)
-            self.assert_valid(
-                validator_for("domain_file"),
-                {
-                    "name": "sales",
-                    "defaults": {"sink": {"accepted": target}},
-                },
-            )
-            target.pop(alias)
-        target["duckdb"]["connection"] = None
-        self.assert_invalid(ROOT_VALIDATOR, document)
-        target["duckdb"]["connection"] = "md:lake"
-        for alias in ("storage", "filesystem"):
-            target[alias] = "local"
-            self.assert_invalid(ROOT_VALIDATOR, document)
-            target["path"] = "ignored.db"
-            self.assert_invalid(ROOT_VALIDATOR, document)
-            target.pop("path")
-            target.pop(alias)
-        target["duckdb"]["connection"] = None
-        self.assert_invalid(ROOT_VALIDATOR, document)
-
-    def test_motherduck_storage_conflicts_in_fragments(self):
-        for alias in ("storage", "filesystem"):
-            target = {
-                "format": "duckdb",
-                alias: "local",
-                "duckdb": {"table": "orders", "connection": "md:lake"},
-            }
-            entity = {"name": "orders", "domain": "sales", "schema": {"columns": []}, "sink": {"accepted": target}}
-            with self.subTest(alias=alias):
-                self.assert_invalid(validator_for("entity_file"), entity)
-                self.assert_invalid(
-                    validator_for("domain_file"),
-                    {
-                        "name": "sales",
-                        "defaults": {"sink": {"accepted": target}},
-                    },
-                )
-                self.assert_invalid(
-                    ROOT_VALIDATOR,
-                    {
-                        "version": "0.3",
-                        "domains": [{"name": "sales"}],
-                        "entities": [entity],
-                    },
-                )
-                complete = complete_entity()
-                complete.update(domain="sales")
-                complete["sink"]["accepted"] = target
-                self.assert_invalid(
-                    ROOT_VALIDATOR,
-                    {
-                        "version": "0.3",
-                        "domains": [{"name": "sales"}],
-                        "entities": [complete],
-                    },
-                )
 
     def test_partition_formats_are_checked_in_sink_fragments(self):
         entity = {
@@ -619,8 +545,8 @@ class ConfigSchemaTest(unittest.TestCase):
             )
 
     def test_format_option_blocks_follow_local_sink_fragment_format(self):
-        formats = ("parquet", "delta", "iceberg", "duckdb")
-        option_blocks = {"delta": {}, "iceberg": {}, "duckdb": {"table": "orders"}}
+        formats = ("parquet", "delta", "iceberg")
+        option_blocks = {"delta": {}, "iceberg": {}}
 
         for schema_name in ("entity", "domain", "project"):
             for option_format, options in option_blocks.items():
@@ -665,7 +591,6 @@ class ConfigSchemaTest(unittest.TestCase):
     def test_pii_excludes_raw_output_modes(self):
         mutations = [
             lambda entity: entity["policy"].update(severity="abort"),
-            lambda entity: entity["sink"].update(archive={"path": "archive"}),
             lambda entity: entity["schema"].update(mismatch={"missing_columns": "reject_file"}),
             lambda entity: entity["schema"].update(mismatch={"extra_columns": "reject_file"}),
         ]
@@ -1059,7 +984,7 @@ class ConfigSchemaTest(unittest.TestCase):
                 "defaults": {
                     "sink": {
                         "write_mode": "merge_scd2",
-                        "accepted": {"format": "iceberg", "path": "out"},
+                        "accepted": {"format": "delta", "path": "out"},
                     }
                 },
             },
@@ -1103,7 +1028,7 @@ class ConfigSchemaTest(unittest.TestCase):
         defaults = {"sink": {"write_mode": "merge_scd1", "accepted": {"path": "out"}}}
         entity = complete_entity()
         entity.update(domain="sales")
-        entity["sink"]["accepted"].update(format="delta", path="out")
+        entity["sink"]["accepted"].update(format="iceberg", path="out")
         entity["schema"]["primary_key"] = ["id"]
         document = {"version": "0.3", "domains": [{"name": "sales", "defaults": defaults}], "entities": [entity]}
         self.assert_valid(ROOT_VALIDATOR, document)
@@ -1185,7 +1110,7 @@ class ConfigSchemaTest(unittest.TestCase):
             "sink": {
                 "write_mode": "overwrite",
                 "accepted": {
-                    "format": "delta",
+                    "format": "iceberg",
                     "path": "out",
                     "merge": {},
                 },
@@ -1205,7 +1130,7 @@ class ConfigSchemaTest(unittest.TestCase):
                 "defaults": {
                     "sink": {
                         "write_mode": "overwrite",
-                        "accepted": {"format": "delta", "path": "out", "merge": {}},
+                        "accepted": {"format": "iceberg", "path": "out", "merge": {}},
                     }
                 },
             },
@@ -1214,7 +1139,7 @@ class ConfigSchemaTest(unittest.TestCase):
     def test_scd2_system_columns_are_not_blank(self):
         entity = complete_entity()
         entity["sink"].update(write_mode="merge_scd2")
-        entity["sink"]["accepted"].update(format="delta", merge={"scd2": {"current_flag_column": " "}})
+        entity["sink"]["accepted"].update(format="iceberg", merge={"scd2": {"current_flag_column": " "}})
         entity["schema"]["primary_key"] = ["id"]
         document = {"version": "0.3", "entities": [entity]}
         self.assert_invalid(ROOT_VALIDATOR, document)
@@ -1260,7 +1185,7 @@ class ConfigSchemaTest(unittest.TestCase):
         entity = complete_entity()
         entity["incremental_mode"] = " FILE "
         entity["sink"]["write_mode"] = " MERGE_SCD1 "
-        entity["sink"]["accepted"].update(format="delta", merge={"ignore_columns": []})
+        entity["sink"]["accepted"].update(format="iceberg", merge={"ignore_columns": []})
         entity["schema"].update(
             primary_key=["id"],
             schema_evolution={
@@ -1288,7 +1213,7 @@ class ConfigSchemaTest(unittest.TestCase):
         entity["source"].update(storage=None, filesystem="local", options={"header": None, "encoding": None})
         entity["sink"].update(write_mode="merge_scd2")
         entity["sink"]["accepted"].update(
-            format="delta",
+            format="iceberg",
             storage=None,
             filesystem=None,
             options={"compression": None, "row_group_size": None, "max_size_per_file": None},
@@ -1368,8 +1293,8 @@ class ConfigSchemaTest(unittest.TestCase):
             "S8": ("schema", {"primary_key": ["id", "id"]}, None),
             "S9": ("schema", {"unique_keys": [["id", "id"]]}, None),
             "S10": ("sink", {"format": "delta", "partition_by": ["id", "id"]}, None),
-            "S11": ("sink", {"format": "delta", "merge": {"ignore_columns": ["amt", "amt"]}}, merge),
-            "S12": ("sink", {"format": "delta", "merge": {"compare_columns": ["amt", "amt"]}}, merge),
+            "S11": ("sink", {"format": "iceberg", "merge": {"ignore_columns": ["amt", "amt"]}}, merge),
+            "S12": ("sink", {"format": "iceberg", "merge": {"compare_columns": ["amt", "amt"]}}, merge),
             "S13": ("sink", {"format": "iceberg", "partition_spec": [spec, spec]}, None),
         }
         for case, (kind, fields, sink_extra) in cases.items():
@@ -1402,7 +1327,7 @@ class ConfigSchemaTest(unittest.TestCase):
     def test_merge_column_entries_are_not_blank(self):
         entity = complete_entity()
         entity["sink"].update(write_mode="merge_scd1")
-        entity["sink"]["accepted"].update(format="delta", merge={"ignore_columns": [" "]})
+        entity["sink"]["accepted"].update(format="iceberg", merge={"ignore_columns": [" "]})
         entity["schema"]["primary_key"] = ["id"]
         document = {"version": "0.3", "entities": [entity]}
         self.assert_invalid(ROOT_VALIDATOR, document)
