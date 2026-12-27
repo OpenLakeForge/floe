@@ -31,8 +31,7 @@ values, names, column references and storage/catalog relationships.
 
 JSON Schema defines `integer` by numeric value, so a generic JSON Schema validator
 may accept a YAML real scalar such as `1.0`. Floe's YAML parser accepts integer
-scalars such as `1` for integer fields and rejects real scalars; the regression
-suite uses a YAML-aware integer checker for this distinction, and `floe validate`
+scalars such as `1` for integer fields and rejects real scalars; `floe validate`
 is the authoring check for a project's actual YAML files.
 
 For the VS Code YAML extension, example schema associations are:
@@ -49,8 +48,7 @@ For the VS Code YAML extension, example schema associations are:
 ```
 
 Adapt the document paths to your project. Run
-`uv run python scripts/test_config_schema.py` to check the five schemas, their internal
-references, the config model fields and the checked-in project examples, and
-`uv run pytest tests/unit/config/test_editor_schemas.py` to check that every config Floe
-accepts under `conformance/` and `example/` passes its schema. CI runs both when a schema
-or an example changes.
+`uv run pytest tests/unit/config/test_editor_schemas.py` to check that the schemas have every
+field of the config models, accept every config under `conformance/` and `example/` that Floe
+accepts, and refuse the invalid configs listed in the test. CI runs it when a schema, the
+config code or an example changes.
