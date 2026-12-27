@@ -68,7 +68,7 @@ entities:
 - `version` (required)
   - The minimum Floe release the config targets, as a numeric `major.minor`
     string such as `"0.8"`.
-  - Floe accepts any version from `"0.1"` up to its own release (`"0.8"`) and
+  - Floe accepts any version from `"0.1"` up to its own `major.minor` and
     rejects a newer one. Older versions keep their semantics.
   - `schema.schema_evolution` requires `version >= "0.2"`.
   - `version >= "0.3"` qualifies entity identity with its domain (see Entity identity).
@@ -108,8 +108,8 @@ entities:
 - `catalogs` (optional)
   - Defines named Iceberg REST catalogs (Polaris, Nessie, Snowflake Open Catalog, etc.).
     An Iceberg accepted sink requires one (D26).
-  - Supported types: `rest` and `glue` (AWS Glue, restored in 0.8.1). `unity` was dropped in 0.8
-    (D1) and fails validation; the archived [OpenLakeForge/floe-rust](https://github.com/OpenLakeForge/floe-rust) documents them for 0.7.
+  - Supported types: `rest`, `glue` (AWS Glue) and `unity` (Unity Catalog, for a Delta accepted sink only;
+    its keys are in [Delta sink](../sinks/delta.md#unity-catalog)).
   - Keys:
     - `default` (optional): default catalog name used by `sink.accepted.iceberg.catalog` when omitted.
     - `definitions` (required): array of catalog definitions.
@@ -329,7 +329,7 @@ state file shape, and CAS behavior.
 
 - `format` (required)
   - Supported: `csv`, `tsv`, `parquet`, `orc`, `json`, `xlsx`, `avro`, and `xml`.
-    `fixed` (fixed-width) was dropped in 0.8 (D1) and fails validation.
+    `fixed` (fixed-width) fails validation.
   - S3 inputs use temp download + local read.
   - `json` supports NDJSON and JSON array modes.
   - `tsv` uses tab-delimited parsing (same options as `csv`).
@@ -464,9 +464,9 @@ state file shape, and CAS behavior.
   - Applies to the accepted sink only. Rejected CSV, Parquet and Iceberg output always appends, whatever `write_mode` is.
 - `accepted` (required)
   - `format`: `parquet`, `iceberg` or `delta`.
-    - `iceberg`: Iceberg table in a REST catalog; `sink.accepted.iceberg` with a catalog is required (0.8). See [Iceberg sink](../sinks/iceberg.md).
+    - `iceberg`: Iceberg table in a REST or Glue catalog; `sink.accepted.iceberg` with a catalog is required. See [Iceberg sink](../sinks/iceberg.md).
     - `delta`: path-based Delta table on local or S3 storage; `write_mode` `overwrite` or `append`; needs the `delta` extra. `sink.accepted.delta` with a `type: unity` catalog registers the table in Unity Catalog (S3 storage; tested against a stub only). See [Delta sink](../sinks/delta.md).
-    - `duckdb` was dropped in 0.8 (D1) and fails validation; the archived
+    - `duckdb` fails validation; the archived
       [OpenLakeForge/floe-rust](https://github.com/OpenLakeForge/floe-rust) documents it for 0.7.
 - `path`: output directory for accepted records.
   - Supports `{{var}}` templating (see "Templating & domains").
@@ -512,10 +512,10 @@ state file shape, and CAS behavior.
       - `valid_from_column` (default `__floe_valid_from`)
       - `valid_to_column` (default `__floe_valid_to`)
       - Custom names must be non-empty, unique, and must not collide with business schema columns.
-  - `iceberg` (required for `sink.accepted.format: iceberg` in 0.8)
-    - Binds the sink to its REST catalog; a catalog-less Iceberg sink is rejected by `floe validate`.
+  - `iceberg` (required for `sink.accepted.format: iceberg`)
+    - Binds the sink to its REST or Glue catalog; a catalog-less Iceberg sink is rejected by `floe validate`.
     - `catalog` (optional)
-      - Catalog name from `catalogs.definitions` (type `rest`).
+      - Catalog name from `catalogs.definitions` (type `rest` or `glue`).
       - If omitted, `catalogs.default` is used when set.
     - `namespace` (optional)
       - Iceberg namespace; created in the catalog if missing.
@@ -554,7 +554,7 @@ state file shape, and CAS behavior.
     - With a Parquet accepted sink, `sink.accepted.path` must differ from `<path>` and from `<path>/rows`: accepted parts
       there would overwrite the raw file copies or the rejected rows.
     - Columns are the entity's declared output columns holding the RAW source values: strings for csv, tsv,
-      fixed, json and xml text inputs, native types for parquet, orc and avro inputs. Values are never cast to the
+      json and xml text inputs, native types for parquet, orc and avro inputs. Values are never cast to the
       Silver target type.
     - Then four metadata columns: `__floe_row_index` (UInt64, row index in the whole file), `__floe_errors`
       (String, JSON array as in the CSV), `__floe_run_id` (String) and `__floe_source_uri` (String).
@@ -752,7 +752,7 @@ ignored):
 - `date`: `date`
 - `datetime`: `datetime`, `timestamp`
 
-`time` is not supported in 0.8 (D10): `floe validate` rejects it.
+`time` is not supported: `floe validate` rejects it.
 
 For more details about checks and severity behavior, see [Checks](../concepts/checks.md).
 Execution order and pipeline phases are documented in [How Floe works](../concepts/how-it-works.md).

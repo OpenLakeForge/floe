@@ -104,8 +104,8 @@ wildcard. Listing is recursive and sorted by key.
   `untested` end to end.
 - Delta on ADLS is refused with `config_not_supported`.
 - `floe maintain` lists table locations on `adls` through the object-store client.
-  `floe manifest generate` and `floe manifest replay` support `adls`: the manifest records the
-  `abfss://` URIs the run writes, and a replay writes its report there.
+  `floe manifest generate` and `floe run --manifest` support `adls`: the manifest records the
+  `abfss://` URIs the run writes, and a manifest run writes its report there.
 - A manifest (`--manifest`, `manifest generate -o`) and a profile (`-p`) can be read and written at an
   `abfss://` URI, as at `s3://` and `gs://` (tested on Azurite, #1389).
 - What is tested, and against which emulator: [support matrix](../reference/support-matrix.md#tested-combinations). Azurite is an emulator, not Azure.
