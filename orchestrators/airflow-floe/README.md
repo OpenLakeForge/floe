@@ -32,8 +32,8 @@ airflow-floe is a supported Floe connector (Beta), linted and type-checked in CI
 
 ## Contents
 
-- `schemas/`: JSON Schemas for XCom payloads and manifest contract
-- `src/airflow_floe/manifest.py`: manifest loader (`spec_version` `"0.8"`, `"0.9"`, `"0.10"`, `"1.0"`, `"1.1"`, `"1.2"`, `"1.3"`, `"1.4"`, `"1.5"`, `"1.6"`, `"1.7"` or `"1.8"`)
+- `schemas/`: JSON Schemas for XCom payloads
+- `src/airflow_floe/manifest.py`: manifest loader
 - `src/airflow_floe/runtime.py`: shared runtime helpers (manifest context, run event parsing, summary loading)
 - `src/airflow_floe/hooks.py`: reusable manifest hook (`FloeManifestHook`)
 - `src/airflow_floe/operators.py`: reusable run hook/operator (`FloeRunHook`, `FloeRunOperator`)
@@ -46,7 +46,7 @@ The connector is driven entirely by environment variables. No code changes are n
 
 | Env var | What it does |
 | --- | --- |
-| `FLOE_MANIFEST` | Primary: path to a Floe 0.8, 0.9, 0.10, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7 or 1.8 manifest JSON — enables asset registration at parse time |
+| `FLOE_MANIFEST` | Primary: path to a Floe manifest JSON of a [supported version](#supported-floe-versions) — enables asset registration at parse time |
 | `FLOE_MANIFEST_DIR` | Multi-manifest mode: directory of `*.manifest.json` files; one DAG per file |
 | `FLOE_CONFIG` | Config path that replaces the manifest's `config_uri`, and the fallback run config when the manifest file does not exist — the DAG then still executes `floe run`, but no assets are registered |
 | `FLOE_CMD` | Override the `floe` binary path (default: `floe` on `$PATH`) |
