@@ -176,7 +176,7 @@ def write_table(
         if not (data_files or replaced):
             break
         try:
-            with run_error("rest iceberg commit failed"):
+            with run_error("rest iceberg commit failed", code="run_commit_failed"):
                 # PyIceberg retries a 409 itself (refresh, rebuild) and would skip the guard; in memory only, never sent
                 table.metadata = table.metadata.model_copy(
                     update={"properties": {**table.properties, TableProperties.COMMIT_NUM_RETRIES: "0"}}

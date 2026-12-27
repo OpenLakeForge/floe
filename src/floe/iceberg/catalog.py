@@ -27,7 +27,7 @@ from pyiceberg.types import NestedField
 
 from floe.config.storage import CatalogDefinition, StorageDefinition
 from floe.config.types import SchemaEvolutionMode
-from floe.errors import FloeConfigError, FloeError, FloeRunError
+from floe.errors import ErrorCode, FloeConfigError, FloeError, FloeRunError
 from floe.extras import missing
 
 if TYPE_CHECKING:
@@ -83,13 +83,13 @@ _RUN_ERRORS: tuple[type[Exception], ...] = (
 
 
 @contextmanager
-def run_error(context: str) -> Generator[None]:
+def run_error(context: str, *, code: ErrorCode = "run_catalog_error") -> Generator[None]:
     try:
         yield
     except FloeError:  # already worded for the user, e.g. raised by the stream a write reads
         raise
     except _RUN_ERRORS as e:
-        raise FloeRunError(f"{context}: {e}", code="run_catalog_error") from e
+        raise FloeRunError(f"{context}: {e}", code=code) from e
 
 
 def _expand_env_part(part: str, catalog: str) -> str:

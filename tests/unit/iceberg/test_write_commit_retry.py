@@ -12,6 +12,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 from pyiceberg.catalog import Catalog
+from pyiceberg.exceptions import ForbiddenError
 from pyiceberg.io import load_file_io
 from pyiceberg.manifest import DataFile
 from pyiceberg.partitioning import PartitionSpec
@@ -231,6 +232,19 @@ def test_overwrites_keep_the_manifest_list_bounded(catalog: SharedCatalog) -> No
     # the live files' manifest and the one holding the files this overwrite deleted
     assert len(snapshot.manifests(table.io)) <= 2
     assert ids(catalog) == [9]
+
+
+def test_a_refused_commit_is_a_commit_failure(catalog: SharedCatalog, monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[int] = []
+
+    def refuse(*_: object) -> CommitTableResponse:
+        calls.append(1)
+        raise ForbiddenError("no write access")
+
+    monkeypatch.setattr(catalog, "commit_table", refuse)
+    with pytest.raises(FloeRunError, match="rest iceberg commit failed: no write access") as e:
+        write_table(catalog.load_table(IDENTIFIER), reader([1]), "append", "run", "h")
+    assert len(calls) == 1 and e.value.code == "run_commit_failed"
 
 
 def test_a_missing_bucket_answer_is_retried_once_then_one_commit(
