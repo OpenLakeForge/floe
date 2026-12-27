@@ -132,7 +132,7 @@ entities:
   - `url` (required): base URL of the OpenLineage-compatible endpoint (e.g. `http://marquez:5000`)
   - `endpoint` (optional, default `api/v1/lineage`): path joined to `url` for POST requests
   - `namespace` (required): OpenLineage namespace for job identity
-  - `dataset_namespace` (optional, defaults to `namespace`): namespace for accepted Iceberg output datasets
+  - `dataset_namespace` (optional, defaults to `namespace`): namespace for Iceberg output datasets
   - `api_key` (optional): Bearer token. An exact `${ENV_VAR}` reference is read from the OS environment at run time (the only form `floe manifest generate` writes); `{{VAR}}` placeholders are expanded at config load
   - `allow_plain_http_api_key` (optional, default `false`): the key is never sent over plain `http://` unless `url` is loopback (`localhost`, `127.0.0.1`, `::1`); `true` sends it to any host and prints a `warn: lineage:` line
   - `timeout_secs` (optional, default `5`): HTTP request timeout in seconds

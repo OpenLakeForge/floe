@@ -24,8 +24,9 @@ from floe.config.storage import (
     CatalogsConfig,
     StorageDefinition,
     StoragesConfig,
+    iceberg_name,
 )
-from floe.config.types import NO_ICEBERG, EntityConfig, WriteMode, catalog_ident
+from floe.config.types import NO_ICEBERG, EntityConfig, WriteMode
 from floe.config.validate import SCD2_DEFAULTS
 from floe.errors import FloeConfigError, FloeRunError
 from floe.extras import require
@@ -75,34 +76,24 @@ def resolve_target(
             f"entity.name={entity.name} sink.accepted.format=iceberg requires sink.accepted.iceberg with a catalog in 0.8",
             code="run_invalid_setup",
         )
-    name = options.catalog or (catalogs and catalogs.default)
-    catalog = next((c for c in (catalogs.definitions if catalogs else []) if c.name == name), None)
+    catalog, folder, namespace, table = iceberg_name(catalogs, entity, kind)
     if catalog is None:  # validated; kept for callers that skip validation
+        name = options.catalog or (catalogs and catalogs.default)
         raise FloeConfigError(
             f"entity.name={entity.name} sink.{kind}.iceberg.catalog references unknown catalog {name}",
             code="config_unknown_reference",
         )
-    # what `{domain}` in the database stands for (validated: set when the database has the token)
-    scope = options.namespace or entity.domain
-    database = catalog.database
-    if database is not None:
-        database = database.replace("{domain}", catalog_ident(scope or ""))
-    namespace = catalog_ident(scope or database or "default")
-    table = catalog_ident(options.table or (entity.name if kind == "accepted" else f"{entity.name}_rejected"))
     field = f"entity.name={entity.name} sink.{kind}.storage"
     accepted_uri, storage = resolve_path(storages, config_dir, sink.storage, sink.path, field)
     where = catalog.warehouse_storage or sink.storage
     if options.location is not None:
         location, storage = resolve_path(storages, config_dir, where, options.location, field)
     elif catalog.warehouse_storage is not None or catalog.warehouse_prefix is not None:
-        parts = ((catalog.warehouse_prefix or "").strip("/"), namespace, table)
+        parts = ((catalog.warehouse_prefix or "").strip("/"), folder, table)
         location, storage = resolve_path(storages, config_dir, where, "/".join(p for p in parts if p), field)
     else:
         # a rejected table sits below `path`: raw file copies (mismatch, abort) stay outside it, safe from orphan cleanup
         location = accepted_uri if kind == "accepted" else f"{accepted_uri.rstrip('/')}/table"
-    # the Glue database holds the table; the namespace only names its location
-    if database is not None:
-        namespace = database
     return IcebergTarget(catalog, storage, namespace, table, location, accepted_uri)
 
 

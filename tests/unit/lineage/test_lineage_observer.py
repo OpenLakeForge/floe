@@ -646,3 +646,22 @@ def test_the_circuit_opens_once_when_entities_post_from_threads(
         w.join()
     assert obs.circuit_open
     assert capsys.readouterr().err.count("disabled for this run") == 1
+
+
+def test_a_run_names_its_glue_tables_from_the_catalogs_of_the_config(
+    server: Server, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import floe
+
+    def one_entity(*_: Any, observer: Any, **__: Any) -> None:
+        observer(finished())
+        raise floe.FloeError("stop")
+
+    template = CLI_CONFIG.replace(
+        "entities:\n",
+        "storages: {{default: s, definitions: [{{name: s, type: s3, bucket: b, region: r}}]}}\n"
+        "catalogs: {{default: g, definitions: [{{name: g, type: glue, region: r, database: silver}}]}}\nentities:\n",
+    ).replace("format: parquet, path: ./out", "format: iceberg, path: out, iceberg: {{namespace: sales}}")
+    monkeypatch.setattr("floe.lineage.observer.run", one_entity)
+    assert cli_run(tmp_path, monkeypatch, server.url, "orders.csv", template) == 1
+    assert [o["name"] for b in server.bodies for o in b["outputs"]] == ["silver.orders"]

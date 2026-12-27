@@ -4,11 +4,12 @@ import os
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from floe import __version__
 from floe.config.project import LineageConfig
-from floe.config.types import EntityConfig
+from floe.config.storage import CatalogsConfig, iceberg_name
+from floe.config.types import EntityConfig, SinkTarget
 
 DEFAULT_PRODUCER = f"https://github.com/OpenLakeForge/floe/releases/tag/v{__version__}"
 RUN_EVENT_SCHEMA = "https://openlineage.io/spec/1-0-5/OpenLineage.json#/$defs/RunEvent"
@@ -56,28 +57,34 @@ def _dataset(namespace: str, name: str) -> dict[str, Any]:
 class EventBuilder:
     """Job identity and per-entity datasets, fixed when the run starts."""
 
-    def __init__(self, config: LineageConfig, entities: Sequence[EntityConfig], config_path: str) -> None:
+    def __init__(
+        self,
+        config: LineageConfig,
+        entities: Sequence[EntityConfig],
+        config_path: str,
+        catalogs: CatalogsConfig | None = None,
+    ) -> None:
         self.namespace = config.namespace
         self.producer = config.producer or DEFAULT_PRODUCER
         self.run_job_name = config.job_name or Path(config_path).stem or "floe-run"
         ds = config.dataset_namespace
         dataset_ns = ds if ds and ds.strip() else config.namespace
         self.entities = {e.id: e for e in entities}
-        self.uris: dict[str, tuple[dict[str, Any], ...]] = {}
-        for e in entities:
-            iceberg = e.sink.accepted.iceberg
-            if iceberg:
-                ns = e.name if iceberg.namespace is None else iceberg.namespace
-                table = e.name if iceberg.table is None else iceberg.table
-                accepted = _dataset(dataset_ns, f"{ns}.{table}")
-            else:
-                accepted = _dataset(*split_storage_uri(e.sink.accepted.path))
-            rejected = e.sink.rejected
-            self.uris[e.id] = (
+
+        def output(e: EntityConfig, kind: Literal["accepted", "rejected"], sink: SinkTarget) -> dict[str, Any]:
+            if sink.format == "iceberg":
+                name = iceberg_name(catalogs, e, kind)
+                return _dataset(dataset_ns, f"{name.namespace}.{name.table}")
+            return _dataset(*split_storage_uri(sink.path))
+
+        self.uris = {
+            e.id: (
                 _dataset(*split_storage_uri(e.source.path)),
-                accepted,
-                *([_dataset(*split_storage_uri(rejected.path))] if rejected else []),
+                output(e, "accepted", e.sink.accepted),
+                *([output(e, "rejected", e.sink.rejected)] if e.sink.rejected else []),
             )
+            for e in entities
+        }
 
     def body(
         self,

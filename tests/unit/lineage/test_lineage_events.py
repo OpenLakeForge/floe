@@ -1,15 +1,20 @@
 """OpenLineage event bodies: job identity, datasets, facets, parent run and api key (Rust: `tests/unit/run/lineage.rs`)."""
 
+import json
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import pytest
 
+import floe
 from floe.config.parse import parse_config
 from floe.config.project import LineageConfig
 from floe.config.types import EntityConfig
+from floe.config.validate import validate_config
+from floe.iceberg.sink import resolve_target
 from floe.lineage import events
 from floe.lineage.events import EventBuilder, event_type, iso, resolve_api_key
+from floe.manifest_run import load_manifest
 
 
 @pytest.fixture(autouse=True)
@@ -209,6 +214,68 @@ def test_iceberg_accepted_uses_dataset_namespace_and_table_name(
     inputs, outputs = datasets([e], "customers", dataset_namespace=dataset_namespace)
     assert inputs == [{"namespace": "s3://iceberg-data", "name": "bronze/sales/customers"}]
     assert (outputs[0]["namespace"], outputs[0]["name"]) == (expected, "sales_dev.customers")
+
+
+TABLES = """\
+version: "0.3"
+storages:
+  default: lake
+  definitions: [{name: lake, type: s3, bucket: b, region: r}]
+catalogs:
+  default: rest
+  definitions:
+    - {name: rest, type: rest, uri: u}
+    - {name: glue, type: glue, region: r, database: "dev_{domain}"}
+domains: [{name: Sales}]
+entities:
+  - name: Orders
+    domain: Sales
+    source: {format: csv, path: in/orders}
+    sink:
+      accepted: {format: iceberg, path: out/orders, iceberg: {}}
+      rejected: {format: iceberg, path: rej/orders}
+    policy: {severity: reject}
+    schema: {columns: [{name: id, type: int64}]}
+  - name: Lines
+    domain: Sales
+    source: {format: csv, path: in/lines}
+    sink:
+      accepted: {format: iceberg, path: out/lines, iceberg: {catalog: glue}}
+      rejected: {format: iceberg, path: rej/lines, iceberg: {catalog: glue, namespace: Audit, table: Lines DLQ}}
+    policy: {severity: reject}
+    schema: {columns: [{name: id, type: int64}]}
+  - name: plain
+    source: {format: csv, path: in/plain}
+    sink: {accepted: {format: iceberg, path: out/plain, iceberg: {namespace: sales_dev, table: customers}}}
+    policy: {severity: warn}
+    schema: {columns: [{name: id, type: int64}]}
+"""
+
+
+def test_iceberg_outputs_are_named_after_the_written_table(tmp_path: Path) -> None:
+    """The names `resolve_target` gives the run, from the config and from its manifest."""
+    config_path = tmp_path / "floe.yml"
+    config_path.write_text(TABLES)
+    root = parse_config(config_path)
+    validate_config(root)
+    (tmp_path / "m.json").write_text(json.dumps(floe.build_manifest(str(config_path))))
+    from_manifest, _, _ = load_manifest(str(tmp_path / "m.json"))
+    expected = {
+        "Sales.Orders": ["sales.orders", "sales.orders_rejected"],
+        "Sales.Lines": ["dev_sales.lines", "dev_audit.lines_dlq"],
+        "plain": ["sales_dev.customers"],
+    }
+    kinds: tuple[Literal["accepted", "rejected"], ...] = ("accepted", "rejected")
+    for loaded in (root, from_manifest):
+        builder = EventBuilder(config(), loaded.entities, "floe.yml", loaded.catalogs)
+        found = {e.id: builder.datasets(e.id, STATS)[1] for e in loaded.entities}
+        assert {id: [o["name"] for o in outputs] for id, outputs in found.items()} == expected
+        assert {o["namespace"] for outputs in found.values() for o in outputs} == {"test-ns"}
+        for e in loaded.entities:
+            targets = [
+                resolve_target(loaded.storages, loaded.catalogs, tmp_path, e, k) for k in kinds[: len(expected[e.id])]
+            ]
+            assert [f"{t.namespace}.{t.table}" for t in targets] == expected[e.id]
 
 
 def test_qualified_and_bare_entity_ids_resolve_their_own_datasets(
