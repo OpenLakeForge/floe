@@ -4,6 +4,7 @@ import shutil
 import typing
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any, get_args
 
 import pytest
 
@@ -147,6 +148,23 @@ def test_observer_receives_events(tmp_path: Path) -> None:
     floe.run(VALID_CONFIG, profile_vars=_vars(tmp_path))
     event_types = {e["event"] for e in events}
     assert {"run_started", "entity_finished", "run_finished"} <= event_types
+
+
+def test_the_event_types_declare_every_field_a_run_sends(tmp_path: Path) -> None:
+    config, _ = _incremental_config(tmp_path)
+    (tmp_path / "incoming/a.csv").write_text("id\n1\n")
+    events: list[Any] = []
+    floe.set_observer(events.append)
+    floe.run(config)
+    floe.run(config)  # the second run skips the file
+    (tmp_path / "incoming/a.csv").unlink()
+    with pytest.raises(floe.FloeRunError):
+        floe.run(config, full_refresh=True)
+    assert any("skip_reason" in e for e in events)
+    types = {get_args(t.__annotations__["event"])[0]: t for t in get_args(floe.RunEvent)}
+    for event in events:
+        declared = types[event["event"]]
+        assert declared.__required_keys__ <= event.keys() <= declared.__annotations__.keys(), event
 
 
 def test_observer_callback_is_swappable(tmp_path: Path) -> None:
