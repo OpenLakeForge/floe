@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
 
-from floe import __version__
+from floe._version import __version__
 from floe.config.project import LineageConfig
 from floe.config.storage import CatalogsConfig, iceberg_name
 from floe.config.types import EntityConfig, SinkTarget

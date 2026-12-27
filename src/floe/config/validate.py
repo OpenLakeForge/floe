@@ -7,7 +7,7 @@ from typing import cast
 import polars as pl
 from pydantic import BaseModel, SecretStr
 
-from floe import __version__
+from floe._version import __version__
 from floe.checks.cast import column_dtype, decimal_type
 from floe.checks.normalize import (
     normalize_name,
