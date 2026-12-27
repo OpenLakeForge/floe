@@ -12,8 +12,9 @@ from typing import NoReturn, cast
 import yaml
 from pydantic import BaseModel, SecretStr
 
-from floe import __version__, build_manifest
+from floe import build_manifest
 from floe._cli_output import Console, run_output
+from floe._version import __version__
 from floe.add_entity import add_entity
 from floe.config.profile import (
     API_VERSION,

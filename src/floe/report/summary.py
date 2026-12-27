@@ -4,7 +4,7 @@ import os
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from floe import __version__
+from floe._version import __version__
 from floe.config.project import ProjectMetadata
 from floe.config.types import EntityConfig, min_rows_level
 from floe.report.entity import serialize
