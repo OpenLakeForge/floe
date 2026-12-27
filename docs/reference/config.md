@@ -290,8 +290,6 @@ otherwise (and in all `0.1`/`0.2` configs) its identity is the bare `name`.
 #### File incremental state and concurrency
 
 `incremental_mode: file` writes state using schema `floe.state.file-ingest.v2`.
-Existing `floe.state.file-ingest.v1` files are still readable; Floe rewrites state
-as v2 the next time it updates the entity.
 
 The durable `files` map tracks file URIs that have completed successfully. The
 `claims` map tracks files currently owned by a run, with `run_id`, acquisition

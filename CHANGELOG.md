@@ -36,6 +36,7 @@ All notable changes to Floe are documented in this file.
 - **dagster-floe, airflow-floe:** a `databricks_job` run is cancelled when its task times out, fails to read its status, or is interrupted or killed (#1740). It used to keep running, and a retry waited behind it.
 - **airflow-floe:** a `kubernetes_job` run whose log has no `run_finished` event reports its counts as null instead of 0 (#1696).
 - The editor schemas in `schemas/` no longer mark correct configs as errors (#1778): `version` "0.9" and later, `decimal(p,s)` columns, `merge_scd1`/`merge_scd2` and `add_columns` on Iceberg, and `pii` next to `sink.archive`. They now refuse what Floe refuses: `fixed` sources, `duckdb` sinks, merges and `add_columns` on Delta, and `time` columns.
+- Floe no longer reads incremental state files in the format `floe.state.file-ingest.v1` (#1777). Only releases before 0.8 wrote it. Such a file now fails the run with `config_invalid_value`; `floe state reset --yes` starts a new one. The next run then ingests every file still in the source again: an `append` without a unique key adds their rows a second time, and an `overwrite` replaces the table with them.
 
 ## v1.8.0
 

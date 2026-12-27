@@ -8,8 +8,8 @@ import pytest
 
 from floe._cli import main
 
-V1_STATE = """{
-  "schema": "floe.state.file-ingest.v1",
+STATE = """{
+  "schema": "floe.state.file-ingest.v2",
   "entity": "sales",
   "updated_at": "2026-04-22T09:00:00Z",
   "files": {
@@ -52,7 +52,7 @@ def test_state_inspect_prints_state_summary_and_json(
 ) -> None:
     config, state = write_config(tmp_path)
     state.parent.mkdir(parents=True)
-    state.write_text(V1_STATE)
+    state.write_text(STATE)
     code, out, _ = floe(monkeypatch, capsys, "inspect", "-c", str(config), "--entity", "sales")
     assert code == 0
     head, body = out.split("\n\n", 1)
@@ -94,7 +94,7 @@ def test_state_commands_do_not_require_a_runner_profile(
         )
     )
     state.parent.mkdir(parents=True)
-    state.write_text(V1_STATE)
+    state.write_text(STATE)
     assert floe(monkeypatch, capsys, "inspect", "-c", str(config), "--entity", "sales")[0] == 0
     assert (
         floe(
@@ -124,7 +124,7 @@ def test_state_reset_requires_explicit_yes_flag(
 @pytest.mark.parametrize(
     "body",
     [
-        '{"schema":"floe.state.file-ingest.v1","entity":"sales","updated_at":null,"files":{"a":{"processed_at":"t","size":1,"mtime":null}}}',
+        '{"schema":"floe.state.file-ingest.v2","entity":"sales","updated_at":null,"files":{"a":{"processed_at":"t","size":1,"mtime":null}}}',
         "{not valid json",
         '{"schema":"wrong.schema","entity":"other","updated_at":null,"files":{}}',
     ],
@@ -215,7 +215,7 @@ def test_state_forget_refuses_an_unknown_file(
 ) -> None:
     config, state = write_config(tmp_path)
     state.parent.mkdir(parents=True)
-    state.write_text(V1_STATE)
+    state.write_text(STATE)
     args = ("forget", "-c", str(config), "--entity", "sales", "--yes", "--file")
     code, _, err = floe(monkeypatch, capsys, *args, "sales.csv")
     assert code == 1 and "not in the incremental state" in err
