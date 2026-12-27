@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import io
 import json
+import shlex
 import sys
 import tempfile
 import types
@@ -268,6 +269,33 @@ class HookAndOperatorTests(unittest.TestCase):
         ):
             hook.run("/tmp/config.yml", entities=["orders"])
         self.assertEqual(popen.call_args.kwargs["env"]["FLOE_PROFILE"], "")
+
+    def test_run_hook_applies_the_manifest_execution_defaults(self) -> None:
+        """The process itself prints its environment and folder, in a `run_finished` event."""
+        script = (
+            "import json, os;"
+            "keys = ('files', 'rows', 'accepted', 'rejected', 'warnings', 'errors', 'exit_code', 'ts_ms');"
+            "print(json.dumps(dict.fromkeys(keys, 0) | {'schema': 'floe.log.v1', 'event': 'run_finished',"
+            " 'status': 'success', 'run_id': os.getcwd(),"
+            " 'summary_uri': os.environ.get('FLAG', '-') + ',' + os.environ['FLOE_PROFILE']}))"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp).resolve()
+            (base / "cfg").mkdir()
+            (base / "work").mkdir()
+            config_path = str(base / "cfg/config.yml")
+            contract = _execution_and_runners(config_path)["execution"] | {"base_args": [], "per_entity_args": []}
+            cases = [
+                ({"env": {}, "workdir": None}, (str(Path.cwd()), "-,")),
+                ({"env": {"FLAG": "on"}, "workdir": "../work"}, (str(base / "work"), "on,")),
+                ({"env": {"FLOE_PROFILE": "prod"}, "workdir": str(base)}, (str(base), "-,prod")),
+            ]
+            for defaults, expected in cases:
+                execution = ManifestExecution.from_dict(contract | {"defaults": defaults})
+                hook = FloeRunHook(floe_cmd=shlex.join([sys.executable, "-c", script]))
+                with self.subTest(defaults=defaults), patch.dict("os.environ", {"FLOE_PROFILE": "personal"}):
+                    payload = hook.run(config_path, execution=execution)
+                    self.assertEqual((payload["run_id"], payload["summary_uri"]), expected)
 
     def test_run_hook_streams_stdout_and_stderr_to_loggers(self) -> None:
         hook = FloeRunHook(floe_cmd="floe")
