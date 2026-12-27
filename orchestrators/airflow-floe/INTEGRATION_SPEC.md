@@ -49,7 +49,8 @@ No Floe subprocess is invoked during DAG parse.
 
 Fallback mode is supported:
 
-- if manifest is missing/invalid, DAG can still run with `FLOE_CONFIG` (no assets loaded)
+- if the manifest file does not exist, DAG can still run with `FLOE_CONFIG` (a warning is logged, no assets loaded)
+- a manifest that exists and cannot be loaded raises: Airflow shows an import error for the DAG file
 
 ## 4. Run-time execution contract
 

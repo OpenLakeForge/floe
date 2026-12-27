@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sys
 import tempfile
 import types
@@ -249,14 +250,32 @@ class RuntimeHelpersTests(unittest.TestCase):
             default_config = base / "config.yml"
             default_config.write_text("version: v1\n", encoding="utf-8")
 
-            context = build_dag_manifest_context_or_empty(
-                str(missing_manifest),
-                default_config_path=str(default_config),
-            )
+            with self.assertLogs("airflow_floe.runtime", "WARNING") as logs:
+                context = build_dag_manifest_context_or_empty(
+                    str(missing_manifest),
+                    default_config_path=str(default_config),
+                )
+            self.assertIn(f"{missing_manifest} does not exist", logs.output[0])
             self.assertIsNone(context.manifest)
             self.assertEqual(context.entity_names, [])
             self.assertEqual(context.assets_by_entity, {})
             self.assertEqual(context.config_path, str(default_config.resolve()))
+
+    def test_a_manifest_that_cannot_load_raises_despite_a_fallback_config(self) -> None:
+        newer = json.dumps({"spec_version": "99.0"} | _execution_and_runners("config.yml"))
+        cases = {
+            "cut short": (newer[:40], "Unterminated|Expecting"),
+            "newer": (newer, "99.0"),
+            "list": ("[]", "object"),
+        }
+        for name, (text, cause) in cases.items():
+            with self.subTest(name), tempfile.TemporaryDirectory() as tmp:
+                manifest_path = Path(tmp) / "orders.manifest.json"
+                manifest_path.write_text(text, encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, f"{re.escape(str(manifest_path))}: .*({cause})"):
+                    build_dag_manifest_context_or_empty(
+                        str(manifest_path), config_override="s3://bucket/config.yml", default_config_path="config.yml"
+                    )
 
     def test_build_dag_manifest_context_or_empty_preserves_uri_override(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
