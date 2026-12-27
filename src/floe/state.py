@@ -87,7 +87,11 @@ def dump_state(state: EntityState) -> bytes:
 def parse_state(entity: str, body: bytes) -> EntityState:
     try:
         doc = json.loads(body)
-        schema: str = doc["schema"]
+        if doc["schema"] != SCHEMA_V2:
+            raise FloeConfigError(
+                f"entity.name={entity} state schema mismatch: expected {SCHEMA_V2}, got {doc['schema']}",
+                code="config_invalid_value",
+            )
         state = EntityState(
             doc["entity"],
             doc.get("updated_at"),
@@ -99,11 +103,6 @@ def parse_state(entity: str, body: bytes) -> EntityState:
         )
     except (ValueError, KeyError, TypeError, AttributeError) as e:
         raise FloeConfigError(f"entity.name={entity} invalid state file: {e}", code="config_invalid_value") from e
-    if schema != SCHEMA_V2:
-        raise FloeConfigError(
-            f"entity.name={entity} state schema mismatch: expected {SCHEMA_V2}, got {schema}",
-            code="config_invalid_value",
-        )
     if state.pruned_before is not None:  # compared as an ISO date string
         try:
             date.fromisoformat(state.pruned_before)

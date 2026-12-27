@@ -68,7 +68,7 @@ def test_read_state_returns_none_when_missing(tmp_path: Path) -> None:
 def test_a_v1_state_file_is_refused() -> None:
     v1 = "floe.state.file-ingest.v1"
     with pytest.raises(FloeConfigError) as e:
-        parse_state("sales", json.dumps({"schema": v1, "entity": "sales", "files": {}}).encode())
+        parse_state("sales", json.dumps({"schema": v1, "entity": "sales", "claims": None}).encode())
     assert e.value.code == "config_invalid_value"
     assert str(e.value) == f"entity.name=sales state schema mismatch: expected {SCHEMA_V2}, got {v1}"
 
