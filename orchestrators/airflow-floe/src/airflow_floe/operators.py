@@ -402,7 +402,7 @@ def build_floe_tasks(context: DagManifestContext, *, floe_cmd: str | None = None
 
     Pass `max_active_tasks=orchestration_max_active_tasks(context)` to the DAG.
     """
-    if context.manifest is None:  # manifest failed to load: the `FLOE_CONFIG` fallback runs everything
+    if context.manifest is None:  # no manifest file: the `FLOE_CONFIG` fallback runs everything
         return [FloeRunOperator(task_id="run_floe", config_path=context.config_path, floe_cmd=floe_cmd)]
     return [
         FloeRunOperator(

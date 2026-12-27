@@ -49,10 +49,12 @@ The connector is driven entirely by environment variables. No code changes are n
 | --- | --- |
 | `FLOE_MANIFEST` | Primary: path to a Floe 0.8, 0.9, 0.10, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7 or 1.8 manifest JSON — enables asset registration at parse time |
 | `FLOE_MANIFEST_DIR` | Multi-manifest mode: directory of `*.manifest.json` files; one DAG per file |
-| `FLOE_CONFIG` | Fallback run config used when manifest loading fails — DAG still executes `floe run`, but no assets are registered |
+| `FLOE_CONFIG` | Config path that replaces the manifest's `config_uri`, and the fallback run config when the manifest file does not exist — the DAG then still executes `floe run`, but no assets are registered |
 | `FLOE_CMD` | Override the `floe` binary path (default: `floe` on `$PATH`) |
 
-**Manifest loading failure:** If `FLOE_MANIFEST` points to a path that cannot be loaded (file not found, invalid JSON, schema error), `build_dag_manifest_context_or_empty` catches the exception and returns an empty asset context — the DAG still runs `floe run` using `FLOE_CONFIG` as the config path, but no assets are registered or materialized.
+**No manifest file:** If `FLOE_MANIFEST` points to a file that does not exist, `build_dag_manifest_context_or_empty` logs a warning and returns an empty asset context — one task on the Airflow worker runs `floe run` for every entity of `FLOE_CONFIG`, and no assets are registered or materialized.
+
+**Manifest that cannot be loaded:** A manifest file that exists but is invalid (cut short, schema error, written by a newer Floe) raises, and Airflow shows an import error with its path and the cause. An import error covers the whole DAG file: with `FLOE_MANIFEST_DIR`, one invalid manifest stops every DAG of the example DAG file until it is fixed. Validate manifests before you deploy them, or use one DAG file per manifest.
 
 > **Note:** Setting only `FLOE_CONFIG` without a valid `FLOE_MANIFEST` does not guarantee "no assets". When `FLOE_MANIFEST` is unset, the example DAG defaults to the bundled example manifest (`example/manifest.airflow.json`), which registers its own assets. To run with no assets, either point `FLOE_MANIFEST` to a path that does not exist, or remove the default fallback from your DAG code.
 

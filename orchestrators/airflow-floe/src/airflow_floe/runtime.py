@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
@@ -20,6 +21,8 @@ except Exception:  # pragma: no cover - fallback for local unit tests without Ai
 
 
 from .manifest import AirflowManifest, ManifestEntity, load_manifest
+
+_log = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -66,15 +69,21 @@ def build_dag_manifest_context_or_empty(
     config_override: str | None = None,
     default_config_path: str | None = None,
 ) -> DagManifestContext:
+    """Fall back to the config only when there is no manifest file; one that cannot be loaded raises."""
     try:
         return build_dag_manifest_context(
             manifest_path=manifest_path,
             config_override=config_override,
         )
-    except Exception as exc:
+    except FileNotFoundError as exc:
         fallback_config = config_override or default_config_path
         if fallback_config is None:
             raise ValueError("manifest loading failed and no fallback config path was provided") from exc
+        _log.warning(
+            "Floe manifest %s does not exist: one local task runs every entity of %s, without assets",
+            manifest_path,
+            fallback_config,
+        )
         return DagManifestContext(
             manifest_path=manifest_path,
             manifest=None,
@@ -83,6 +92,8 @@ def build_dag_manifest_context_or_empty(
             entities_by_name={},
             entity_names=[],
         )
+    except Exception as exc:
+        raise ValueError(f"cannot load Floe manifest {manifest_path}: {exc}") from exc
 
 
 def _normalize_fallback_config_path(config_value: str) -> str:
