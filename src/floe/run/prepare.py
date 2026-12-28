@@ -1,86 +1,57 @@
 """What an entity run resolves and refuses before it lists its inputs."""
 
-from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from floe.checks.normalize import normalize_name, output_column_mapping, resolve_strategy, source_names
 from floe.checks.rows import Formatter
 from floe.checks.unique import UniqueTracker, resolve_unique_keys
-from floe.config.storage import CatalogsConfig, StorageDefinition, StoragesConfig
-from floe.config.types import EntityConfig, max_level, rule_level, with_partition_columns
+from floe.config.storage import CatalogsConfig, StoragesConfig
+from floe.config.types import EntityConfig, rule_level, with_partition_columns
 from floe.errors import FloeConfigError, FloeRunError
 from floe.extras import require
 from floe.run.file import Plan, Progress
+from floe.run.incremental import Incremental
+from floe.run.sinks import AcceptedSink, DeltaSink, IcebergSink, ParquetSink, Prepared
 from floe.run.sources import archive_location, resolve_source
 from floe.storage.inputs import InputFile
 from floe.storage.partitioning import source_root
 from floe.storage.resolve import resolve_path, storage_client
-from floe.storage.types import StorageClient
 
 if TYPE_CHECKING:
     from floe.iceberg.sink import IcebergTarget
 
 
-@dataclass(frozen=True)
-class Prepared:
-    plan: Plan
-    progress: Progress
-    configured: EntityConfig  # the write mode as configured: the sink still checks a refreshed merge's key
-    source_uri: str
-    client: StorageClient  # the source's
-    target: "IcebergTarget | None"  # an Iceberg `sink.accepted`
-    base: str  # `sink.accepted.path` resolved
-    accepted: StorageDefinition | None
-    accepted_client: StorageClient
-    unique_keys: list[list[str]]  # as configured
-    runtime: dict[str, str]  # schema column -> source name
+def _sink_class(entity: EntityConfig) -> type[ParquetSink] | type[DeltaSink] | type[IcebergSink]:
+    classes = {"parquet": ParquetSink, "delta": DeltaSink, "iceberg": IcebergSink}
+    fmt = entity.sink.accepted.format
+    if fmt not in classes:
+        raise FloeRunError(f"entity.name={entity.name} unsupported sink format: {fmt}", code="run_not_supported")
+    return classes[fmt]
 
 
-def _refuse_unsupported(entity: EntityConfig) -> None:
+def _rejected_table(
+    entity: EntityConfig,
+    config_dir: Path,
+    storages: StoragesConfig | None,
+    catalogs: CatalogsConfig | None,
+    target: "IcebergTarget | None",
+) -> "IcebergTarget | None":
+    """The rejected Iceberg table, never the accepted `target`; None for a rejected sink in another format."""
     sink, who = entity.sink, f"entity.name={entity.name}"
-    if sink.accepted.format not in ("parquet", "iceberg", "delta"):
-        raise FloeRunError(f"{who} unsupported sink format: {sink.accepted.format}", code="run_not_supported")
-    if sink.accepted.format == "delta":
-        # a manifest run skips validation: name the missing extra before the import fails
-        require("delta", "deltalake", f"{who} sink.accepted.format=delta")
-        from floe.delta.sink import check_supported  # lazy: deltalake is the optional delta extra
-
-        check_supported(entity)
-    # as on Delta: an abort commits only the files before it, while the retry guard rebuilds a dead run's batch from all its claims
-    if sink.accepted.format == "iceberg" and sink.write_mode == "append" and max_level(entity) == "abort":
-        cause = "policy.severity=abort" if entity.policy.severity == "abort" else "a rule_severity of abort"
-        raise FloeRunError(
-            f"{who} {cause} on an iceberg append is not supported yet: the retry guard cannot cover it",
-            code="run_not_supported",
-        )
-
-
-def _iceberg_targets(
-    entity: EntityConfig, config_dir: Path, storages: StoragesConfig | None, catalogs: CatalogsConfig | None
-) -> tuple["IcebergTarget | None", "IcebergTarget | None"]:
-    """The accepted and the rejected Iceberg table; None for a sink in another format."""
-    sink, who = entity.sink, f"entity.name={entity.name}"
-    iceberg = sink.accepted.format == "iceberg"
-    rejected_iceberg = bool(sink.rejected and sink.rejected.format == "iceberg")
-    if not (iceberg or rejected_iceberg):
-        return None, None
+    if sink.rejected is None or sink.rejected.format != "iceberg":
+        return None
     # a manifest run skips validation: name the missing extra before the import fails
-    require("iceberg", "pyiceberg", f"{who} sink.{'accepted' if iceberg else 'rejected'}.format=iceberg")
+    require("iceberg", "pyiceberg", f"{who} sink.rejected.format=iceberg")
     # lazy: PyIceberg is the optional iceberg extra
     from floe.iceberg.sink import resolve_target
 
-    target = resolve_target(storages, catalogs, config_dir, entity) if iceberg else None
-    rejected = resolve_target(storages, catalogs, config_dir, entity, "rejected") if rejected_iceberg else None
-    if (
-        target
-        and rejected
-        and (target.catalog, target.namespace, target.table) == (rejected.catalog, rejected.namespace, rejected.table)
-    ):
+    table = resolve_target(storages, catalogs, config_dir, entity, "rejected")
+    if target and (target.catalog, target.namespace, target.table) == (table.catalog, table.namespace, table.table):
         raise FloeConfigError(
             f"{who} sink.rejected.iceberg must not write to the accepted table", code="config_conflict"
         )
-    return target, rejected
+    return table
 
 
 def prepare(
@@ -90,18 +61,20 @@ def prepare(
     storages: StoragesConfig | None,
     catalogs: CatalogsConfig | None,
     run_id: str,
-    full_refresh: bool,
+    inc: Incremental,
     sinks: dict[str, str] | None,
-) -> Prepared:
+) -> tuple[Prepared, AcceptedSink]:
     """Nothing is listed or claimed yet, so a refusal here leaves nothing to release."""
     configured = entity = with_partition_columns(entity)  # derived columns are schema columns
     # a full refresh rebuilds a merge_scd1 table from every input in one commit
-    if full_refresh and entity.sink.write_mode == "merge_scd1":
+    if inc.full_refresh and entity.sink.write_mode == "merge_scd1":
         entity = entity.model_copy(update={"sink": entity.sink.model_copy(update={"write_mode": "overwrite"})})
     sink, who = entity.sink, f"entity.name={entity.name}"
-    _refuse_unsupported(entity)
+    sink_class = _sink_class(entity)
+    sink_class.refuse(entity)
     source_uri, client = resolve_source(entity, config_dir, storages)
-    target, rejected_table = _iceberg_targets(entity, config_dir, storages, catalogs)
+    target = sink_class.resolve(entity, config_dir, storages, catalogs)
+    rejected_table = _rejected_table(entity, config_dir, storages, catalogs, target)
     # PyIceberg writes an Iceberg table's files, not Floe's storage clients
     base, accepted = resolve_path(
         storages, config_dir, sink.accepted.storage, sink.accepted.path, f"{who} sink.accepted.storage"
@@ -152,7 +125,7 @@ def prepare(
         table=table,
     )
     tracker = UniqueTracker([[runtime.get(k, k) for k in key] for key in keys], rule_level(entity, "unique"))
-    return Prepared(
+    prepared = Prepared(
         plan=plan,
         progress=Progress(tracker, sinks or {"rejected": "not_started", "accepted": "not_started"}),
         configured=configured,
@@ -162,9 +135,11 @@ def prepare(
         base=base,
         accepted=accepted,
         accepted_client=accepted_client,
+        catalogs=catalogs,
         unique_keys=keys,
         runtime=runtime,
     )
+    return prepared, sink_class(prepared, inc)
 
 
 def _real(uri: str) -> str:

@@ -10,11 +10,11 @@ import pytest
 
 from floe.config.parse import parse_config
 from floe.config.types import EntityConfig
-from floe.delta.sink import check_supported
 from floe.errors import FloeRunError
 from floe.run import entity as entity_module
 from floe.run import file as file_module
 from floe.run.entity import run_entity
+from floe.run.sinks import DeltaSink
 
 CONFIG = """\
 version: "0.3"
@@ -178,7 +178,7 @@ def test_a_delta_append_is_refused_when_any_rule_aborts(tmp_path: Path) -> None:
     accepted = e.sink.accepted.model_copy(update={"format": "delta"})
     e = e.model_copy(update={"sink": e.sink.model_copy(update={"write_mode": "append", "accepted": accepted})})
     with pytest.raises(FloeRunError) as err:
-        check_supported(e)
+        DeltaSink.refuse(e)
     assert (
         str(err.value)
         == "entity.name=orders a rule_severity of abort on a delta append is not supported yet: the retry guard cannot cover it"
@@ -191,7 +191,7 @@ def test_a_delta_append_is_refused_when_a_column_rule_aborts(tmp_path: Path) -> 
     accepted = e.sink.accepted.model_copy(update={"format": "delta"})
     e = e.model_copy(update={"sink": e.sink.model_copy(update={"write_mode": "append", "accepted": accepted})})
     with pytest.raises(FloeRunError) as err:
-        check_supported(e)
+        DeltaSink.refuse(e)
     assert (
         str(err.value)
         == "entity.name=orders a rule_severity of abort on a delta append is not supported yet: the retry guard cannot cover it"

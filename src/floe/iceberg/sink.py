@@ -56,7 +56,6 @@ class IcebergTarget:
     namespace: str
     table: str
     location: str
-    accepted_uri: str  # `sink.accepted.path` resolved
 
 
 def resolve_target(
@@ -95,7 +94,7 @@ def resolve_target(
     else:
         # a rejected table sits below `path`: raw file copies (mismatch, abort) stay outside it, safe from orphan cleanup
         location = accepted_uri if kind == "accepted" else f"{accepted_uri.rstrip('/')}/table"
-    return IcebergTarget(catalog, storage, namespace, table, location, accepted_uri)
+    return IcebergTarget(catalog, storage, namespace, table, location)
 
 
 def existing_table(target: IcebergTarget) -> Table | None:

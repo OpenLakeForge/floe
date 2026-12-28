@@ -13,7 +13,6 @@ from typing import Any
 
 import polars as pl
 
-from floe.checks.cast import cast_column
 from floe.checks.rows import (
     ERRORS,
     ROW_INDEX,
@@ -42,7 +41,7 @@ from floe.run.file import (
 )
 from floe.run.incremental import Incremental, skipped_report
 from floe.run.prepare import prepare, refuse_overlaps
-from floe.run.sinks import AcceptedSink, DeltaSink, IcebergSink, ParquetSink, Written
+from floe.run.sinks import Written, empty_rows
 from floe.run.sources import list_source
 from floe.storage.archive import (
     archive_input_file,
@@ -209,14 +208,13 @@ def _run_entity(  # noqa: C901, PLR0915 -- older than the limit, see #1679
     listed: ResolvedInputs | None,
     sinks: dict[str, str] | None,
 ) -> EntityRun:
-    prepared = prepare(entity, config_dir, formatter, storages, catalogs, emit.run_id, inc.full_refresh, sinks)
+    prepared, out = prepare(entity, config_dir, formatter, storages, catalogs, emit.run_id, inc, sinks)
     plan, progress = prepared.plan, prepared.progress
-    configured, target = prepared.configured, prepared.target
-    entity, sink, names, columns = plan.entity, plan.entity.sink, plan.names, plan.entity.schema_.columns
+    configured = prepared.configured
+    entity, sink, names = plan.entity, plan.entity.sink, plan.names
     source_uri, client = prepared.source_uri, prepared.client
-    base, accepted = prepared.base, prepared.accepted
     keys, runtime = prepared.unique_keys, prepared.runtime
-    who, delta = f"entity.name={entity.name}", sink.accepted.format == "delta"
+    who = f"entity.name={entity.name}"
     merging = configured.sink.write_mode in ("merge_scd1", "merge_scd2")
 
     def source() -> ResolvedInputs:
@@ -238,29 +236,11 @@ def _run_entity(  # noqa: C901, PLR0915 -- older than the limit, see #1679
     archive = plan.archive  # a full refresh lists it too
     plan = replace(plan, derived=_derived(entity, source_uri, archive and archive[0], inputs.files))
     refuse_overlaps(prepared, inputs.files)  # before the claim, so a refusal leaves nothing to release
-    # stable across runs of one config: both are resolved and normalised
     if entity.incremental_mode == "file":
-        inc.bind(f"{target.catalog.name}:{target.namespace}.{target.table}" if target else base.rstrip("/"))
+        inc.bind(out.name)
     pending, files = inc.claim(inputs.files, emit)
-    empty = pl.DataFrame(schema=dict.fromkeys(names, pl.String)).select(
-        cast_column(n, c.column_type)[0] for n, c in zip(names, columns, strict=True)
-    )
-    keyed_parquet = (
-        target is None
-        and not delta
-        and sink.write_mode == "append"
-        and progress.tracker.keys
-        and entity.incremental_mode == "file"
-    )
-    # ends each input file's accepted frames, so a unique-key file-mode Parquet append part holds one file's rows
-    file_end = output(plan, empty) if keyed_parquet else None
-    out: AcceptedSink
-    if delta:
-        out = DeltaSink(prepared, inc)
-    elif target is None:
-        out = ParquetSink(prepared, inc, file_end)
-    else:
-        out = IcebergSink(prepared, inc)
+    empty = empty_rows(plan)
+    file_end = out.file_end
     if done := out.skip_committed(pending, emit):
         files += done
         skip = {r["input_file"] for r in done}
@@ -404,12 +384,8 @@ def _run_entity(  # noqa: C901, PLR0915 -- older than the limit, see #1679
     finally:
         stream.close()
     # not in `table`: its presence reports byte metrics as 0, not null, for a run that wrote nothing
-    registered: dict[str, str] = {}
     # after the commit and before the state is promoted: a failure here is retried, and the guard then finds the commit
-    if delta:
-        from floe.delta.sink import register_unity
-
-        registered = register_unity(entity, catalogs, base, accepted)
+    registered = out.register()
     if latest_first:  # the report lists the files in file order
         files[skipped:] = files[skipped:][::-1]
     files[skipped:] = sorted(files[skipped:], key=lambda r: r["input_file"] not in progress.prechecked)
@@ -437,10 +413,10 @@ def _run_entity(  # noqa: C901, PLR0915 -- older than the limit, see #1679
         files,
         written.files,
         source_uri=source_uri,
-        accepted_uri=target.accepted_uri if target else base,
+        accepted_uri=prepared.base,
         rejected_uri=plan.rejected[0] if plan.rejected else None,
         unique=unique,
-        table_root_uri=target.location if target and written.table else None,
+        table_root_uri=written.root,
         table=written.table,
         merge=written.merge,
         added_columns=written.added,
