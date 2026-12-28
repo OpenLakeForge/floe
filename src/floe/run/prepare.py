@@ -13,6 +13,7 @@ from floe.errors import FloeConfigError, FloeRunError
 from floe.extras import require
 from floe.run.file import Plan
 from floe.run.sources import archive_location, resolve_source
+from floe.storage.inputs import InputFile
 from floe.storage.partitioning import source_root
 from floe.storage.resolve import resolve_path, storage_client
 from floe.storage.types import StorageClient
@@ -163,3 +164,44 @@ def prepare(
         unique_keys=keys,
         runtime=runtime,
     )
+
+
+def _real(uri: str) -> str:
+    """A local path through a symlink is judged by where it lands."""
+    return Path(uri.removeprefix("local://")).resolve().as_posix() if uri.startswith("local://") else uri
+
+
+def _refuse_overlap(who: str, sink: str, inputs: list[InputFile], what: str = "sink.accepted.path") -> None:
+    """An input under a Parquet sink (accepted, or a Parquet rejected sink) would be deleted or re-read as one of its parts."""
+    root = _real(sink).rstrip("/") + "/"
+    for f in inputs:
+        if _real(f.source_uri).startswith(root):
+            raise FloeConfigError(
+                f"{who} source file {f.source_uri} lies under {what} {sink}; the sink would overwrite or re-read it",
+                code="config_conflict",
+            )
+
+
+def refuse_overlaps(prepared: Prepared, inputs: list[InputFile]) -> None:
+    """Refuse an input or a sink that lies in a sink directory; only in the same store, as a bucket name repeats across endpoints."""
+    plan, client, accepted_client = prepared.plan, prepared.client, prepared.accepted_client
+    who, rejected = f"entity.name={plan.entity.name}", plan.entity.sink.rejected
+    if prepared.target is None and client.endpoint == accepted_client.endpoint:
+        _refuse_overlap(who, prepared.base, inputs)
+    if plan.rejected and rejected:
+        parquet = rejected.format == "parquet"
+        rows = f"{plan.rejected[0].rstrip('/')}/rows"
+        if parquet and client.endpoint == plan.rejected[1].endpoint:
+            _refuse_overlap(who, rows, inputs, "sink.rejected.path")
+        # accepted parts are `part-*.parquet`: in the rejected directory they would overwrite its raw file copies (any rejected format), in `rows/` its row parts
+        shared = {_real(d).rstrip("/") for d in (plan.rejected[0], *([rows] if parquet else []))}
+        if (
+            prepared.target is None
+            and accepted_client.endpoint == plan.rejected[1].endpoint
+            and _real(prepared.base).rstrip("/") in shared
+        ):
+            raise FloeConfigError(
+                f"{who} sink.accepted.path must differ from sink.rejected.path"
+                + (f" and its rows directory {rows}" if parquet else ""),
+                code="config_conflict",
+            )
