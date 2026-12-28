@@ -115,7 +115,7 @@ def test_a_commit_between_load_and_commit_is_retried_on_the_fresh_table(catalog:
     mine = catalog.load_table(IDENTIFIER)
     catalog.rivals = 1
     result = write_table(mine, reader([1, 2]), "append", "run", "mine")
-    assert result.files_written == 1 and not result.already_committed
+    assert result.files.files_written == 1 and not result.already_committed
     assert ids(catalog) == [1, 2, 100]  # the rival's row and ours, once each
     snapshots = catalog.load_table(IDENTIFIER).metadata.snapshots
     assert len(snapshots) == 2  # exactly one extra snapshot
@@ -148,7 +148,7 @@ def test_a_conflict_with_the_same_batch_stops_and_reports_it_committed(catalog: 
     mine = catalog.load_table(IDENTIFIER)
     catalog.rivals, catalog.rival_hash = 1, "mine"  # an overlapping retry of one run
     result = write_table(mine, reader([1, 2]), "append", "run", "mine")
-    assert result.already_committed and result.files_written == 0
+    assert result.already_committed and result.files.files_written == 0
     assert ids(catalog) == [100]
     assert len(catalog.load_table(IDENTIFIER).metadata.snapshots) == 1
 

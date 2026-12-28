@@ -184,7 +184,7 @@ def test_scd1_golden_then_rerun_changes_nothing(catalog: Catalog, table: Table) 
     assert len(table.metadata.metadata_log) == commits + 1  # one catalog commit
     current = table.current_snapshot()
     assert current is not None and result.write.snapshot_id == current.snapshot_id
-    assert result.write.files_written >= 1
+    assert result.write.files.files_written >= 1
     assert (result.inserted_count, result.updated_count) == (1, 3)
     assert_files_hold_their_partition(table)
 
@@ -193,7 +193,7 @@ def test_scd1_golden_then_rerun_changes_nothing(catalog: Catalog, table: Table) 
 
     assert read(table) == EXPECTED
     assert len(table.snapshots()) == snapshots
-    assert rerun.write.files_written == 0
+    assert rerun.write.files.files_written == 0
     assert (rerun.inserted_count, rerun.updated_count) == (0, 0)
 
 
@@ -289,7 +289,7 @@ def test_scd2_golden_then_rerun_changes_nothing(catalog: Catalog, scd2_table: Ta
     assert len(table.metadata.metadata_log) == commits + 1  # one catalog commit, per-bucket too
     current = table.current_snapshot()
     assert current is not None and result.write.snapshot_id == current.snapshot_id
-    assert result.write.files_written >= 1
+    assert result.write.files.files_written >= 1
     counts = (result.inserted_count, result.updated_count, result.closed_count, result.unchanged_count)
     assert counts == (4, 3, 3, 2)
     assert_files_hold_their_partition(table)
@@ -299,7 +299,7 @@ def test_scd2_golden_then_rerun_changes_nothing(catalog: Catalog, scd2_table: Ta
 
     assert read_scd2(table) == SCD2_EXPECTED
     assert len(table.snapshots()) == snapshots  # no new versions, no snapshot
-    assert rerun.write.files_written == 0
+    assert rerun.write.files.files_written == 0
     assert (rerun.inserted_count, rerun.closed_count, rerun.unchanged_count) == (
         0,
         0,

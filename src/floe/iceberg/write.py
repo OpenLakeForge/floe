@@ -37,6 +37,7 @@ from pyiceberg.table.update.snapshot import (
 from floe.errors import FloeRunError
 from floe.iceberg.catalog import run_error
 from floe.state import backoff
+from floe.write.outputs import AcceptedWrite
 
 WriteMode = Literal["overwrite", "append"]
 
@@ -45,8 +46,6 @@ INPUT_HASH = "floe.input_hash"
 
 # `metrics::DEFAULT_SMALL_FILE_THRESHOLD_BYTES`
 SMALL_FILE_THRESHOLD_BYTES = 16 * 1024 * 1024
-_BYTES_PER_MIB = 1024 * 1024
-_REPORTED_FILE_PATHS = 50
 CHUNK_ROWS = 1_000_000
 COMMIT_ATTEMPTS = 5
 MISSING_BUCKET_WAIT_CAP_S = 300  # total sleep one chunk's upload rides out a fresh bucket answering NoSuchBucket
@@ -55,13 +54,9 @@ _MISSING_BUCKET_MAX_WAIT_S = 30
 
 @dataclass(frozen=True)
 class IcebergWriteResult:
-    files_written: int
+    files: AcceptedWrite
     snapshot_id: int | None
     metadata_version: int | None
-    file_paths: list[str]
-    total_bytes_written: int
-    avg_file_size_mb: float | None
-    small_files_count: int
     already_committed: bool = False  # a conflict showed another run committed this batch
 
 
@@ -278,16 +273,12 @@ def write_result(
     small_file_threshold_bytes: int = SMALL_FILE_THRESHOLD_BYTES,
 ) -> IcebergWriteResult:
     """The report fields for the files a commit added."""
-    sizes = [f.file_size_in_bytes for f in data_files]
+    names = [PurePosixPath(f.file_path).name for f in data_files]
     snapshot = table.current_snapshot()
     return IcebergWriteResult(
-        files_written=len(data_files),
+        files=AcceptedWrite.of(names, [f.file_size_in_bytes for f in data_files], small_file_threshold_bytes),
         snapshot_id=None if snapshot is None else snapshot.snapshot_id,
         metadata_version=_metadata_version(table.metadata_location),
-        file_paths=[PurePosixPath(f.file_path).name for f in data_files][:_REPORTED_FILE_PATHS],
-        total_bytes_written=sum(sizes),
-        avg_file_size_mb=sum(sizes) / len(sizes) / _BYTES_PER_MIB if sizes else None,
-        small_files_count=sum(s < small_file_threshold_bytes for s in sizes),
     )
 
 

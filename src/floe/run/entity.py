@@ -624,13 +624,7 @@ def _run_entity(  # noqa: C901, PLR0915 -- older than the limit, see #1679
                     lambda: input_hash(entity, complete),
                     plan.table,
                 )
-                write = AcceptedWrite(
-                    result.files_written,
-                    result.file_paths,
-                    result.total_bytes_written,
-                    result.avg_file_size_mb,
-                    result.small_files_count,
-                )
+                write = result.files
                 if added:
                     emit("schema_evolution_applied", entity=entity.name, mode="add_columns", added_columns=added)
                 if result.already_committed:  # conflict: the guard found this batch

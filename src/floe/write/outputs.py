@@ -7,6 +7,7 @@ import uuid
 from collections.abc import Callable, Generator, Iterable, Iterator
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass
+from typing import Self
 
 import polars as pl
 
@@ -47,6 +48,18 @@ class AcceptedWrite:
     total_bytes_written: int
     avg_file_size_mb: float | None
     small_files_count: int
+
+    @classmethod
+    def of(cls, names: list[str], sizes: list[int], small_below: int) -> Self:
+        """The metrics of the written files; `small_below` is the size in bytes under which one counts as small."""
+        total = sum(sizes)
+        return cls(
+            len(sizes),
+            names[:MAX_REPORTED_PARTS],
+            total,
+            total / len(sizes) / _MIB if sizes else None,
+            sum(s < small_below for s in sizes),
+        )
 
 
 def part_uris(client: StorageClient, base: str, ext: str) -> list[str]:
@@ -179,14 +192,7 @@ def write_accepted(
             chunk.write_parquet(body, **kwargs)  # pyright: ignore[reportArgumentType]  # ponytail: kwargs loses the compression Literal; validated by the config
             files.append(put(body.getvalue(), next(markers) if first and markers else None))
             sizes.append(body.tell())
-    total = sum(sizes)
-    return AcceptedWrite(
-        len(files),
-        files[:MAX_REPORTED_PARTS],
-        total,
-        total / len(files) / _MIB,
-        sum(s < max(1, max_size // 2) for s in sizes),
-    )
+    return AcceptedWrite.of(files, sizes, max(1, max_size // 2))
 
 
 def write_rejected(df: pl.DataFrame, client: StorageClient, base: str, key: str) -> str:
