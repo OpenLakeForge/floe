@@ -33,6 +33,7 @@ from floe.run.sources import list_source, resolve_source
 from floe.storage.inputs import ResolvedInputs
 from floe.storage.paths import normalize_local_path
 from floe.storage.resolve import clear_storage_clients, resolve_path, storage_client
+from floe.storage.types import StorageClient
 
 
 @dataclass(frozen=True)
@@ -126,7 +127,48 @@ def _finished(
     )
 
 
-def run(  # noqa: PLR0915 -- older than the limit, see #1679
+def _clear_clients() -> None:
+    clear_storage_clients()
+    if find_spec("pyiceberg"):  # no iceberg extra: no catalog was opened
+        from floe.iceberg.catalog import clear_catalogs
+
+        clear_catalogs()
+
+
+def _list_inputs(
+    entities: list[EntityConfig], config_dir: Path, root: RootConfig, full_refresh: bool, workers: int = 1
+) -> tuple[dict[str, ResolvedInputs], dict[str, int]]:
+    """Each entity's inputs and the milliseconds their listing took (for `timings_ms`), by entity id."""
+
+    def one(e: EntityConfig) -> tuple[ResolvedInputs, int]:
+        started = time.monotonic()
+        found = list_source(e, config_dir, root.storages, *resolve_source(e, config_dir, root.storages), full_refresh)
+        return found, int((time.monotonic() - started) * 1000)
+
+    # `map` yields in config order, so the first failure in config order is raised
+    if workers > 1 and len(entities) > 1:
+        with ThreadPoolExecutor(workers, thread_name_prefix="floe-list") as pool:
+            done = list(pool.map(one, entities))
+    else:
+        done = [one(e) for e in entities]
+    ids = [e.id for e in entities]
+    return dict(zip(ids, (d[0] for d in done), strict=True)), dict(zip(ids, (d[1] for d in done), strict=True))
+
+
+def _write_failure(client: StorageClient, emit: Emitter, uri: str, err: BaseException, failure: dict[str, Any]) -> None:
+    client.write(uri, serialize(failure).encode())
+    emit(
+        "log",
+        log_level="info",
+        code="run_failure_report",
+        message=f"run failure report: {uri}",
+        entity=None,
+        input=None,
+        **_error_code(err),
+    )
+
+
+def run(
     path: Path,
     root: RootConfig,
     *,
@@ -142,12 +184,8 @@ def run(  # noqa: PLR0915 -- older than the limit, see #1679
 
     One worker runs them in config order. More run them in parallel threads (observers are called from those threads), never two on the same target; reports and summary stay in config order.
     """
-    clear_storage_clients()
     started, timer = _rfc3339(), time.monotonic()
-    if find_spec("pyiceberg"):  # no iceberg extra: no catalog was opened
-        from floe.iceberg.catalog import clear_catalogs
-
-        clear_catalogs()
+    _clear_clients()
     selected = select_entities(root, entities)
     if full_refresh:
         selected = [_refresh(e) for e in selected]
@@ -163,29 +201,25 @@ def run(  # noqa: PLR0915 -- older than the limit, see #1679
     domain = run_domain(selected)
     run_path = run_dir(report_path, run_id, domain)
 
-    listing_ms: dict[str, int] = {}  # entity id -> its listing, for `timings_ms`
-
-    def inputs(e: EntityConfig) -> ResolvedInputs:
-        listing = time.monotonic()
-        found = list_source(e, config_dir, root.storages, *resolve_source(e, config_dir, root.storages), full_refresh)
-        listing_ms[e.id] = int((time.monotonic() - listing) * 1000)
-        return found
-
-    if dry_run:  # no events, no reports; the inputs are only listed
-        scanned = {e.id: [f.source_uri for f in inputs(e).files] for e in selected}
-        summary = build_summary(
+    def summarize(reports: list[tuple[str, dict[str, Any]]], duration_ms: int) -> dict[str, Any]:
+        return build_summary(
             root.version,
-            [],
+            reports,
             run_id=run_id,
             started_at=started,
             finished_at=_rfc3339(),
-            duration_ms=0,
+            duration_ms=duration_ms,
             config_path=config,
             report_path=report_path,
             metadata=root.metadata,
             domain=domain,
             local=root.local,
         )
+
+    if dry_run:  # no events, no reports; the inputs are only listed
+        listed, _ = _list_inputs(selected, config_dir, root, full_refresh)
+        scanned = {i: [f.source_uri for f in found.files] for i, found in listed.items()}
+        summary = summarize([], 0)
         summary["report"]["report_file"] = "disabled (dry-run)"
         return RunOutcome(run_id, summary, scanned, report_path, run_path, [])
     emit = Emitter(observer, run_id)
@@ -235,13 +269,7 @@ def run(  # noqa: PLR0915 -- older than the limit, see #1679
         to_list = [
             e for e in selected if not (full_refresh and e.sink.archive and e.incremental_mode in ("none", "archive"))
         ]
-        # `map` yields in config order, so the first failure in config order is raised
-        if workers > 1 and len(to_list) > 1:
-            with ThreadPoolExecutor(workers, thread_name_prefix="floe-list") as pool:
-                found = list(pool.map(inputs, to_list))
-        else:
-            found = [inputs(e) for e in to_list]
-        listed = {e.id: f for e, f in zip(to_list, found, strict=True)}
+        listed, listing_ms = _list_inputs(to_list, config_dir, root, full_refresh, workers)
 
         if workers > 1 and len(selected) > 1:
             keys = [exclusive_keys(e, config_dir, root.storages, root.catalogs) for e in selected]
@@ -249,19 +277,7 @@ def run(  # noqa: PLR0915 -- older than the limit, see #1679
         else:
             done = [finish(e) for e in selected]
         reports = [(id_path(e), r) for e, r in zip(selected, done, strict=True)]
-        summary = build_summary(
-            root.version,
-            reports,
-            run_id=run_id,
-            started_at=started,
-            finished_at=_rfc3339(),
-            duration_ms=int((time.monotonic() - timer) * 1000),
-            config_path=config,
-            report_path=report_path,
-            metadata=root.metadata,
-            domain=domain,
-            local=root.local,
-        )
+        summary = summarize(reports, int((time.monotonic() - timer) * 1000))
         writing = time.monotonic()
         write_summary(summary, client)
         report_write_ms = int((time.monotonic() - writing) * 1000)
@@ -281,17 +297,7 @@ def run(  # noqa: PLR0915 -- older than the limit, see #1679
                 domain=domain,
                 sinks=sinks,
             )
-            uri = f"{run_path}/run.failure.json"
-            client.write(uri, serialize(failure).encode())
-            emit(
-                "log",
-                log_level="info",
-                code="run_failure_report",
-                message=f"run failure report: {uri}",
-                entity=None,
-                input=None,
-                **_error_code(err),
-            )
+            _write_failure(client, emit, f"{run_path}/run.failure.json", err, failure)
         raise
     r, t = summary["run"], summary["results"]
     emit(
