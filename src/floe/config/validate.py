@@ -428,14 +428,8 @@ def _check_write_mode(entity: EntityConfig) -> None:
     _check_merge(entity)
 
 
-def _check_partitioning(entity: EntityConfig) -> None:  # noqa: C901 -- older than the limit, see #1679
+def _check_partition_by(entity: EntityConfig) -> None:
     accepted = entity.sink.accepted
-    if accepted.partition_by is not None and accepted.partition_spec is not None:
-        raise _fail(
-            entity,
-            "sink.accepted.partition_by and sink.accepted.partition_spec are mutually exclusive",
-            code="config_conflict",
-        )
     if accepted.partition_by is not None and accepted.format == "delta":
         names = {c.name for c in entity.schema_.columns}
         for index, column in enumerate(accepted.partition_by):
@@ -456,6 +450,10 @@ def _check_partitioning(entity: EntityConfig) -> None:  # noqa: C901 -- older th
             "use sink.accepted.partition_spec with sink.accepted.format=iceberg",
             code="config_not_supported",
         )
+
+
+def _check_partition_spec(entity: EntityConfig) -> None:
+    accepted = entity.sink.accepted
     spec = accepted.partition_spec
     if spec is None:
         return
@@ -505,6 +503,18 @@ def _check_partitioning(entity: EntityConfig) -> None:  # noqa: C901 -- older th
         if (column, transform) in seen:
             raise _fail(entity, f"{where} has duplicate entry ({column}, {transform})", code="config_duplicate")
         seen.add((column, transform))
+
+
+def _check_partitioning(entity: EntityConfig) -> None:
+    accepted = entity.sink.accepted
+    if accepted.partition_by is not None and accepted.partition_spec is not None:
+        raise _fail(
+            entity,
+            "sink.accepted.partition_by and sink.accepted.partition_spec are mutually exclusive",
+            code="config_conflict",
+        )
+    _check_partition_by(entity)
+    _check_partition_spec(entity)
 
 
 def _storage_ref(
@@ -660,18 +670,8 @@ def _check_delta(entity: EntityConfig, config: RootConfig, storage: str) -> None
         )
 
 
-def _check_sink(entity: EntityConfig, config: RootConfig) -> None:  # noqa: C901 -- older than the limit, see #1679
-    sink, accepted = entity.sink, entity.sink.accepted
-    if accepted.format == "duckdb":  # reported first
-        raise _fail(
-            entity,
-            f"sink.accepted.format={accepted.format} is not supported in 0.8",
-            code="config_not_supported",
-        )
-    if accepted.format == "delta":
-        require("delta", "deltalake", f"entity.name={entity.name} sink.accepted.format=delta")
-    if accepted.format not in SINK_FORMATS:
-        raise _fail(entity, f"sink.accepted.format={accepted.format} is unsupported", code="config_invalid_value")
+def _check_accepted_options(entity: EntityConfig) -> None:
+    accepted = entity.sink.accepted
     options = accepted.options
     if options is not None and accepted.format == "parquet":
         if options.compression not in (None, *PARQUET_COMPRESSIONS):
@@ -688,6 +688,10 @@ def _check_sink(entity: EntityConfig, config: RootConfig) -> None:  # noqa: C901
                     f"sink.accepted.options.{field} must be greater than 0",
                     code="config_invalid_value",
                 )
+
+
+def _check_rejected(entity: EntityConfig) -> None:
+    sink = entity.sink
     # abort writes the failing file to sink.rejected too
     if max_level(entity) in ("reject", "abort") and sink.rejected is None:
         raise _fail(
@@ -711,6 +715,11 @@ def _check_sink(entity: EntityConfig, config: RootConfig) -> None:  # noqa: C901
                     f"schema.columns[{index}].name={shown} is reserved (names starting with __floe_ are reserved when sink.rejected is set)",
                     code="config_invalid_value",
                 )
+
+
+def _check_sink_storages(entity: EntityConfig, config: RootConfig) -> None:
+    """The storages of both outputs, and what binds each to a catalog."""
+    sink, accepted = entity.sink, entity.sink.accepted
     who = f"entity.name={entity.name} "
     accepted_storage = _storage_ref(config, accepted.storage, "sink.accepted.storage", who)
     _check_iceberg(entity, config, accepted_storage)
@@ -728,9 +737,26 @@ def _check_sink(entity: EntityConfig, config: RootConfig) -> None:  # noqa: C901
             code="config_not_supported",
         )
     _check_delta(entity, config, accepted_storage)
+
+
+def _check_sink(entity: EntityConfig, config: RootConfig) -> None:
+    sink, accepted = entity.sink, entity.sink.accepted
+    if accepted.format == "duckdb":  # reported first
+        raise _fail(
+            entity,
+            f"sink.accepted.format={accepted.format} is not supported in 0.8",
+            code="config_not_supported",
+        )
+    if accepted.format == "delta":
+        require("delta", "deltalake", f"entity.name={entity.name} sink.accepted.format=delta")
+    if accepted.format not in SINK_FORMATS:
+        raise _fail(entity, f"sink.accepted.format={accepted.format} is unsupported", code="config_invalid_value")
+    _check_accepted_options(entity)
+    _check_rejected(entity)
+    _check_sink_storages(entity, config)
     _check_partitioning(entity)
     _check_write_mode(entity)
-    archive = sink.archive
+    who, archive = f"entity.name={entity.name} ", sink.archive
     source = _storage_ref(config, entity.source.storage, "source.storage", who)
     if entity.state and entity.state.storage:
         _storage_ref(config, entity.state.storage, "state.storage", who)
