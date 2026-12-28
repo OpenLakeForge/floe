@@ -625,3 +625,30 @@ def test_the_sync_script_updates_a_copy(tmp_path: Path) -> None:
     assert sync(tmp_path)[0] == 0
     assert entity.read_text().endswith("  new:\n    minProperties: 1\n")
     assert sync(tmp_path, "--check") == (0, "")
+
+
+@pytest.mark.parametrize(
+    ("name", "old", "new"),
+    [
+        ("project", "  entity_state:\n    type: object\n", "  entity_state:\n    type: object\n  # a comment\n"),
+        ("project", "\\s*$\n", "\\s*$"),  # no newline at the end of the file
+        ("entity", "\n$defs:\n", "\n$defs:  # a comment\n"),
+        ("profile", "\n  catalogs:\n    type: object\n", "\n  renamed:\n    type: object\n"),
+    ],
+)
+def test_the_sync_script_loses_no_rule(tmp_path: Path, name: str, old: str, new: str) -> None:
+    for folder in ("schemas", "scripts"):
+        shutil.copytree(ROOT / folder, tmp_path / folder)
+    entity = tmp_path / "schemas/entity.schema.yaml"
+    entity.write_text(entity.read_text().replace("    minItems: 1\n", "    minItems: 2\n"))
+    edited = tmp_path / f"schemas/{name}.schema.yaml"
+    head, found, tail = edited.read_text().rpartition(old)
+    assert found
+    edited.write_text(head + new + tail)
+
+    assert sync(tmp_path)[0] == 0
+
+    for path in (tmp_path / "schemas").glob("*.schema.yaml"):
+        synced = yaml.safe_load(path.read_text())
+        synced["$defs"].pop("renamed", None)
+        assert synced == yaml.safe_load((ROOT / "schemas" / path.name).read_text())
