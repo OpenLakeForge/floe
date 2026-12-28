@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 from typing import cast
 
-from floe.config.project import V0_3, Hash, IncludeOrigins, at_file, config_version
+from floe.config.project import Hash, IncludeOrigins, at_file, supports_v0_3
 from floe.config.vars import resolve_local_path
 from floe.config.yaml import (
     get_string,
@@ -18,6 +18,8 @@ from floe.config.yaml import (
 )
 from floe.errors import FloeConfigError
 from floe.glob import Pattern, glob
+
+Included = list[tuple[object, Path]]  # each loaded domain or entity, with its file
 
 
 def glob_base(directory: Path) -> str:
@@ -46,42 +48,28 @@ def _entity_files(domain: Hash, domain_file: Path) -> list[Path]:
     return sorted(p for p in files if p.resolve() != domain_file.resolve())
 
 
-def assemble_includes(doc: object, config_dir: Path, config_files: list[Path]) -> IncludeOrigins:  # noqa: C901, PLR0915 -- older than the limit, see #1679
-    """Splice included sources, domains and entities into `doc` so parsing sees one document."""
-    if not isinstance(doc, dict) or "include" not in doc:
-        return IncludeOrigins()
-    root = cast(Hash, doc)
-    include = root.pop("include")
-    version = root.get("version")
-    try:
-        supported = isinstance(version, str) and config_version(version) >= V0_3
-    except FloeConfigError:
-        supported = False
-    if not supported:
-        raise FloeConfigError('root.include requires root.version >= "0.3"', code="config_version")
-    include = yaml_hash(include, "include")
-    validate_known_keys(include, "include", ("domains", "sources"))
-    sources_path = None
-    if "sources" in include:
-        if "sources" in root:
-            raise FloeConfigError(
-                "root.sources and include.sources are mutually exclusive",
-                code="config_conflict",
-            )
-        sources_path = resolve_local_path(config_dir, yaml_string(include["sources"], "include.sources"))
-        with at_file(sources_path):
-            sources_root = yaml_hash(load_single_doc(sources_path), "sources")
-            validate_known_keys(sources_root, "root", ("sources",))
-            root["sources"] = get_value(sources_root, "sources", "root")
-        config_files.append(sources_path)
-    if "domains" in include:
-        patterns = yaml_array(include["domains"], "include.domains")
-    elif sources_path is not None:
-        patterns = []
-    else:
-        raise FloeConfigError("missing required field include.domains", code="config_missing_key")
-    domains: list[tuple[object, Path]] = []
-    entities: list[tuple[object, Path]] = []
+def _include_sources(root: Hash, include: Hash, config_dir: Path, config_files: list[Path]) -> Path | None:
+    """Splice the `sources` of the `include.sources` file into `root`; its path, None without one."""
+    if "sources" not in include:
+        return None
+    if "sources" in root:
+        raise FloeConfigError(
+            "root.sources and include.sources are mutually exclusive",
+            code="config_conflict",
+        )
+    path = resolve_local_path(config_dir, yaml_string(include["sources"], "include.sources"))
+    with at_file(path):
+        sources_root = yaml_hash(load_single_doc(path), "sources")
+        validate_known_keys(sources_root, "root", ("sources",))
+        root["sources"] = get_value(sources_root, "sources", "root")
+    config_files.append(path)
+    return path
+
+
+def _load_domains(patterns: list[object], config_dir: Path, config_files: list[Path]) -> tuple[Included, Included]:
+    """The domains that match `include.domains`, and their entities."""
+    domains: Included = []
+    entities: Included = []
     for raw in patterns:
         pattern = yaml_string(raw, "include.domains")
         matches = glob(os.path.join(glob_base(config_dir), pattern))
@@ -117,16 +105,43 @@ def assemble_includes(doc: object, config_dir: Path, config_files: list[Path]) -
                     )
                 config_files.append(entity_file)
                 entities.append((entity, entity_file))
-    origins = IncludeOrigins(root=config_files[0], sources=sources_path)
-    for key, items, item_origins in (
-        ("domains", domains, origins.domains),
-        ("entities", entities, origins.entities),
-    ):
-        array = root.setdefault(key, [])
-        if not isinstance(array, list):
-            raise FloeConfigError(f"expected array at {key}", code="config_invalid_value")
-        item_origins += [None] * len(cast("list[object]", array))
-        for item, file in items:
-            cast("list[object]", array).append(item)
-            item_origins.append(file)
+    return domains, entities
+
+
+def _append(root: Hash, key: str, items: Included) -> list[Path | None]:
+    """Append `items` to the list `root[key]`; the file each entry of that list came from, None for the root config."""
+    array = root.setdefault(key, [])
+    if not isinstance(array, list):
+        raise FloeConfigError(f"expected array at {key}", code="config_invalid_value")
+    array = cast("list[object]", array)
+    origins: list[Path | None] = [None] * len(array)
+    for item, file in items:
+        array.append(item)
+        origins.append(file)
     return origins
+
+
+def assemble_includes(doc: object, config_dir: Path, config_files: list[Path]) -> IncludeOrigins:
+    """Splice included sources, domains and entities into `doc` so parsing sees one document."""
+    if not isinstance(doc, dict) or "include" not in doc:
+        return IncludeOrigins()
+    root = cast(Hash, doc)
+    include = root.pop("include")
+    if not supports_v0_3(root.get("version")):
+        raise FloeConfigError('root.include requires root.version >= "0.3"', code="config_version")
+    include = yaml_hash(include, "include")
+    validate_known_keys(include, "include", ("domains", "sources"))
+    sources = _include_sources(root, include, config_dir, config_files)
+    if "domains" in include:
+        patterns = yaml_array(include["domains"], "include.domains")
+    elif sources is not None:
+        patterns = []
+    else:
+        raise FloeConfigError("missing required field include.domains", code="config_missing_key")
+    domains, entities = _load_domains(patterns, config_dir, config_files)
+    return IncludeOrigins(
+        root=config_files[0],
+        sources=sources,
+        domains=_append(root, "domains", domains),
+        entities=_append(root, "entities", entities),
+    )
