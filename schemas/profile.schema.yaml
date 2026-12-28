@@ -483,7 +483,6 @@ $defs:
         items:
           $ref: '#/$defs/catalog_definition'
         minItems: 1
-
   catalog_definition:
     type: object
     additionalProperties: false
@@ -584,7 +583,6 @@ $defs:
         - catalog
         - schema
         - token
-
   profile_validation:
     type: object
     additionalProperties: false
