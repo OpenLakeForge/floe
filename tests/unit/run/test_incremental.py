@@ -13,6 +13,7 @@ from floe.errors import FloeConfigError, FloeRunError
 from floe.report.summary import entity_outcome
 from floe.run import entity as entity_module  # `floe.run` is the public function
 from floe.run import incremental as incremental_module
+from floe.run import prepare as prepare_module
 from floe.run import run
 from floe.run.entity import EntityRun, run_entity
 from floe.run.events import Emitter
@@ -361,7 +362,7 @@ def test_overlap_is_judged_by_where_a_symlink_lands(tmp_path: Path) -> None:
     def file(p: str) -> InputFile:
         return InputFile(f"local://{p}", "x", "x", None, None)
 
-    refuse = entity_module._refuse_overlap  # pyright: ignore[reportPrivateUsage]  # the unit under test
+    refuse = prepare_module._refuse_overlap  # pyright: ignore[reportPrivateUsage]  # the unit under test
     refuse("e", f"local://{sink}", [file(f"{sink}/link/../x.parquet")])
     with pytest.raises(FloeConfigError):
         refuse("e", f"local://{sink}", [file(f"{tmp_path}/into/x.parquet")])

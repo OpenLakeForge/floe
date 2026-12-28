@@ -28,7 +28,7 @@ from floe.config.types import (
     EntityConfig,
     max_level,
 )
-from floe.errors import FloeConfigError, FloeRunError
+from floe.errors import FloeRunError
 from floe.report.entity import build_report
 from floe.report.summary import entity_outcome
 from floe.run.events import NO_EVENTS, Emitter
@@ -42,7 +42,7 @@ from floe.run.file import (
     unspill,
 )
 from floe.run.incremental import Incremental, skipped_report
-from floe.run.prepare import prepare
+from floe.run.prepare import prepare, refuse_overlaps
 from floe.run.sources import list_source
 from floe.storage.archive import (
     archive_input_file,
@@ -103,22 +103,6 @@ def _drain(frames: list[pl.DataFrame]) -> Iterator[pl.DataFrame]:
 class EntityRun:
     report: dict[str, Any]
     aborted: bool
-
-
-def _real(uri: str) -> str:
-    """A local path through a symlink is judged by where it lands."""
-    return Path(uri.removeprefix("local://")).resolve().as_posix() if uri.startswith("local://") else uri
-
-
-def _refuse_overlap(who: str, sink: str, inputs: list[InputFile], what: str = "sink.accepted.path") -> None:
-    """An input under a Parquet sink (accepted, or a Parquet rejected sink) would be deleted or re-read as one of its parts."""
-    root = _real(sink).rstrip("/") + "/"
-    for f in inputs:
-        if _real(f.source_uri).startswith(root):
-            raise FloeConfigError(
-                f"{who} source file {f.source_uri} lies under {what} {sink}; the sink would overwrite or re-read it",
-                code="config_conflict",
-            )
 
 
 def _subdir(plan: Plan, file: InputFile) -> str:
@@ -292,26 +276,7 @@ def _run_entity(  # noqa: C901, PLR0915 -- older than the limit, see #1679
         inc.dated = partial(partition_date, *dated)
     archive = plan.archive  # a full refresh lists it too
     plan.derived = _derived(entity, source_uri, archive and archive[0], inputs.files)
-    # same store only (a bucket name repeats across endpoints); before the claim, so a refusal leaves nothing to release
-    if target is None and client.endpoint == accepted_client.endpoint:
-        _refuse_overlap(who, base, inputs.files)
-    if plan.rejected and sink.rejected:
-        parquet = sink.rejected.format == "parquet"
-        rows = f"{plan.rejected[0].rstrip('/')}/rows"
-        if parquet and client.endpoint == plan.rejected[1].endpoint:
-            _refuse_overlap(who, rows, inputs.files, "sink.rejected.path")
-        # accepted parts are `part-*.parquet`: in the rejected directory they would overwrite its raw file copies (any rejected format), in `rows/` its row parts
-        shared = {_real(d).rstrip("/") for d in (plan.rejected[0], *([rows] if parquet else []))}
-        if (
-            target is None
-            and accepted_client.endpoint == plan.rejected[1].endpoint
-            and _real(base).rstrip("/") in shared
-        ):
-            raise FloeConfigError(
-                f"{who} sink.accepted.path must differ from sink.rejected.path"
-                + (f" and its rows directory {rows}" if parquet else ""),
-                code="config_conflict",
-            )
+    refuse_overlaps(prepared, inputs.files)  # before the claim, so a refusal leaves nothing to release
     # stable across runs of one config: both are resolved and normalised
     if entity.incremental_mode == "file":
         inc.bind(f"{target.catalog.name}:{target.namespace}.{target.table}" if target else base.rstrip("/"))
