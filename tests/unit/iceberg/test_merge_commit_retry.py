@@ -265,7 +265,7 @@ def test_five_conflicts_in_a_row_fail_the_merge(
     catalog, definition = server
     table = new_table(definition)
     catalog.reject = 99
-    monkeypatch.setattr(merge_module, "_backoff", no_backoff)
+    monkeypatch.setattr(merge_module, "backoff", no_backoff)
     with (
         open_duckdb(definition) as con,
         pytest.raises(FloeRunError, match="conflicted 5 times in a row"),
@@ -290,7 +290,7 @@ def test_each_scd2_attempt_stamps_its_own_time(
         ),
     )
     catalog.reject = 99
-    monkeypatch.setattr(merge_module, "_backoff", no_backoff)
+    monkeypatch.setattr(merge_module, "backoff", no_backoff)
     stamps: list[dt.datetime] = []
     scd2_sql = merge_module.scd2_sql
 
@@ -353,7 +353,7 @@ def test_a_commit_before_the_scd2_merge_reruns_it_on_the_fresh_table(
 ) -> None:
     """The changed rows are read in the MERGE's own transaction, so a rival's commit after that read is a conflict."""
     catalog, definition = server
-    monkeypatch.setattr(merge_module, "_backoff", no_backoff)
+    monkeypatch.setattr(merge_module, "backoff", no_backoff)
     system = ["is_current", "valid_from", "valid_to"]
     table = new_table(
         definition,

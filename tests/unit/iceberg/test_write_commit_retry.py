@@ -107,7 +107,7 @@ def ids(catalog: SharedCatalog) -> list[int]:
 
 @pytest.fixture
 def catalog(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SharedCatalog:
-    monkeypatch.setattr(write_module, "_backoff", lambda _: None)  # pyright: ignore[reportUnknownLambdaType] -- stub
+    monkeypatch.setattr(write_module, "backoff", lambda _: None)  # pyright: ignore[reportUnknownLambdaType] -- stub
     return SharedCatalog(tmp_path)
 
 
