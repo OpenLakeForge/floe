@@ -41,7 +41,7 @@ def _no_backoff(attempt: int) -> None:
 
 @pytest.fixture(autouse=True)
 def no_backoff(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(state_mod, "_backoff", _no_backoff)
+    monkeypatch.setattr(state_mod, "backoff", _no_backoff)
 
 
 def _input(uri: str = "local:///tmp/incoming/sales.csv") -> InputFile:

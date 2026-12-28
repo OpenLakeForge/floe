@@ -36,9 +36,7 @@ from pyiceberg.table.update.snapshot import (
 
 from floe.errors import FloeRunError
 from floe.iceberg.catalog import run_error
-from floe.state import (
-    _backoff,  # pyright: ignore[reportPrivateUsage] -- one jittered backoff for every CAS retry
-)
+from floe.state import backoff
 
 WriteMode = Literal["overwrite", "append"]
 
@@ -162,7 +160,7 @@ def write_table(
         base = table.metadata.current_snapshot_id
     for attempt in range(COMMIT_ATTEMPTS):
         if attempt:  # a conflict: the data files stay, only the transaction is rebuilt on the fresh table
-            _backoff(attempt - 1)
+            backoff(attempt - 1)
             with run_error("rest iceberg table refresh failed"):
                 table.refresh()
         if mode == "append" and table.metadata.current_snapshot_id not in (base, None):

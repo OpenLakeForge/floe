@@ -31,9 +31,7 @@ from floe.config.validate import SCD2_DEFAULTS
 from floe.errors import FloeRunError
 from floe.iceberg.catalog import DUCKDB_CATALOG, run_error
 from floe.iceberg.write import IcebergWriteResult, added_data_files, write_result
-from floe.state import (
-    _backoff,  # pyright: ignore[reportPrivateUsage] -- one jittered backoff for every CAS retry
-)
+from floe.state import backoff
 
 # (is_current, valid_from, valid_to)
 SCD2_COLUMNS = tuple(SCD2_DEFAULTS.values())
@@ -214,7 +212,7 @@ def _merge(
             files = stage_batch(Path(staging), reader, table.spec(), table.schema())
         for attempt in range(MERGE_ATTEMPTS):
             if attempt:
-                _backoff(attempt - 1)
+                backoff(attempt - 1)
                 with run_error("rest catalog load_table failed"):
                     table.refresh()
             before = table.current_snapshot()

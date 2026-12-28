@@ -4,7 +4,7 @@ import copy
 import json
 import random
 import time
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Iterator
 from dataclasses import asdict, dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import NamedTuple
@@ -154,7 +154,8 @@ def _load(client: StorageClient, uri: str, entity: str) -> Loaded:
     return Loaded(parse_state(entity, stored.body), stored.version)
 
 
-def _backoff(attempt: int) -> None:
+def backoff(attempt: int) -> None:
+    """Sleep a random time before a retry; every compare-and-swap loop shares it."""
     window = min(_BASE_BACKOFF_MS * 2 ** min(attempt, 20), _MAX_BACKOFF_MS)
     time.sleep(random.uniform(0, window) / 1000)
 
@@ -168,6 +169,23 @@ def _is_live(claim: Claim, now: datetime) -> bool:
 
 def _persist(client: StorageClient, uri: str, loaded: Loaded) -> str | None:
     return client.write_conditional(uri, loaded.version, dump_state(loaded.state))
+
+
+def _attempts(client: StorageClient, uri: str, entity: str, first: Loaded | None = None) -> Iterator[Loaded]:
+    """The state to change and `_persist`, loaded again after a backoff each time the write lost to another run's.
+
+    `first`: the state the first attempt starts from, if the caller holds one.
+    """
+    for attempt in range(CAS_RETRIES):
+        if attempt:
+            backoff(attempt - 1)
+        yield first if first and not attempt else _load(client, uri, entity)
+
+
+def _conflicted(entity: str, write: str = "incremental state update") -> FloeRunError:
+    return FloeRunError(
+        f"entity.name={entity} {write} conflicted after {CAS_RETRIES} retries", code="run_state_conflict"
+    )
 
 
 def claim_inputs(
@@ -196,10 +214,7 @@ def claim_inputs(
         if binding and ((s := _load(client, uri, entity).state).watermark or s.pruned_before):
             bind(entity, s, binding)
         return ClaimOutcome([], None, [], [], {})
-    for attempt in range(CAS_RETRIES):
-        if attempt:
-            _backoff(attempt - 1)
-        loaded = _load(client, uri, entity)
+    for loaded in _attempts(client, uri, entity):
         state = loaded.state
         bind(entity, state, binding)  # before any write
         now = datetime.now(UTC)
@@ -243,10 +258,7 @@ def claim_inputs(
         version = _persist(client, uri, loaded)
         if version is not None:
             return ClaimOutcome(pending, Loaded(state, version), active, processed, expired)
-    raise FloeRunError(
-        f"entity.name={entity} incremental state update conflicted after {CAS_RETRIES} retries",
-        code="run_state_conflict",
-    )
+    raise _conflicted(entity)
 
 
 def claim_all(
@@ -256,10 +268,7 @@ def claim_all(
 
     Also the claims it replaced, by URI, for `release` to restore if the refresh fails.
     """
-    for attempt in range(CAS_RETRIES):
-        if attempt:
-            _backoff(attempt - 1)
-        loaded = _load(client, uri, entity)
+    for loaded in _attempts(client, uri, entity):
         acquired_at, expires_at = _now(), _now(CLAIM_TTL_SECONDS)
         claims = {f.source_uri: Claim(run_id, acquired_at, expires_at, f.source_size, f.source_mtime) for f in inputs}
         # no watermark until the refresh promotes; `pruned_before` stays, so after a failed one the next run
@@ -275,10 +284,7 @@ def claim_all(
         if version is not None:
             replaced = {u: c for u, c in loaded.state.claims.items() if u in claims}
             return Loaded(fresh.state, version), replaced
-    raise FloeRunError(
-        f"entity.name={entity} full-refresh state write conflicted after {CAS_RETRIES} retries",
-        code="run_state_conflict",
-    )
+    raise _conflicted(entity, "full-refresh state write")
 
 
 def _mutate(
@@ -289,17 +295,11 @@ def _mutate(
 ) -> None:
     entity = claimed.state.entity
     ours = set(claimed.state.claims)
-    for attempt in range(CAS_RETRIES):
-        if attempt:
-            _backoff(attempt - 1)
-        loaded = Loaded(copy.deepcopy(claimed.state), claimed.version) if attempt == 0 else _load(client, uri, entity)
+    for loaded in _attempts(client, uri, entity, Loaded(copy.deepcopy(claimed.state), claimed.version)):
         mutate(loaded.state, ours)
         if _persist(client, uri, loaded) is not None:  # an emptied state is written too
             return
-    raise FloeRunError(
-        f"entity.name={entity} incremental state update conflicted after {CAS_RETRIES} retries",
-        code="run_state_conflict",
-    )
+    raise _conflicted(entity)
 
 
 def promote(
@@ -417,10 +417,7 @@ def forget(
 
     Refuses a URI that is not tracked, is under a live claim, or `unlisted` (the next run would not list it).
     """
-    for attempt in range(CAS_RETRIES):
-        if attempt:
-            _backoff(attempt - 1)
-        loaded = _load(client, uri, entity)
+    for loaded in _attempts(client, uri, entity):
         state, now = loaded.state, datetime.now(UTC)
         for u in files:
             if (claim := state.claims.get(u)) and _is_live(claim, now):
@@ -443,7 +440,4 @@ def forget(
         state.updated_at = _now()
         if _persist(client, uri, loaded) is not None:
             return removed
-    raise FloeRunError(
-        f"entity.name={entity} incremental state update conflicted after {CAS_RETRIES} retries",
-        code="run_state_conflict",
-    )
+    raise _conflicted(entity)
