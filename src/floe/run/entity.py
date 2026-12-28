@@ -5,7 +5,7 @@ import tempfile
 import time
 from collections.abc import Generator, Iterator
 from contextlib import closing, nullcontext
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from functools import partial
 from itertools import chain
 from pathlib import Path
@@ -41,7 +41,7 @@ from floe.run.file import (
 )
 from floe.run.incremental import Incremental, skipped_report
 from floe.run.prepare import prepare, refuse_overlaps
-from floe.run.sinks import Written, empty_rows
+from floe.run.sinks import AcceptedSink, Prepared, Written, empty_rows
 from floe.run.sources import list_source
 from floe.storage.archive import (
     archive_input_file,
@@ -159,6 +159,113 @@ def _derived(
     return out
 
 
+@dataclass
+class _Batch:
+    """The claimed inputs of a run, and what reading them fills in."""
+
+    run: Prepared
+    out: AcceptedSink
+    pending: list[InputFile]
+    files: list[dict[str, Any]]  # the reports, the skipped inputs' first
+    skipped: int
+    # a merge keeps a key's latest version, so the newest file is checked first; the first row of a file still wins.
+    # Not under abort: a duplicate aborts there anyway, and newer files committed ahead of a pending older one would let it merge stale rows later
+    latest_first: bool
+    # the snapshot's fingerprint names only the files it holds in full, never an aborted batch
+    complete: list[InputFile] = field(default_factory=list[InputFile])
+    failure: Exception | None = None  # the error raised while a file was read
+
+
+def _accepted_frames(batch: _Batch, inc: Incremental, emit: Emitter) -> Generator[pl.DataFrame]:
+    """Files are read as the sink pulls; `files` and `complete` are final once it is exhausted."""
+    plan, progress, out = batch.run.plan, batch.run.progress, batch.out
+    entity, pending, files = plan.entity, batch.pending, batch.files
+    client = batch.run.client
+    downloader = client if isinstance(client, Downloader) else None  # a local client downloads nothing
+    try:
+        queue = pending[::-1] if batch.latest_first else pending
+        # a remote input is read from a local copy: downloaded ahead, and closed before the temp dir goes
+        with (
+            tempfile.TemporaryDirectory(prefix="floe-") as temp_dir,
+            closing(localized_inputs(queue, downloader, Path(temp_dir))) as inputs,
+        ):
+            if pending and entity.sink.write_mode == "append" and progress.tracker.keys:
+                # each chunk joins its keys against this copy, so the target is read once per entity and memory
+                # follows the chunk, not the history
+                history = Path(temp_dir) / "unique-keys"
+                history.mkdir()
+                out.save_keys(history)
+                if any(history.iterdir()):
+                    progress.history = pl.scan_parquet(history / "*.parquet")
+            for f in queue:
+                emit("file_started", entity=entity.name, input=f.source_uri)
+                timer = time.monotonic()
+                with timed(progress.spent, "download_wait_ms"):
+                    local = next(inputs)
+                rejecting = progress.spent.get("rejected_write_ms", 0.0)
+                parsing = time.monotonic()
+                report, kept = run_file(plan, progress, f, local.local_path, Path(temp_dir))
+                progress.spent["read_validate_ms"] = (
+                    progress.spent.get("read_validate_ms", 0.0)
+                    + time.monotonic()
+                    - parsing
+                    - (progress.spent.get("rejected_write_ms", 0.0) - rejecting)
+                )
+                if local.is_ephemeral:
+                    local.local_path.unlink()
+                emit(
+                    "file_finished",
+                    entity=entity.name,
+                    input=f.source_uri,
+                    status=report["status"],
+                    rows=report["row_count"],
+                    accepted=report["accepted_count"],
+                    rejected=report["rejected_count"],
+                    elapsed_ms=int((time.monotonic() - timer) * 1000),
+                )
+                files.append(report)
+                yield from kept
+                if report["status"] == "aborted":
+                    break
+                if out.file_end is not None:
+                    yield out.file_end
+                batch.complete.append(f)
+            # a refresh that forced rows out and kept none would replace the table with an empty snapshot
+            if (
+                inc.full_refresh
+                and batch.run.configured.sink.write_mode == "merge_scd1"
+                and progress.forced
+                and not any(r["accepted_count"] or r["status"] == "aborted" for r in files[batch.skipped :])
+            ):
+                raise FloeRunError(
+                    f"entity.name={entity.name} full refresh forced out all {progress.forced} rows (merge key duplicates or nulls): the accepted table was not changed",
+                    code="run_invalid_input",
+                )
+            inc.fence(pending)  # every input is read and nothing is committed yet
+            # before the accepted commit; a retry that rejects the same rows of the same files skips it
+            if progress.rejected_spills:
+                assert plan.rejected_table is not None
+                frames = (
+                    output(plan, unspill(p)).with_columns(source_columns(plan, uri))
+                    for p, uri in progress.rejected_spills
+                )
+                from floe.iceberg.sink import write_rejected_iceberg
+
+                with sink_write(progress, "rejected", "rejected_write_ms"):
+                    write_rejected_iceberg(
+                        entity,
+                        plan.rejected_table,
+                        frames,
+                        [plan.out_map.get(n, n) for n in plan.names],
+                        emit.run_id,
+                        _rejected_hash(progress.rejected_spills, input_hash(entity, batch.complete)),
+                    )
+    except Exception as err:
+        # the sinks wrap what they read; this error reaches the caller as it is
+        batch.failure = err
+        raise
+
+
 def run_entity(
     entity: EntityConfig,
     config_dir: Path,
@@ -211,10 +318,9 @@ def _run_entity(  # noqa: C901, PLR0915 -- older than the limit, see #1679
     prepared, out = prepare(entity, config_dir, formatter, storages, catalogs, emit.run_id, inc, sinks)
     plan, progress = prepared.plan, prepared.progress
     configured = prepared.configured
-    entity, sink, names = plan.entity, plan.entity.sink, plan.names
+    entity, sink = plan.entity, plan.entity.sink
     source_uri, client = prepared.source_uri, prepared.client
     keys, runtime = prepared.unique_keys, prepared.runtime
-    who = f"entity.name={entity.name}"
     merging = configured.sink.write_mode in ("merge_scd1", "merge_scd2")
 
     def source() -> ResolvedInputs:
@@ -235,12 +341,12 @@ def _run_entity(  # noqa: C901, PLR0915 -- older than the limit, see #1679
         inc.dated = partial(partition_date, *dated)
     archive = plan.archive  # a full refresh lists it too
     plan = replace(plan, derived=_derived(entity, source_uri, archive and archive[0], inputs.files))
+    prepared = replace(prepared, plan=plan)
     refuse_overlaps(prepared, inputs.files)  # before the claim, so a refusal leaves nothing to release
     if entity.incremental_mode == "file":
         inc.bind(out.name)
     pending, files = inc.claim(inputs.files, emit)
     empty = empty_rows(plan)
-    file_end = out.file_end
     if done := out.skip_committed(pending, emit):
         files += done
         skip = {r["input_file"] for r in done}
@@ -249,101 +355,10 @@ def _run_entity(  # noqa: C901, PLR0915 -- older than the limit, see #1679
         pending = [f for f in pending if f.source_uri not in skip]
     if pending:
         progress.sinks["input_hash"] = input_hash(entity, pending)  # `run.failure.json` names the claim
-    # the snapshot's fingerprint names only the files it holds in full, never an aborted batch
-    complete: list[InputFile] = []
     skipped = len(files)
-    downloader = client if isinstance(client, Downloader) else None  # a local client downloads nothing
-    failure: list[Exception] = []
-    # a merge keeps a key's latest version, so the newest file is checked first; the first row of a file still wins.
-    # Not under abort: a duplicate aborts there anyway, and newer files committed ahead of a pending older one would let it merge stale rows later
     latest_first = merging and max_level(entity) != "abort"
-
-    def accepted_frames() -> Generator[pl.DataFrame]:
-        """Files are read as the sink pulls; `files` and `complete` are final once it is exhausted."""
-        try:
-            queue = pending[::-1] if latest_first else pending
-            # a remote input is read from a local copy: downloaded ahead, and closed before the temp dir goes
-            with (
-                tempfile.TemporaryDirectory(prefix="floe-") as temp_dir,
-                closing(localized_inputs(queue, downloader, Path(temp_dir))) as inputs,
-            ):
-                if pending and sink.write_mode == "append" and progress.tracker.keys:
-                    # each chunk joins its keys against this copy, so the target is read once per entity and memory
-                    # follows the chunk, not the history
-                    history = Path(temp_dir) / "unique-keys"
-                    history.mkdir()
-                    out.save_keys(history)
-                    if any(history.iterdir()):
-                        progress.history = pl.scan_parquet(history / "*.parquet")
-                for f in queue:
-                    emit("file_started", entity=entity.name, input=f.source_uri)
-                    timer = time.monotonic()
-                    with timed(progress.spent, "download_wait_ms"):
-                        local = next(inputs)
-                    rejecting = progress.spent.get("rejected_write_ms", 0.0)
-                    parsing = time.monotonic()
-                    report, kept = run_file(plan, progress, f, local.local_path, Path(temp_dir))
-                    progress.spent["read_validate_ms"] = (
-                        progress.spent.get("read_validate_ms", 0.0)
-                        + time.monotonic()
-                        - parsing
-                        - (progress.spent.get("rejected_write_ms", 0.0) - rejecting)
-                    )
-                    if local.is_ephemeral:
-                        local.local_path.unlink()
-                    emit(
-                        "file_finished",
-                        entity=entity.name,
-                        input=f.source_uri,
-                        status=report["status"],
-                        rows=report["row_count"],
-                        accepted=report["accepted_count"],
-                        rejected=report["rejected_count"],
-                        elapsed_ms=int((time.monotonic() - timer) * 1000),
-                    )
-                    files.append(report)
-                    yield from kept
-                    if report["status"] == "aborted":
-                        break
-                    if file_end is not None:
-                        yield file_end
-                    complete.append(f)
-                # a refresh that forced rows out and kept none would replace the table with an empty snapshot
-                if (
-                    inc.full_refresh
-                    and configured.sink.write_mode == "merge_scd1"
-                    and progress.forced
-                    and not any(r["accepted_count"] or r["status"] == "aborted" for r in files[skipped:])
-                ):
-                    raise FloeRunError(
-                        f"{who} full refresh forced out all {progress.forced} rows (merge key duplicates or nulls): the accepted table was not changed",
-                        code="run_invalid_input",
-                    )
-                inc.fence(pending)  # every input is read and nothing is committed yet
-                # before the accepted commit; a retry that rejects the same rows of the same files skips it
-                if progress.rejected_spills:
-                    assert plan.rejected_table is not None
-                    frames = (
-                        output(plan, unspill(p)).with_columns(source_columns(plan, uri))
-                        for p, uri in progress.rejected_spills
-                    )
-                    from floe.iceberg.sink import write_rejected_iceberg
-
-                    with sink_write(progress, "rejected", "rejected_write_ms"):
-                        write_rejected_iceberg(
-                            entity,
-                            plan.rejected_table,
-                            frames,
-                            [plan.out_map.get(n, n) for n in names],
-                            emit.run_id,
-                            _rejected_hash(progress.rejected_spills, input_hash(entity, complete)),
-                        )
-        except Exception as err:
-            # the sinks wrap what they read; this error reaches the caller as it is
-            failure.append(err)
-            raise
-
-    stream = accepted_frames()
+    batch = _Batch(prepared, out, pending, files, skipped, latest_first)
+    stream = _accepted_frames(batch, inc, emit)
     aborted_empty = False
     try:
         # up to the first frame with rows; the empty ones before it (a file's end marker, or a file with every row rejected) go on to the sink
@@ -362,7 +377,7 @@ def _run_entity(  # noqa: C901, PLR0915 -- older than the limit, see #1679
             sink_started = time.monotonic()
             progress.sinks["accepted"] = "unknown"
             inc.writing = True
-            written = out.write(frames, pending, complete)
+            written = out.write(frames, pending, batch.complete)
             if written.added:
                 emit("schema_evolution_applied", entity=entity.name, mode="add_columns", added_columns=written.added)
             if written.settled:
@@ -378,9 +393,9 @@ def _run_entity(  # noqa: C901, PLR0915 -- older than the limit, see #1679
         else:
             written = Written(AcceptedWrite(0, [], 0, 0.0, 0))
     except Exception:
-        if not failure:
+        if batch.failure is None:
             raise
-        raise failure[0] from failure[0].__cause__
+        raise batch.failure from batch.failure.__cause__
     finally:
         stream.close()
     # not in `table`: its presence reports byte metrics as 0, not null, for a run that wrote nothing
