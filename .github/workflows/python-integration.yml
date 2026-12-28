@@ -58,7 +58,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7
       - run: uv sync --all-groups --all-extras
-      # Same images, credentials and settings as spikes/python/harness/docker-compose.yml (#602).
+      # The images, credentials and settings of the #602 harness.
       - name: Start SeaweedFS and Polaris
         run: |
           docker network create harness
@@ -74,7 +74,7 @@ jobs:
             -e polaris.realm-context.realms=POLARIS -e quarkus.otel.sdk.disabled=true \
             apache/polaris:1.8.0@sha256:347615e736cab2c9be0d8c464552ac930be4755302bb0aeb745216bbae99ba5b
           timeout 180 sh -c 'until curl -sf localhost:8182/q/health; do sleep 2; done'
-      # Same steps as spikes/python/harness/bootstrap.py (#602), on a fresh in-memory Polaris.
+      # The #602 bootstrap, on a fresh in-memory Polaris.
       - name: Bootstrap catalog, principal and grants
         run: |
           token() {
