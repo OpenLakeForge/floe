@@ -36,7 +36,7 @@ jobs:
           filters: |
             config_schema:
               - "schemas/**"
-              - "scripts/test_config_schema.py"
+              - "tests/unit/config/test_editor_schemas.py"
               - "src/floe/config/**"
               - "src/floe/pii.py"
               - "pyproject.toml"
@@ -66,6 +66,7 @@ jobs:
               - "uv.lock"
               - ".github/workflows/ci.yml"
 
+  # python-test runs this module too; `main` requires a check of this name
   config-schema:
     needs: changes
     if: needs.changes.outputs.config_schema == 'true'
@@ -74,7 +75,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7
       - run: uv sync --all-groups --all-extras
-      - run: uv run python scripts/test_config_schema.py
+      - run: uv run pytest tests/unit/config/test_editor_schemas.py
 
   python-lint:
     needs: changes

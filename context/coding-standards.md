@@ -26,8 +26,8 @@ Context: `context/architecture.md` and `context/decisions/python-core-for-olf.md
 
 - Config models are pydantic, hand-written in `src/floe/config/`, with their validation and
   error messages. Never generate them from `schemas/`, and never validate configs at runtime
-  against the JSON Schema. `schemas/` is editor tooling; `scripts/test_config_schema.py` keeps
-  it in step with the parser.
+  against the JSON Schema. `schemas/` is editor tooling;
+  `tests/unit/config/test_editor_schemas.py` keeps it in step with the parser.
 
 ## Data paths
 
