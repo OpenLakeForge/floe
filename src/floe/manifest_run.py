@@ -41,12 +41,11 @@ from floe.config.types import (
 from floe.config.validate import FLOE_VERSION, check_on_changed_file
 from floe.config.yaml import validate_known_keys
 from floe.errors import NOT_SUPPORTED, FloeConfigError, FloeIoError
-from floe.storage.paths import normalize_local_path, parse_s3_uri, split_uri
+from floe.storage.paths import REMOTE_URIS, normalize_local_path, parse_s3_uri, split_uri
 from floe.storage.resolve import read_object
 
 Json = dict[str, Any]
 _M = TypeVar("_M", bound=BaseModel)
-_CLOUD = ("s3://", "gs://", "gcs://", "az://", "abfss://", "abfs://")
 _WRITE_MODES = ("overwrite", "append", "merge_scd1", "merge_scd2")
 _SEVERITIES = ("warn", "reject", "abort")
 _INCREMENTAL_MODES = ("none", "archive", "file")
@@ -320,7 +319,7 @@ def _report(
 
 def _cloud(target: _M, uri: str | None) -> _M:
     """A cloud `uri` replaces the path, so lineage names the dataset by its bucket."""
-    is_cloud = uri is not None and uri.startswith(_CLOUD)
+    is_cloud = uri is not None and uri.startswith(REMOTE_URIS)
     return target.model_copy(update={"path": uri}) if is_cloud else target
 
 

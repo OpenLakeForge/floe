@@ -39,6 +39,7 @@ from floe.extras import require
 from floe.pii import token_n
 from floe.read.json import parse_selector as parse_json_selector
 from floe.read.xml import parse_selector
+from floe.storage.paths import REMOTE_URIS
 from floe.storage.resolve import resolve_path
 
 MIN_VERSION = (0, 1)
@@ -48,7 +49,6 @@ FLOE_VERSION = config_version(".".join(__version__.split(".")[:2]))
 MAX_JSON_COLUMNS = 1024
 CAST_MODES = ("strict", "coerce")
 SOURCE_FORMATS = ("csv", "tsv", "parquet", "json", "orc", "avro", "xlsx", "xml")
-REMOTE_URIS = tuple(f"{s}://" for s in ("s3", "gs", "gcs", "abfs", "abfss", "az"))
 STORAGE_TYPES = ("local", "s3", "adls", "gcs")
 NORMALIZE_STRATEGIES = ("snake_case", "lower", "camel_case", "none")
 MISMATCH_MISSING = ("reject_file", "fill_nulls")

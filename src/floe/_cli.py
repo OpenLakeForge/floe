@@ -33,7 +33,7 @@ from floe.config.profile import (
 )
 from floe.config.project import RootConfig
 from floe.config.types import EntityConfig
-from floe.config.validate import REMOTE_URIS, validate_config
+from floe.config.validate import validate_config
 from floe.config.vars import config_env_sources
 from floe.config.yaml import load_yaml, yaml_hash
 from floe.contract.diff import diff_entity, render_diff
@@ -48,7 +48,7 @@ from floe.run.local import localize
 from floe.run.sources import resolve_source
 from floe.state import EntityState, dump_state, forget, read_state, reset
 from floe.storage.partitioning import partition_date, source_root, window
-from floe.storage.paths import normalize_local_path
+from floe.storage.paths import REMOTE_URIS, normalize_local_path
 from floe.storage.resolve import write_object
 from floe.storage.types import StorageClient
 
