@@ -22,7 +22,7 @@ def _definition(storages: StoragesConfig | None, name: str | None, field: str) -
     return found
 
 
-def resolve_path(  # noqa: C901 -- older than the limit, see #1679
+def resolve_path(
     storages: StoragesConfig | None,
     config_dir: Path,
     name: str | None,
@@ -40,55 +40,34 @@ def resolve_path(  # noqa: C901 -- older than the limit, see #1679
             raise FloeConfigError(
                 f"storage {definition.name} requires account and container for type adls", code="config_missing_key"
             )
-        authority = f"{definition.container}@{definition.account}.dfs.core.windows.net"
-        if "://" not in raw:
-            key = "/".join(p for p in ((definition.prefix or "").strip("/"), raw.lstrip("/")) if p)
-        elif not raw.startswith("abfss://"):
-            raise FloeConfigError(
-                f"{field} must use an abfss:// uri for adls storage {definition.name} (got {raw})",
-                code="config_invalid_value",
-            )
-        else:
-            found, key = split_uri(raw)
-            if found != authority:
-                raise FloeConfigError(
-                    f"storage {definition.name} container or account mismatch: {found}", code="config_invalid_value"
-                )
-        return f"abfss://{authority}/{key}" if key else f"abfss://{authority}", definition
-    if definition.type == "gcs":
+        prefix, root = "abfss://", f"{definition.container}@{definition.account}.dfs.core.windows.net"
+        use, kind, split = "an abfss://", "container or account", split_uri
+    elif definition.type == "gcs":
         if not definition.bucket:
             raise FloeConfigError(f"storage {definition.name} requires bucket for type gcs", code="config_missing_key")
-        if "://" not in raw:
-            key = "/".join(p for p in ((definition.prefix or "").strip("/"), raw.lstrip("/")) if p)
-        elif not raw.startswith("gs://"):
-            raise FloeConfigError(
-                f"{field} must use a gs:// uri for gcs storage {definition.name} (got {raw})",
-                code="config_invalid_value",
-            )
-        else:
-            found, key = split_uri(raw)
-            if found != definition.bucket:
-                raise FloeConfigError(
-                    f"storage {definition.name} bucket mismatch: {found}", code="config_invalid_value"
-                )
-        return f"gs://{definition.bucket}/{key}" if key else f"gs://{definition.bucket}", definition
-    if definition.type != "s3":
+        prefix, root = "gs://", definition.bucket
+        use, kind, split = "a gs://", "bucket", split_uri
+    elif definition.type == "s3":
+        if definition.bucket is None:
+            raise FloeConfigError(f"storage {definition.name} requires bucket for type s3", code="config_missing_key")
+        prefix, root = "s3://", definition.bucket
+        use, kind, split = "an s3://", "bucket", parse_s3_uri
+    else:
         raise FloeRunError(
             f"{field}={definition.name} (type {definition.type}) is not supported", code="run_not_supported"
         )
-    if definition.bucket is None:
-        raise FloeConfigError(f"storage {definition.name} requires bucket for type s3", code="config_missing_key")
-    if raw.startswith("s3://"):
-        bucket, key = parse_s3_uri(raw)
-        if bucket != definition.bucket:
-            raise FloeConfigError(f"storage {definition.name} bucket mismatch: {bucket}", code="config_invalid_value")
-    elif "://" in raw:
+    if "://" not in raw:
+        key = "/".join(p for p in ((definition.prefix or "").strip("/"), raw.lstrip("/")) if p)
+    elif not raw.startswith(prefix):
         raise FloeConfigError(
-            f"{field} must use an s3:// uri for s3 storage {definition.name} (got {raw})", code="config_invalid_value"
+            f"{field} must use {use} uri for {definition.type} storage {definition.name} (got {raw})",
+            code="config_invalid_value",
         )
     else:
-        key = "/".join(p for p in ((definition.prefix or "").strip("/"), raw.lstrip("/")) if p)
-    return f"s3://{definition.bucket}/{key}" if key else f"s3://{definition.bucket}", definition
+        found, key = split(raw)
+        if found != root:
+            raise FloeConfigError(f"storage {definition.name} {kind} mismatch: {found}", code="config_invalid_value")
+    return f"{prefix}{root}/{key}" if key else f"{prefix}{root}", definition
 
 
 _clients: dict[StorageDefinition, S3Client | ObjectStoreClient] = {}
