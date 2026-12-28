@@ -4,19 +4,22 @@ import math
 import os
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path, PureWindowsPath
 from typing import cast
 
 from floe.config.parse import parse_config
 from floe.config.project import LineageConfig, ReportConfig, RootConfig, parse_lineage
 from floe.config.storage import (
+    CatalogDefinition,
     CatalogsConfig,
+    StorageDefinition,
     StoragesConfig,
     parse_catalogs,
     parse_storages,
 )
 from floe.config.types import EntityConfig, EntityStateConfig
-from floe.config.validate import check_lineage
+from floe.config.validate import check_catalogs, check_lineage, check_storages
 from floe.config.vars import extract_config_env_vars, resolve_vars, string_map
 from floe.config.yaml import (
     load_yaml,
@@ -377,65 +380,9 @@ def _malformed(value: str) -> str | None:
     return None
 
 
-def _check_catalogs(catalogs: CatalogsConfig) -> None:
-    ctx = "profile.catalogs"
-    if not catalogs.definitions:
-        raise FloeConfigError(f"{ctx}.definitions must not be empty", code="config_invalid_value")
-    seen: set[str] = set()
-    for d in catalogs.definitions:
-        if not d.name.strip():
-            raise FloeConfigError(f"{ctx}.definitions.name must not be empty", code="config_invalid_value")
-        if d.name in seen:
-            raise FloeConfigError(
-                f"{ctx}.definitions name={d.name} is duplicated",
-                code="config_duplicate",
-            )
-        seen.add(d.name)
-    if catalogs.default is not None and catalogs.default not in seen:
-        raise FloeConfigError(
-            f"{ctx}.default={catalogs.default} does not match any definition",
-            code="config_unknown_reference",
-        )
-
-
-def _check_storages(storages: StoragesConfig) -> None:
-    ctx = "profile.storages"
-    if not storages.definitions:
-        raise FloeConfigError(f"{ctx}.definitions must not be empty", code="config_invalid_value")
-    seen: set[str] = set()
-    for d in storages.definitions:
-        if not d.name.strip():
-            raise FloeConfigError(f"{ctx}.definitions.name must not be empty", code="config_invalid_value")
-        if d.name in seen:
-            raise FloeConfigError(
-                f"{ctx}.definitions name={d.name} is duplicated",
-                code="config_duplicate",
-            )
-        seen.add(d.name)
-        if d.type not in ("local", "s3", "adls", "gcs"):
-            raise FloeConfigError(
-                f"{ctx}.definitions name={d.name} type={d.type} is unsupported (allowed: local, s3, adls, gcs)",
-                code="config_invalid_value",
-            )
-        if d.type == "local" and d.prefix is not None:
-            raise FloeConfigError(
-                f"{ctx}.definitions name={d.name} prefix is not supported on local storage; put it in the path",
-                code="config_invalid_value",
-            )
-        fields = {"s3": ("bucket", "region"), "adls": ("account", "container"), "gcs": ("bucket",)}.get(d.type, ())
-        for field in fields:
-            if getattr(d, field) is None:
-                raise FloeConfigError(
-                    f"{ctx}.definitions name={d.name} requires {field} for type {d.type}",
-                    code="config_missing_key",
-                )
-    if storages.default is None:
-        raise FloeConfigError(f"{ctx}.default is required when storages is set", code="config_missing_key")
-    if storages.default not in seen:
-        raise FloeConfigError(
-            f"{ctx}.default={storages.default} does not match any definition",
-            code="config_unknown_reference",
-        )
+def _check_name(ctx: str, d: StorageDefinition | CatalogDefinition) -> None:
+    if not d.name.strip():
+        raise FloeConfigError(f"{ctx}.definitions.name must not be empty", code="config_invalid_value")
 
 
 def validate_profile(profile: ProfileConfig) -> None:
@@ -465,9 +412,9 @@ def validate_profile(profile: ProfileConfig) -> None:
                 code="config_invalid_value",
             )
     if profile.catalogs is not None:
-        _check_catalogs(profile.catalogs)
+        check_catalogs(profile.catalogs, "profile.catalogs", partial(_check_name, "profile.catalogs"))
     if profile.storages is not None:
-        _check_storages(profile.storages)
+        check_storages(profile.storages, "profile.storages", partial(_check_name, "profile.storages"))
     if profile.lineage is not None:
         check_lineage(profile.lineage, "profile.lineage")
 
