@@ -15,7 +15,6 @@ from floe.errors import FloeRunError
 from floe.write.outputs import AcceptedWrite
 
 _SMALL_FILE_BYTES = 16 * 1024 * 1024
-_REPORTED_FILES = 50
 # what delta-rs says when a table needs a feature it cannot write (`Unsupported table features required: [...]`)
 _UNSUPPORTED = ("Unsupported table features", "is not supported", "catalog-managed")
 _PARTITIONING = "Specified table partitioning does not match table partitioning"
@@ -121,15 +120,5 @@ def write_table(
         )
     except (DeltaError, OSError) as err:
         raise named(who, uri, err) from err
-    sizes = list(added.values())
-    return (
-        AcceptedWrite(
-            len(added),
-            [PurePosixPath(p).name for p in added][:_REPORTED_FILES],
-            sum(sizes),
-            sum(sizes) / len(sizes) / (1024 * 1024) if sizes else None,
-            sum(s < _SMALL_FILE_BYTES for s in sizes),
-        ),
-        version,
-        False,
-    )
+    names = [PurePosixPath(p).name for p in added]
+    return AcceptedWrite.of(names, list(added.values()), _SMALL_FILE_BYTES), version, False

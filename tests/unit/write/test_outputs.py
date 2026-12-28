@@ -31,9 +31,10 @@ from floe.read.orc import read_orc
 from floe.read.parquet import read_parquet
 from floe.storage.local import LocalClient
 from floe.storage.types import StorageClient
-from floe.write.outputs import write_accepted, write_rejected
+from floe.write.outputs import AcceptedWrite, write_accepted, write_rejected
 
 LOCAL = LocalClient()
+MIB = 1024 * 1024
 
 CONFORMANCE = Path(__file__).parents[3] / "conformance"
 sys.path.insert(0, str(CONFORMANCE))
@@ -264,6 +265,26 @@ def test_overwrite_replaces_more_old_parts_with_fewer_new_ones(tmp_path: Path) -
     assert write_accepted([new], LOCAL, base, "overwrite").part_files == ["part-00000.parquet"]
     assert [p.name for p in tmp_path.iterdir()] == ["part-00000.parquet"]
     assert pl.read_parquet(tmp_path).equals(new)
+
+
+@pytest.mark.parametrize(
+    ("sizes", "expected"),
+    [
+        ([], (0, 0, 0, None, 0)),
+        ([3 * MIB], (1, 1, 3 * MIB, 3.0, 0)),
+        ([MIB] * 50 + [2 * MIB], (51, 50, 52 * MIB, 52 / 51, 50)),
+    ],
+    ids=["no-file", "one", "51"],
+)
+def test_the_write_metrics_of_a_list_of_files(sizes: list[int], expected: tuple[object, ...]) -> None:
+    write = AcceptedWrite.of([f"f{i}" for i in range(len(sizes))], sizes, small_below=2 * MIB)
+    assert (
+        write.files_written,
+        len(write.part_files),
+        write.total_bytes_written,
+        write.avg_file_size_mb,
+        write.small_files_count,
+    ) == expected
 
 
 def test_splits_at_max_size_per_file_and_writes_an_empty_part(tmp_path: Path) -> None:

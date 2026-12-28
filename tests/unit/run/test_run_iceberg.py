@@ -64,6 +64,7 @@ from floe.run import run as run_project
 from floe.run.entity import run_entity
 from floe.run.events import NO_EVENTS, Emitter
 from floe.storage.inputs import InputFile, input_hash
+from floe.write.outputs import AcceptedWrite
 
 CONFIG = """\
 version: "0.3"
@@ -1033,7 +1034,7 @@ def test_a_commit_conflict_that_finds_the_batch_committed_reports_the_files_skip
 
     def conflicted(*args: Any) -> Any:
         result, *rest = real(*args)
-        return replace(result, files_written=0, already_committed=True), *rest
+        return replace(result, files=AcceptedWrite(0, [], 0, None, 0), already_committed=True), *rest
 
     monkeypatch.setattr(sink_module, "write_iceberg", conflicted)
     (file,) = run(tmp_path, "id,name\n1,a\n", mode="append")["files"]
