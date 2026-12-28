@@ -42,7 +42,7 @@ from floe.config.types import (
 )
 from floe.errors import NOT_SUPPORTED, ErrorCode, FloeConfigError
 from floe.extras import require
-from floe.pii import token_n
+from floe.pii import PiiColumn, token_n
 from floe.read.json import parse_selector as parse_json_selector
 from floe.read.xml import parse_selector
 from floe.storage.paths import REMOTE_URIS
@@ -820,7 +820,55 @@ def validate_schema(entity: EntityConfig, version: str) -> None:
     _check_evolution(entity, version)
 
 
-def _check_source(entity: EntityConfig, config: RootConfig) -> None:  # noqa: C901 -- older than the limit, see #1679
+def _check_json(entity: EntityConfig) -> None:
+    mode = entity.source.options.json_mode or "array"
+    if mode not in ("array", "ndjson"):
+        raise _fail(
+            entity,
+            f"source.options.json_mode={mode} is unsupported (allowed: array, ndjson)",
+            code="config_invalid_value",
+        )
+
+
+def _check_xlsx(entity: EntityConfig) -> None:
+    require("xlsx", "fastexcel", f"entity.name={entity.name} source.format=xlsx")
+    options = entity.source.options
+    sheet, header_row = options.sheet, options.header_row
+    if sheet is not None and not sheet.strip():
+        raise _fail(entity, "source.options.sheet must not be empty", code="config_invalid_value")
+    header_row = 1 if header_row is None else header_row
+    if header_row == 0:
+        raise _fail(entity, "source.options.header_row must be greater than 0", code="config_invalid_value")
+    data_row = header_row + 1 if options.data_row is None else options.data_row
+    if data_row <= header_row:
+        raise _fail(
+            entity,
+            "source.options.data_row must be greater than source.options.header_row",
+            code="config_invalid_value",
+        )
+
+
+def _check_xml(entity: EntityConfig) -> None:
+    options = entity.source.options
+    if not (options.row_tag or "").strip():
+        raise _fail(entity, "source.options.row_tag is required for xml input", code="config_missing_key")
+    for field in ("namespace", "value_tag"):
+        value = getattr(options, field)
+        if value is not None and not value.strip():
+            raise _fail(entity, f"source.options.{field} must not be empty", code="config_invalid_value")
+
+
+def _check_csv(entity: EntityConfig) -> None:
+    """Rejected at validate time, not when the reader opens the file."""
+    options = entity.source.options
+    separator, encoding = options.separator or "", options.encoding or "utf8"
+    if len(separator.encode()) != 1:
+        raise _fail(entity, f"separator must be a single byte, got {separator!r}", code="config_invalid_value")
+    if canonical(encoding) not in ("utf8", "lossyutf8"):
+        raise _fail(entity, f"unsupported encoding: {encoding}", code="config_invalid_value")
+
+
+def _check_source(entity: EntityConfig, config: RootConfig) -> None:
     source = entity.source
     if source.format == "fixed":  # fixed-width is dropped
         raise _fail(entity, f"source.format={source.format} is not supported in 0.8", code="config_not_supported")
@@ -834,43 +882,14 @@ def _check_source(entity: EntityConfig, config: RootConfig) -> None:  # noqa: C9
         )
     who = f"entity.name={entity.name} "
     _storage_ref(config, source.storage, "source.storage", who)
-    options = source.options
-    mode = options.json_mode or "array"
-    if source.format == "json" and mode not in ("array", "ndjson"):
-        raise _fail(
-            entity,
-            f"source.options.json_mode={mode} is unsupported (allowed: array, ndjson)",
-            code="config_invalid_value",
-        )
-    if source.format == "xlsx":
-        require("xlsx", "fastexcel", f"entity.name={entity.name} source.format=xlsx")
-        sheet, header_row = options.sheet, options.header_row
-        if sheet is not None and not sheet.strip():
-            raise _fail(entity, "source.options.sheet must not be empty", code="config_invalid_value")
-        header_row = 1 if header_row is None else header_row
-        if header_row == 0:
-            raise _fail(entity, "source.options.header_row must be greater than 0", code="config_invalid_value")
-        data_row = header_row + 1 if options.data_row is None else options.data_row
-        if data_row <= header_row:
-            raise _fail(
-                entity,
-                "source.options.data_row must be greater than source.options.header_row",
-                code="config_invalid_value",
-            )
-    if source.format == "xml":
-        if not (options.row_tag or "").strip():
-            raise _fail(entity, "source.options.row_tag is required for xml input", code="config_missing_key")
-        for field in ("namespace", "value_tag"):
-            value = getattr(options, field)
-            if value is not None and not value.strip():
-                raise _fail(entity, f"source.options.{field} must not be empty", code="config_invalid_value")
-    # rejected at validate time, not when the reader opens the file.
-    if source.format in ("csv", "tsv"):
-        separator, encoding = options.separator or "", options.encoding or "utf8"
-        if len(separator.encode()) != 1:
-            raise _fail(entity, f"separator must be a single byte, got {separator!r}", code="config_invalid_value")
-        if canonical(encoding) not in ("utf8", "lossyutf8"):
-            raise _fail(entity, f"unsupported encoding: {encoding}", code="config_invalid_value")
+    if source.format == "json":
+        _check_json(entity)
+    elif source.format == "xlsx":
+        _check_xlsx(entity)
+    elif source.format == "xml":
+        _check_xml(entity)
+    elif source.format in ("csv", "tsv"):
+        _check_csv(entity)
 
 
 def _check_source_partitioning(entity: EntityConfig) -> None:
@@ -944,7 +963,101 @@ def _pii_error(entity: EntityConfig, name: str, message: str, *, code: ErrorCode
     return _fail(entity, f"pii.columns[name={name}]{message}", code=code)
 
 
-def _check_pii(entity: EntityConfig) -> None:  # noqa: C901 -- older than the limit, see #1679
+def _check_pii_column(entity: EntityConfig, col: PiiColumn, declared: ColumnConfig) -> None:
+    name, strategy = col.name, col.strategy
+    primary_key = set(entity.schema_.primary_key or [])
+    mode = entity.sink.write_mode
+    unique = primary_key | {c for key in entity.schema_.unique_keys or [] for c in key}
+    if strategy == "tokenize":
+        raise _pii_error(
+            entity,
+            name,
+            ".strategy=tokenize is not yet supported",
+            code="config_not_supported",
+        )
+    if strategy in ("hash", "redact", "mask") and canonical(declared.column_type) not in ("string", "str", "text"):
+        raise _pii_error(
+            entity,
+            name,
+            f".strategy={strategy} can only be applied to string columns "
+            f"(declared type={declared.column_type}); "
+            "use strategy=nullify or strategy=drop instead",
+            code="config_invalid_value",
+        )
+    if strategy == "nullify" and declared.nullable is False:
+        raise _pii_error(
+            entity,
+            name,
+            ".strategy=nullify cannot be applied to a nullable=false column",
+            code="config_conflict",
+        )
+    if strategy == "drop" and name in primary_key:
+        raise _pii_error(
+            entity,
+            name,
+            ".strategy=drop cannot be applied to a primary_key column",
+            code="config_conflict",
+        )
+    if name in primary_key and mode in ("merge_scd1", "merge_scd2"):
+        raise _pii_error(
+            entity,
+            name,
+            f": PII strategy cannot be applied to a primary_key column with write_mode={mode}: "
+            "masking the merge key corrupts the merge predicate",
+            code="config_conflict",
+        )
+    if name in unique and strategy in ("drop", "nullify", "redact", "mask"):
+        raise _pii_error(
+            entity,
+            name,
+            f".strategy={strategy} cannot be applied to a unique-key column: the strategy "
+            "collapses or removes values, violating uniqueness constraints",
+            code="config_conflict",
+        )
+    if name in unique and strategy == "hash":
+        raise _pii_error(
+            entity,
+            name,
+            ".strategy=hash cannot be applied to a unique-key column: uniqueness checks "
+            "record raw values in the run report before masking, leaking unmasked PII",
+            code="config_conflict",
+        )
+    # ponytail: no warning for an unkeyed `hash`.
+    fmt = entity.sink.accepted.format
+    rejected = entity.sink.rejected
+    refused = (
+        f"format={fmt}"
+        if fmt in ("iceberg", "delta")
+        else "sink.rejected.format=iceberg"
+        if rejected and rejected.format == "iceberg"
+        else None
+    )
+    if strategy == "drop" and refused:
+        raise _pii_error(
+            entity,
+            name,
+            f".strategy=drop is not supported with {refused} because the sink enforces the full declared schema",
+            code="config_not_supported",
+        )
+    if strategy == "mask":
+        pattern = col.mask_pattern
+        if pattern is None:
+            raise _pii_error(
+                entity,
+                name,
+                ".strategy=mask requires mask_pattern",
+                code="config_missing_key",
+            )
+        if not (token_n(pattern, "{last") or token_n(pattern, "{first")):
+            raise _pii_error(
+                entity,
+                name,
+                ".mask_pattern must contain at least one token ({firstN} or {lastN})",
+                code="config_invalid_value",
+            )
+
+
+def _check_pii(entity: EntityConfig) -> None:
     pii = entity.pii
     if pii is None:
         return
@@ -970,105 +1083,15 @@ def _check_pii(entity: EntityConfig) -> None:  # noqa: C901 -- older than the li
                 code="config_conflict",
             )
     columns = {c.name: c for c in schema.columns}
-    primary_key = set(schema.primary_key or [])
-    mode = entity.sink.write_mode
-    unique = primary_key | {c for key in schema.unique_keys or [] for c in key}
     seen: set[str] = set()
     for col in pii.columns:
-        name, strategy = col.name, col.strategy
+        name = col.name
         if name in seen:
             raise _fail(entity, f"pii.columns: column name {name} is duplicated", code="config_duplicate")
         seen.add(name)
         if name not in columns:
             raise _fail(entity, f"pii.columns: {name} is not a schema column", code="config_unknown_reference")
-        if strategy == "tokenize":
-            raise _pii_error(
-                entity,
-                name,
-                ".strategy=tokenize is not yet supported",
-                code="config_not_supported",
-            )
-        declared = columns[name]
-        if strategy in ("hash", "redact", "mask") and canonical(declared.column_type) not in ("string", "str", "text"):
-            raise _pii_error(
-                entity,
-                name,
-                f".strategy={strategy} can only be applied to string columns "
-                f"(declared type={declared.column_type}); "
-                "use strategy=nullify or strategy=drop instead",
-                code="config_invalid_value",
-            )
-        if strategy == "nullify" and declared.nullable is False:
-            raise _pii_error(
-                entity,
-                name,
-                ".strategy=nullify cannot be applied to a nullable=false column",
-                code="config_conflict",
-            )
-        if strategy == "drop" and name in primary_key:
-            raise _pii_error(
-                entity,
-                name,
-                ".strategy=drop cannot be applied to a primary_key column",
-                code="config_conflict",
-            )
-        if name in primary_key and mode in ("merge_scd1", "merge_scd2"):
-            raise _pii_error(
-                entity,
-                name,
-                f": PII strategy cannot be applied to a primary_key column with write_mode={mode}: "
-                "masking the merge key corrupts the merge predicate",
-                code="config_conflict",
-            )
-        if name in unique and strategy in ("drop", "nullify", "redact", "mask"):
-            raise _pii_error(
-                entity,
-                name,
-                f".strategy={strategy} cannot be applied to a unique-key column: the strategy "
-                "collapses or removes values, violating uniqueness constraints",
-                code="config_conflict",
-            )
-        if name in unique and strategy == "hash":
-            raise _pii_error(
-                entity,
-                name,
-                ".strategy=hash cannot be applied to a unique-key column: uniqueness checks "
-                "record raw values in the run report before masking, leaking unmasked PII",
-                code="config_conflict",
-            )
-        # ponytail: no warning for an unkeyed `hash`.
-        fmt = entity.sink.accepted.format
-        rejected = entity.sink.rejected
-        refused = (
-            f"format={fmt}"
-            if fmt in ("iceberg", "delta")
-            else "sink.rejected.format=iceberg"
-            if rejected and rejected.format == "iceberg"
-            else None
-        )
-        if strategy == "drop" and refused:
-            raise _pii_error(
-                entity,
-                name,
-                f".strategy=drop is not supported with {refused} because the sink enforces the full declared schema",
-                code="config_not_supported",
-            )
-        if strategy == "mask":
-            pattern = col.mask_pattern
-            if pattern is None:
-                raise _pii_error(
-                    entity,
-                    name,
-                    ".strategy=mask requires mask_pattern",
-                    code="config_missing_key",
-                )
-            if not (token_n(pattern, "{last") or token_n(pattern, "{first")):
-                raise _pii_error(
-                    entity,
-                    name,
-                    ".mask_pattern must contain at least one token ({firstN} or {lastN})",
-                    code="config_invalid_value",
-                )
+        _check_pii_column(entity, col, columns[name])
 
 
 def _unfilled(value: object, field: str, skip: set[str]) -> tuple[str, str | None] | None:
