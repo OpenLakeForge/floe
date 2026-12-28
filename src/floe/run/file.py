@@ -201,8 +201,7 @@ class Plan:
     required: list[str]
     tracker: UniqueTracker
     pii_map: dict[str, str]
-    # `run()` passes its own, to report a failure
-    sinks: dict[str, str] = field(default_factory=lambda: {"rejected": "not_started", "accepted": "not_started"})
+    sinks: dict[str, str]  # `run()` passes its own, to report a failure
     spent: dict[str, float] = field(default_factory=dict[str, float])  # seconds per phase, see PHASES
     forced: int = 0  # rows forced out of `good` by a merge key, over the run's files
     # files the precheck settles (unreadable header, rejected or aborted mismatch);

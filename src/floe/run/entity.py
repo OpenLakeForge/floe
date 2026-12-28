@@ -15,12 +15,6 @@ from typing import Any
 import polars as pl
 
 from floe.checks.cast import cast_column
-from floe.checks.normalize import (
-    normalize_name,
-    output_column_mapping,
-    resolve_strategy,
-    source_names,
-)
 from floe.checks.rows import (
     ERRORS,
     ROW_INDEX,
@@ -28,18 +22,13 @@ from floe.checks.rows import (
 )
 from floe.checks.unique import (
     UniqueResult,
-    UniqueTracker,
-    resolve_unique_keys,
 )
 from floe.config.storage import CatalogsConfig, StoragesConfig
 from floe.config.types import (
     EntityConfig,
     max_level,
-    rule_level,
-    with_partition_columns,
 )
 from floe.errors import FloeConfigError, FloeRunError
-from floe.extras import require
 from floe.report.entity import build_report
 from floe.report.summary import entity_outcome
 from floe.run.events import NO_EVENTS, Emitter
@@ -53,7 +42,8 @@ from floe.run.file import (
     unspill,
 )
 from floe.run.incremental import Incremental, skipped_report
-from floe.run.sources import archive_location, list_source, resolve_source
+from floe.run.prepare import prepare
+from floe.run.sources import list_source
 from floe.storage.archive import (
     archive_input_file,
     archive_relative,
@@ -71,7 +61,6 @@ from floe.storage.partitioning import (
     source_root,
 )
 from floe.storage.prefetch import localized_inputs
-from floe.storage.resolve import resolve_path, storage_client
 from floe.storage.types import Downloader, StorageClient
 from floe.write.outputs import (
     AcceptedWrite,
@@ -276,112 +265,14 @@ def _run_entity(  # noqa: C901, PLR0915 -- older than the limit, see #1679
     listed: ResolvedInputs | None,
     sinks: dict[str, str] | None,
 ) -> EntityRun:
-    entity = with_partition_columns(entity)  # derived columns are schema columns
-    merging = entity.sink.write_mode in ("merge_scd1", "merge_scd2")
-    configured = entity  # the sink still checks a merge's key against the table
-    # a full refresh rebuilds a merge_scd1 table from every input in one commit
-    if inc.full_refresh and entity.sink.write_mode == "merge_scd1":
-        entity = entity.model_copy(update={"sink": entity.sink.model_copy(update={"write_mode": "overwrite"})})
-    sink = entity.sink
-    if sink.accepted.format not in ("parquet", "iceberg", "delta"):
-        raise FloeRunError(
-            f"entity.name={entity.name} unsupported sink format: {sink.accepted.format}", code="run_not_supported"
-        )
-    iceberg = sink.accepted.format == "iceberg"
-    who = f"entity.name={entity.name}"
-    delta = sink.accepted.format == "delta"
-    if delta:
-        # a manifest run skips validation: name the missing extra before the import fails
-        require("delta", "deltalake", f"{who} sink.accepted.format=delta")
-        from floe.delta.sink import (
-            check_supported,  # lazy: deltalake is the optional delta extra
-        )
-
-        check_supported(entity)
-    # as on Delta: an abort commits only the files before it, while the retry guard rebuilds a dead run's batch from all its claims
-    if iceberg and sink.write_mode == "append" and max_level(entity) == "abort":
-        cause = "policy.severity=abort" if entity.policy.severity == "abort" else "a rule_severity of abort"
-        raise FloeRunError(
-            f"{who} {cause} on an iceberg append is not supported yet: the retry guard cannot cover it",
-            code="run_not_supported",
-        )
-    source_uri, client = resolve_source(entity, config_dir, storages)
-    rejected_iceberg = bool(sink.rejected and sink.rejected.format == "iceberg")
-    target = rejected_table = None
-    if iceberg or rejected_iceberg:
-        # a manifest run skips validation: name the missing extra before the import fails
-        require(
-            "iceberg",
-            "pyiceberg",
-            f"{who} sink.{'accepted' if iceberg else 'rejected'}.format=iceberg",
-        )
-        # lazy: PyIceberg is the optional iceberg extra
-        from floe.iceberg.sink import (
-            resolve_target,
-        )
-
-        target = resolve_target(storages, catalogs, config_dir, entity) if iceberg else None
-        rejected_table = (
-            resolve_target(storages, catalogs, config_dir, entity, "rejected") if rejected_iceberg else None
-        )
-    if (
-        target
-        and rejected_table
-        and (target.catalog, target.namespace, target.table)
-        == (rejected_table.catalog, rejected_table.namespace, rejected_table.table)
-    ):
-        raise FloeConfigError(
-            f"{who} sink.rejected.iceberg must not write to the accepted table",
-            code="config_conflict",
-        )
-    # PyIceberg writes an Iceberg table's files, not Floe's storage clients
-    base, accepted = resolve_path(
-        storages, config_dir, sink.accepted.storage, sink.accepted.path, f"{who} sink.accepted.storage"
-    )
-    rejected = sink.rejected and resolve_path(
-        storages, config_dir, sink.rejected.storage, sink.rejected.path, f"{who} sink.rejected.storage"
-    )
-    strategy = resolve_strategy(entity.schema_)
-    columns = entity.schema_.columns
-    names = source_names(columns, strategy)
-    runtime = {c.name: n for c, n in zip(columns, names, strict=True)}
-    keys = resolve_unique_keys(
-        entity.schema_.unique_keys,
-        entity.schema_.primary_key,
-    )
-    primary = {runtime.get(k.strip(), k.strip()) for k in entity.schema_.primary_key or []}
-    plan = Plan(
-        entity,
-        config_dir,
-        formatter,
-        strategy,
-        names,
-        output_column_mapping(columns, strategy),
-        {n: c.source for n, c in zip(names, columns, strict=True) if c.source},
-        [n for n, c in zip(names, columns, strict=True) if c.nullable is False or n in primary],
-        UniqueTracker([[runtime.get(k, k) for k in key] for key in keys], rule_level(entity, "unique")),
-        {c.name: n for c in columns if (n := c.name if c.source else normalize_name(c.name, strategy)) != c.name},
-        run_id=emit.run_id,
-        rejected=rejected and (rejected[0], storage_client(rejected[1])),
-        rejected_table=rejected_table,
-    )
-    if sinks is not None:
-        plan.sinks = sinks
-    location = archive_location(entity, config_dir, storages)
-    if location and entity.incremental_mode in ("none", "archive"):
-        plan.archive = location[0], storage_client(location[1])
-        plan.root = source_root(source_uri) if entity.source.partitioning else None
-    if merging and entity.schema_.primary_key:
-        pk = [runtime.get(k.strip(), k.strip()) for k in entity.schema_.primary_key]
-        plan.merge_key = pk[0] if len(pk) == 1 else f"[{','.join(pk)}]"  # the tracker's check name
-        # a `nullable: false` key column keeps the Iceberg writer's refusal of its null, rather than dropping the row
-        plan.merge_columns = [n for n, c in zip(names, columns, strict=True) if n in pk and c.nullable is not False]
-        plan.required_columns = [n for n, c in zip(names, columns, strict=True) if c.nullable is False]
-    accepted_client = storage_client(accepted)
-    if sink.write_mode == "append" and target is not None:
-        from floe.iceberg.sink import existing_table
-
-        plan.table = existing_table(target)  # seeds the unique tracker, and the retry guard
+    prepared = prepare(entity, config_dir, formatter, storages, catalogs, emit.run_id, inc.full_refresh, sinks)
+    plan, configured, target = prepared.plan, prepared.configured, prepared.target
+    entity, sink, names, columns = plan.entity, plan.entity.sink, plan.names, plan.entity.schema_.columns
+    source_uri, client = prepared.source_uri, prepared.client
+    base, accepted, accepted_client = prepared.base, prepared.accepted, prepared.accepted_client
+    keys, runtime = prepared.unique_keys, prepared.runtime
+    who, delta = f"entity.name={entity.name}", sink.accepted.format == "delta"
+    merging = configured.sink.write_mode in ("merge_scd1", "merge_scd2")
 
     def source() -> ResolvedInputs:
         # `listed`: the run's pre-check already listed the source
@@ -685,7 +576,7 @@ def _run_entity(  # noqa: C901, PLR0915 -- older than the limit, see #1679
         write,
         source_uri=source_uri,
         accepted_uri=target.accepted_uri if target else base,
-        rejected_uri=rejected[0] if rejected else None,
+        rejected_uri=plan.rejected[0] if plan.rejected else None,
         unique=unique,
         table_root_uri=target.location if target and table else None,
         table=table,
