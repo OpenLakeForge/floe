@@ -17,7 +17,7 @@ from floe.contract.effective import contract_overrides
 from floe.contract.publish import PlannedFile, preflight, publish, render_status
 from floe.contract.reconcile import reconcile
 from floe.contract.render import build_entity, owned, plan_first_import, render_entity
-from floe.contract.workbook import invalid, parse_workbook
+from floe.contract.workbook import Workbook, invalid, parse_workbook
 from floe.errors import FloeConfigError
 
 _KINDS = ("breaking", "tightening", "loosening", "additive", "metadata")
@@ -113,21 +113,8 @@ def _validate(config: str, output_dir: str, plan: list[PlannedFile], domain: str
                 print(f"override: {entity.name}: {o.path} = {o.setting}: {o.effect}")
 
 
-def run_import(  # noqa: C901 -- older than the limit, see #1679
-    book: str,
-    output_dir: str,
-    domain: str | None,
-    dry_run: bool,
-    check: bool,
-    accept_breaking: bool,
-    config: str | None = None,
-) -> int:
-    wb = parse_workbook(Path(book))
-    if domain is not None and domain != wb.domain.name:
-        raise FloeConfigError(
-            f"--domain {domain} does not match the workbook's domain {wb.domain.name}",
-            code="config_invalid_value",
-        )
+def _build(wb: Workbook) -> tuple[dict[str, dict[str, Any]], dict[str, str]]:
+    """Each table's entity, and its file's text."""
     errors: list[str] = []
     severity = wb.domain.default_severity
     if severity is None:  # fail closed: no silent default severity
@@ -147,7 +134,11 @@ def run_import(  # noqa: C901 -- older than the limit, see #1679
         texts[table.target_table] = render_entity(entity, table, cols)
     if errors:
         raise invalid(errors)
-    plan = plan_first_import(output_dir, wb.domain.name, texts)
+    return entities, texts
+
+
+def _compare(output_dir: str, entities: dict[str, dict[str, Any]], plan: list[PlannedFile]) -> dict[str, list[Change]]:
+    """Add the existing entity files to `plan`; what changes in each, and in those the workbook no longer has."""
     changes: dict[str, list[Change]] = {}
     for name, entity in entities.items():
         existing = _read(os.path.join(output_dir, f"{name}.yml"))
@@ -163,9 +154,11 @@ def run_import(  # noqa: C901 -- older than the limit, see #1679
             text = _read(os.path.join(output_dir, file)) if file.endswith(".yml") else None
             if text and stem not in entities and text.startswith(_MARK):
                 changes[stem] = classify(_owned(text), None)  # never deleted
-    for line in wb.warnings:
-        print(f"warning: {line}")
-    print(render_status(plan))
+    return changes
+
+
+def _print_changes(changes: dict[str, list[Change]]) -> bool:
+    """Print the changes by kind; whether one is breaking."""
     by_kind: dict[str, list[str]] = defaultdict(list)
     for name in sorted(changes):
         for c in changes[name]:
@@ -173,11 +166,36 @@ def run_import(  # noqa: C901 -- older than the limit, see #1679
     for kind in _KINDS:
         if by_kind[kind]:
             print(f"{kind}:\n" + "\n".join(by_kind[kind]))
+    return bool(by_kind["breaking"])
+
+
+def run_import(
+    book: str,
+    output_dir: str,
+    domain: str | None,
+    dry_run: bool,
+    check: bool,
+    accept_breaking: bool,
+    config: str | None = None,
+) -> int:
+    wb = parse_workbook(Path(book))
+    if domain is not None and domain != wb.domain.name:
+        raise FloeConfigError(
+            f"--domain {domain} does not match the workbook's domain {wb.domain.name}",
+            code="config_invalid_value",
+        )
+    entities, texts = _build(wb)
+    plan = plan_first_import(output_dir, wb.domain.name, texts)
+    changes = _compare(output_dir, entities, plan)
+    for line in wb.warnings:
+        print(f"warning: {line}")
+    print(render_status(plan))
+    breaking = _print_changes(changes)
     problems = preflight(output_dir, plan)
     if problems:
         print("\n".join(problems))
         return 1
-    if by_kind["breaking"] and not accept_breaking:
+    if breaking and not accept_breaking:
         print("breaking changes need --accept-breaking; nothing was written")
         return 1
     if config is not None:

@@ -533,7 +533,25 @@ def _parser() -> argparse.ArgumentParser:  # noqa: PLR0915 -- older than the lim
     return parser
 
 
-def main() -> int:  # noqa: C901 -- older than the limit, see #1679
+def _choose_profile(args: argparse.Namespace) -> None:
+    """Make `args.profile` the file of the profile given with `-p`, or else of the active one."""
+    # a compiled or deployed artifact never picks up a personal profile
+    implicit = args.profile is None and not (args.command == "manifest" or getattr(args, "manifest", None) is not None)
+    chosen = active_profile() if implicit else None
+    if chosen:
+        print(f"Using profile {chosen[0]} (from {chosen[1]})", file=sys.stderr)
+        args.profile = chosen[0]
+    saved = chosen[0] if chosen and chosen[1] == ".floe/active" else None
+    try:
+        # a saved name never falls back to a file of that name in the cwd
+        args.profile = named_profile(saved) if saved else resolve_profile(args.profile)
+    except FloeConfigError as e:
+        if saved:
+            raise FloeConfigError(f"{e} (named by .floe/active)", code=e.code) from e
+        raise
+
+
+def main() -> int:
     parser = _parser()
     args, extra = parser.parse_known_args()
     if args.command == "run" and args.manifest is not None and args.profile is not None:
@@ -545,39 +563,22 @@ def main() -> int:  # noqa: C901 -- older than the limit, see #1679
     if extra:  # clap's wording for an unknown flag
         print(f"error: unexpected argument '{extra[0]}' found\n\nFor more information, try '--help'.", file=sys.stderr)
         return EX_USAGE
+    commands = {
+        "validate": _validate,
+        "run": _run,
+        "profile": _profile_command,
+        "manifest": _manifest,
+        "add-entity": _add_entity,
+        "contract": _contract,
+        "state": _state,
+        "maintain": _maintain,
+    }
     try:
         # `run --env` first: it can set where a profile name is looked up
         os.environ.update(getattr(args, "env", []))
         if hasattr(args, "profile"):  # every command with `-p`: a name becomes its file
-            # a compiled or deployed artifact never picks up a personal profile
-            implicit = args.profile is None and not (
-                args.command == "manifest" or getattr(args, "manifest", None) is not None
-            )
-            chosen = active_profile() if implicit else None
-            if chosen:
-                print(f"Using profile {chosen[0]} (from {chosen[1]})", file=sys.stderr)
-                args.profile = chosen[0]
-            saved = chosen[0] if chosen and chosen[1] == ".floe/active" else None
-            try:
-                # a saved name never falls back to a file of that name in the cwd
-                args.profile = named_profile(saved) if saved else resolve_profile(args.profile)
-            except FloeConfigError as e:
-                if saved:
-                    raise FloeConfigError(f"{e} (named by .floe/active)", code=e.code) from e
-                raise
-        if args.command == "profile":
-            return _profile_command(args)
-        if args.command == "manifest":
-            return _manifest(args)
-        if args.command == "add-entity":
-            return _add_entity(args)
-        if args.command == "contract":
-            return _contract(args)
-        if args.command == "state":
-            return _state(args)
-        if args.command == "maintain":
-            return _maintain(args)
-        return _run(args) if args.command == "run" else _validate(args)
+            _choose_profile(args)
+        return commands[args.command](args)
     except FloeError as e:
         print(f"Error: {e}", file=sys.stderr)
         return 1
