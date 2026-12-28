@@ -11,29 +11,12 @@ from deltalake import DeltaTable
 from deltalake.exceptions import DeltaError, TableNotFoundError
 
 from floe.config.storage import CatalogsConfig, StorageDefinition
-from floe.config.types import EntityConfig, WriteMode, max_level
+from floe.config.types import EntityConfig, WriteMode
 from floe.delta.unity import register
 from floe.delta.write import named, write_table
 from floe.errors import FloeRunError
 from floe.write.arrow import record_batches
 from floe.write.outputs import AcceptedWrite
-
-
-def check_supported(entity: EntityConfig) -> None:
-    """Refuse, before anything is claimed, what the writer would otherwise skip silently."""
-    who = f"entity.name={entity.name}"
-    if entity.sink.write_mode not in ("overwrite", "append"):
-        raise FloeRunError(
-            f"{who} sink.write_mode={entity.sink.write_mode} is not supported with sink.accepted.format=delta yet",
-            code="run_not_supported",
-        )
-    # an aborted file leaves a smaller batch committed than the hash the retry guard stamps names
-    if entity.sink.write_mode == "append" and max_level(entity) == "abort":
-        cause = "policy.severity=abort" if entity.policy.severity == "abort" else "a rule_severity of abort"
-        raise FloeRunError(
-            f"{who} {cause} on a delta append is not supported yet: the retry guard cannot cover it",
-            code="run_not_supported",
-        )
 
 
 def storage_options(storage: StorageDefinition | None) -> dict[str, str]:

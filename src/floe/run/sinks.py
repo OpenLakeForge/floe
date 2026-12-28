@@ -5,17 +5,40 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field
 from functools import cached_property, partial
 from pathlib import Path
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 import polars as pl
 
-from floe.config.types import EntityConfig
+from floe.checks.cast import cast_column
+from floe.config.storage import CatalogsConfig, StorageDefinition, StoragesConfig
+from floe.config.types import EntityConfig, max_level
 from floe.errors import FloeRunError
+from floe.extras import require
 from floe.run.events import Emitter
+from floe.run.file import Plan, Progress, output
 from floe.run.incremental import Incremental
-from floe.run.prepare import Prepared
 from floe.storage.inputs import InputFile, input_hash
+from floe.storage.types import StorageClient
 from floe.write.outputs import AcceptedWrite, keyed_part, part_uris, write_accepted
+
+if TYPE_CHECKING:
+    from floe.iceberg.sink import IcebergTarget
+
+
+@dataclass(frozen=True)
+class Prepared:
+    plan: Plan
+    progress: Progress
+    configured: EntityConfig  # the write mode as configured: the sink still checks a refreshed merge's key
+    source_uri: str
+    client: StorageClient  # the source's
+    target: "IcebergTarget | None"  # an Iceberg `sink.accepted`
+    base: str  # `sink.accepted.path` resolved
+    accepted: StorageDefinition | None
+    accepted_client: StorageClient
+    catalogs: CatalogsConfig | None
+    unique_keys: list[list[str]]  # as configured
+    runtime: dict[str, str]  # schema column -> source name
 
 
 @dataclass(frozen=True)
@@ -24,6 +47,7 @@ class Written:
 
     files: AcceptedWrite
     table: dict[str, Any] | None = None  # the report's table fields
+    root: str | None = None  # the location of that table, when it is not `sink.accepted.path`
     merge: dict[str, Any] | None = None  # the report's merge fields
     added: list[str] = field(default_factory=list[str])  # the columns `add_columns` added
     # another run already committed these inputs, so this write added nothing; in the report's order
@@ -32,6 +56,33 @@ class Written:
 
 
 class AcceptedSink(Protocol):
+    run: Prepared
+
+    @staticmethod
+    def refuse(entity: EntityConfig) -> None:
+        """Refuse, before anything is resolved, what the writer would otherwise skip silently."""
+
+    @staticmethod
+    def resolve(
+        entity: EntityConfig, config_dir: Path, storages: StoragesConfig | None, catalogs: CatalogsConfig | None
+    ) -> "IcebergTarget | None":
+        """The accepted Iceberg table; None for a sink that owns the directory `sink.accepted.path`."""
+        return None
+
+    @property
+    def name(self) -> str:
+        """What the incremental state is bound to; stable across runs of one config, as it is resolved and normalised."""
+        return self.run.base.rstrip("/")
+
+    @cached_property
+    def file_end(self) -> pl.DataFrame | None:
+        """Ends each input file's frames, when a part holds one file's rows."""
+        return None
+
+    def register(self) -> dict[str, str]:
+        """After the commit, on every run: the report fields of the table's registration in a catalog."""
+        return {}
+
     def skip_committed(self, pending: list[InputFile], emit: Emitter) -> list[dict[str, Any]]:
         """Retry guard (append): the reports of the inputs a dead run already committed, before any is read."""
         ...
@@ -43,6 +94,23 @@ class AcceptedSink(Protocol):
     def write(self, frames: Iterator[pl.DataFrame], pending: list[InputFile], complete: list[InputFile]) -> Written:
         """Write and commit `frames` (at least one), the rows of `pending`; `complete`, the inputs read in full, fills up as they are pulled."""
         ...
+
+
+def empty_rows(plan: Plan) -> pl.DataFrame:
+    """No rows, in the typed columns of a checked chunk."""
+    return pl.DataFrame(schema=dict.fromkeys(plan.names, pl.String)).select(
+        cast_column(n, c.column_type)[0] for n, c in zip(plan.names, plan.entity.schema_.columns, strict=True)
+    )
+
+
+def _refuse_aborting_append(entity: EntityConfig, sink: str) -> None:
+    """An abort commits only the files before it, while the retry guard names or rebuilds the whole batch."""
+    if entity.sink.write_mode == "append" and max_level(entity) == "abort":
+        cause = "policy.severity=abort" if entity.policy.severity == "abort" else "a rule_severity of abort"
+        raise FloeRunError(
+            f"entity.name={entity.name} {cause} on {sink} append is not supported yet: the retry guard cannot cover it",
+            code="run_not_supported",
+        )
 
 
 def _outputs(run: Prepared) -> list[str]:
@@ -59,10 +127,18 @@ def _marker(entity: EntityConfig, file: InputFile, acquired_at: str) -> str:
 
 
 @dataclass(frozen=True)
-class ParquetSink:
+class ParquetSink(AcceptedSink):
     run: Prepared
     inc: Incremental
-    file_end: pl.DataFrame | None  # ends each input file's frames, when a part holds one file's rows
+
+    @cached_property
+    def file_end(self) -> pl.DataFrame | None:
+        """A unique-key file-mode append part holds one file's rows."""
+        plan, entity = self.run.plan, self.run.plan.entity
+        keyed = (
+            entity.sink.write_mode == "append" and entity.incremental_mode == "file" and self.run.progress.tracker.keys
+        )
+        return output(plan, empty_rows(plan)) if keyed else None
 
     @cached_property
     def _parts(self) -> list[str]:
@@ -120,9 +196,21 @@ class ParquetSink:
 
 
 @dataclass(frozen=True)
-class DeltaSink:
+class DeltaSink(AcceptedSink):
     run: Prepared
     inc: Incremental
+
+    @staticmethod
+    def refuse(entity: EntityConfig) -> None:
+        who = f"entity.name={entity.name}"
+        # a manifest run skips validation: name the missing extra before the import fails
+        require("delta", "deltalake", f"{who} sink.accepted.format=delta")
+        if entity.sink.write_mode not in ("overwrite", "append"):
+            raise FloeRunError(
+                f"{who} sink.write_mode={entity.sink.write_mode} is not supported with sink.accepted.format=delta yet",
+                code="run_not_supported",
+            )
+        _refuse_aborting_append(entity, "a delta")
 
     @cached_property
     def _table(self) -> Any:
@@ -169,11 +257,40 @@ class DeltaSink:
         # a rival committed this batch after the guard looked; settle every input, the unread too
         return Written(files, table, settled=sorted(pending, key=lambda f: f.source_uri), archive=pending)
 
+    def register(self) -> dict[str, str]:
+        from floe.delta.sink import register_unity
+
+        return register_unity(self.run.plan.entity, self.run.catalogs, self.run.base, self.run.accepted)
+
 
 @dataclass(frozen=True)
-class IcebergSink:
+class IcebergSink(AcceptedSink):
     run: Prepared
     inc: Incremental
+
+    @staticmethod
+    def refuse(entity: EntityConfig) -> None:
+        _refuse_aborting_append(entity, "an iceberg")
+
+    @staticmethod
+    def resolve(
+        entity: EntityConfig, config_dir: Path, storages: StoragesConfig | None, catalogs: CatalogsConfig | None
+    ) -> "IcebergTarget":
+        # a manifest run skips validation: name the missing extra before the import fails
+        require("iceberg", "pyiceberg", f"entity.name={entity.name} sink.accepted.format=iceberg")
+        from floe.iceberg.sink import resolve_target
+
+        return resolve_target(storages, catalogs, config_dir, entity)
+
+    @property
+    def _target(self) -> "IcebergTarget":
+        assert self.run.target is not None  # `resolve` gave it
+        return self.run.target
+
+    @property
+    def name(self) -> str:
+        t = self._target
+        return f"{t.catalog.name}:{t.namespace}.{t.table}"
 
     def skip_committed(self, pending: list[InputFile], emit: Emitter) -> list[dict[str, Any]]:
         table = self.run.plan.table
@@ -193,8 +310,7 @@ class IcebergSink:
     def write(self, frames: Iterator[pl.DataFrame], pending: list[InputFile], complete: list[InputFile]) -> Written:
         from floe.iceberg.sink import write_iceberg
 
-        plan, target = self.run.plan, self.run.target
-        assert target is not None  # an Iceberg `sink.accepted`
+        plan, target = self.run.plan, self._target
         result, table, merge, added = write_iceberg(
             self.run.configured,
             target,
@@ -206,4 +322,5 @@ class IcebergSink:
             plan.table,
         )
         # conflict: the guard found this batch
-        return Written(result.files, table, merge, added, complete if result.already_committed else [])
+        settled = complete if result.already_committed else []
+        return Written(result.files, table, target.location if table else None, merge, added, settled)
