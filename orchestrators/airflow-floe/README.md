@@ -11,6 +11,13 @@ For local setup of both Dagster and Airflow with isolated virtual environments, 
 
 airflow-floe is a supported Floe connector (Beta), linted and type-checked in CI like dagster-floe.
 
+The tests run on a real Airflow. From the repo root, in an environment with the package installed
+(`pip install -e orchestrators/airflow-floe`):
+
+```bash
+python -m unittest discover -s orchestrators/airflow-floe/tests -p "test_*.py"
+```
+
 ## Supported Floe versions
 
 | airflow-floe | Floe |
