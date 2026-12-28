@@ -174,6 +174,7 @@ class _Batch:
     # the snapshot's fingerprint names only the files it holds in full, never an aborted batch
     complete: list[InputFile] = field(default_factory=list[InputFile])
     failure: Exception | None = None  # the error raised while a file was read
+    aborted_empty: bool = False  # aborted before a row was accepted: nothing is written
 
 
 def _accepted_frames(batch: _Batch, inc: Incremental, emit: Emitter) -> Generator[pl.DataFrame]:
@@ -266,6 +267,109 @@ def _accepted_frames(batch: _Batch, inc: Incremental, emit: Emitter) -> Generato
         raise
 
 
+def _commit(batch: _Batch, inc: Incremental, emit: Emitter) -> Written:
+    """Write and commit the accepted rows of the files, read as the sink pulls them."""
+    plan, progress, entity = batch.run.plan, batch.run.progress, batch.run.plan.entity
+    pending, files = batch.pending, batch.files
+    empty = empty_rows(plan)
+    stream = _accepted_frames(batch, inc, emit)
+    try:
+        # up to the first frame with rows; the empty ones before it (a file's end marker, or a file with every row rejected) go on to the sink
+        peeked: list[pl.DataFrame] = []
+        for frame in stream:
+            peeked.append(frame)
+            if frame.height:
+                break
+        # an aborted run that accepted no rows leaves the existing output as it is
+        batch.aborted_empty = not (peeked and peeked[-1].height) and any(r["status"] == "aborted" for r in files)
+        if pending and (peeked or entity.sink.write_mode == "overwrite") and not batch.aborted_empty:
+            frames = chain(
+                _drain(peeked) if peeked else [output(plan, empty)],  # nothing is written when every input was skipped
+                _pulled(stream, progress.spent),
+            )
+            sink_started = time.monotonic()
+            progress.sinks["accepted"] = "unknown"
+            inc.writing = True
+            written = batch.out.write(frames, pending, batch.complete)
+            if written.added:
+                emit("schema_evolution_applied", entity=entity.name, mode="add_columns", added_columns=written.added)
+            if written.settled:
+                done = {f.source_uri for f in written.settled}
+                files[batch.skipped :] = [
+                    skipped_report(f.source_uri, "already_committed") for f in written.settled
+                ] + [r for r in files[batch.skipped :] if r["input_file"] not in done]
+                queued = {f.source_uri for f in progress.to_archive}
+                progress.to_archive += [f for f in written.archive if f.source_uri not in queued]
+            # the sink's time between pulls: the writes, and the Iceberg commit after the last one
+            progress.spent["accepted_write_ms"] = time.monotonic() - sink_started - progress.spent.pop("pulled", 0.0)
+            progress.sinks["accepted"] = "committed"
+            return written
+        return Written(AcceptedWrite(0, [], 0, 0.0, 0))
+    except Exception:
+        if batch.failure is None:
+            raise
+        raise batch.failure from batch.failure.__cause__
+    finally:
+        stream.close()
+
+
+def _finish(
+    batch: _Batch,
+    inc: Incremental,
+    inputs: ResolvedInputs,
+    written: Written,
+    spec_version: str,
+) -> EntityRun:
+    """After the commit: register the table, archive the inputs and build the report."""
+    run, files = batch.run, batch.files
+    plan, progress, entity = run.plan, run.progress, run.plan.entity
+    # not in `table`: its presence reports byte metrics as 0, not null, for a run that wrote nothing
+    # after the commit and before the state is promoted: a failure here is retried, and the guard then finds the commit
+    registered = batch.out.register()
+    if batch.latest_first:  # the report lists the files in file order
+        files[batch.skipped :] = files[batch.skipped :][::-1]
+    files[batch.skipped :] = sorted(files[batch.skipped :], key=lambda r: r["input_file"] not in progress.prechecked)
+    if not batch.aborted_empty:  # nothing was written, so a full refresh's release restores the claims it replaced
+        inc.committed = files  # from here on a failure promotes the written files
+    # archive only once the sink committed, so a failed commit leaves the inputs in the source
+    meta = {m.source_uri: m for m in inputs.files}
+    for r in files:  # the listed size and mtime, the values `input_hash` uses; null for an entry not listed
+        m = meta.get(r["input_file"])
+        r["input_size"], r["input_mtime"] = (m.source_size, m.source_mtime) if m else (None, None)
+        if old := inc.reprocessed.get(r["input_file"]):  # the record this run replaces
+            r["reprocessed"] = {"size": old.size, "mtime": old.mtime, "processed_at": old.processed_at}
+    by_uri = {r["input_file"]: r for r in files}
+    order = {f.source_uri: i for i, f in enumerate(inputs.files)}
+    _write_mtime_index(plan, progress.to_archive)
+    # oldest first, so a partial archive leaves the newest batch pending, never only an older one
+    for f in (
+        sorted(progress.to_archive, key=lambda f: order[f.source_uri]) if batch.latest_first else progress.to_archive
+    ):
+        with timed(progress.spent, "archive_ms") if plan.archive else nullcontext():
+            by_uri[f.source_uri]["output"]["archived_path"] = _archive(plan, f)
+    unique = [
+        _report_names(r, key, run.runtime) for r, key in zip(progress.tracker.results(), run.unique_keys, strict=True)
+    ]
+    report = build_report(
+        entity,
+        spec_version,
+        inputs,
+        files,
+        written.files,
+        source_uri=run.source_uri,
+        accepted_uri=run.base,
+        rejected_uri=plan.rejected[0] if plan.rejected else None,
+        unique=unique,
+        table_root_uri=written.root,
+        table=written.table,
+        merge=written.merge,
+        added_columns=written.added,
+    )
+    report["accepted_output"] |= registered
+    report["timings_ms"] = {k: int(progress.spent[k] * 1000) if k in progress.spent else None for k in PHASES}
+    return EntityRun(report, entity_outcome(report)[0] == "aborted")
+
+
 def run_entity(
     entity: EntityConfig,
     config_dir: Path,
@@ -303,7 +407,7 @@ def run_entity(
     return run
 
 
-def _run_entity(  # noqa: C901, PLR0915 -- older than the limit, see #1679
+def _run_entity(
     entity: EntityConfig,
     config_dir: Path,
     spec_version: str,
@@ -317,11 +421,9 @@ def _run_entity(  # noqa: C901, PLR0915 -- older than the limit, see #1679
 ) -> EntityRun:
     prepared, out = prepare(entity, config_dir, formatter, storages, catalogs, emit.run_id, inc, sinks)
     plan, progress = prepared.plan, prepared.progress
-    configured = prepared.configured
-    entity, sink = plan.entity, plan.entity.sink
+    entity = plan.entity
     source_uri, client = prepared.source_uri, prepared.client
-    keys, runtime = prepared.unique_keys, prepared.runtime
-    merging = configured.sink.write_mode in ("merge_scd1", "merge_scd2")
+    merging = prepared.configured.sink.write_mode in ("merge_scd1", "merge_scd2")
 
     def source() -> ResolvedInputs:
         # `listed`: the run's pre-check already listed the source
@@ -346,7 +448,6 @@ def _run_entity(  # noqa: C901, PLR0915 -- older than the limit, see #1679
     if entity.incremental_mode == "file":
         inc.bind(out.name)
     pending, files = inc.claim(inputs.files, emit)
-    empty = empty_rows(plan)
     if done := out.skip_committed(pending, emit):
         files += done
         skip = {r["input_file"] for r in done}
@@ -355,87 +456,6 @@ def _run_entity(  # noqa: C901, PLR0915 -- older than the limit, see #1679
         pending = [f for f in pending if f.source_uri not in skip]
     if pending:
         progress.sinks["input_hash"] = input_hash(entity, pending)  # `run.failure.json` names the claim
-    skipped = len(files)
-    latest_first = merging and max_level(entity) != "abort"
-    batch = _Batch(prepared, out, pending, files, skipped, latest_first)
-    stream = _accepted_frames(batch, inc, emit)
-    aborted_empty = False
-    try:
-        # up to the first frame with rows; the empty ones before it (a file's end marker, or a file with every row rejected) go on to the sink
-        peeked: list[pl.DataFrame] = []
-        for frame in stream:
-            peeked.append(frame)
-            if frame.height:
-                break
-        # an aborted run that accepted no rows leaves the existing output as it is
-        aborted_empty = not (peeked and peeked[-1].height) and any(r["status"] == "aborted" for r in files)
-        if pending and (peeked or sink.write_mode == "overwrite") and not aborted_empty:
-            frames = chain(
-                _drain(peeked) if peeked else [output(plan, empty)],  # nothing is written when every input was skipped
-                _pulled(stream, progress.spent),
-            )
-            sink_started = time.monotonic()
-            progress.sinks["accepted"] = "unknown"
-            inc.writing = True
-            written = out.write(frames, pending, batch.complete)
-            if written.added:
-                emit("schema_evolution_applied", entity=entity.name, mode="add_columns", added_columns=written.added)
-            if written.settled:
-                done = {f.source_uri for f in written.settled}
-                files[skipped:] = [skipped_report(f.source_uri, "already_committed") for f in written.settled] + [
-                    r for r in files[skipped:] if r["input_file"] not in done
-                ]
-                queued = {f.source_uri for f in progress.to_archive}
-                progress.to_archive += [f for f in written.archive if f.source_uri not in queued]
-            # the sink's time between pulls: the writes, and the Iceberg commit after the last one
-            progress.spent["accepted_write_ms"] = time.monotonic() - sink_started - progress.spent.pop("pulled", 0.0)
-            progress.sinks["accepted"] = "committed"
-        else:
-            written = Written(AcceptedWrite(0, [], 0, 0.0, 0))
-    except Exception:
-        if batch.failure is None:
-            raise
-        raise batch.failure from batch.failure.__cause__
-    finally:
-        stream.close()
-    # not in `table`: its presence reports byte metrics as 0, not null, for a run that wrote nothing
-    # after the commit and before the state is promoted: a failure here is retried, and the guard then finds the commit
-    registered = out.register()
-    if latest_first:  # the report lists the files in file order
-        files[skipped:] = files[skipped:][::-1]
-    files[skipped:] = sorted(files[skipped:], key=lambda r: r["input_file"] not in progress.prechecked)
-    if not aborted_empty:  # nothing was written, so a full refresh's release restores the claims it replaced
-        inc.committed = files  # from here on a failure promotes the written files
-    # archive only once the sink committed, so a failed commit leaves the inputs in the source
-    meta = {m.source_uri: m for m in inputs.files}
-    for r in files:  # the listed size and mtime, the values `input_hash` uses; null for an entry not listed
-        m = meta.get(r["input_file"])
-        r["input_size"], r["input_mtime"] = (m.source_size, m.source_mtime) if m else (None, None)
-        if old := inc.reprocessed.get(r["input_file"]):  # the record this run replaces
-            r["reprocessed"] = {"size": old.size, "mtime": old.mtime, "processed_at": old.processed_at}
-    by_uri = {r["input_file"]: r for r in files}
-    order = {f.source_uri: i for i, f in enumerate(inputs.files)}
-    _write_mtime_index(plan, progress.to_archive)
-    # oldest first, so a partial archive leaves the newest batch pending, never only an older one
-    for f in sorted(progress.to_archive, key=lambda f: order[f.source_uri]) if latest_first else progress.to_archive:
-        with timed(progress.spent, "archive_ms") if plan.archive else nullcontext():
-            by_uri[f.source_uri]["output"]["archived_path"] = _archive(plan, f)
-    unique = [_report_names(r, key, runtime) for r, key in zip(progress.tracker.results(), keys, strict=True)]
-    report = build_report(
-        entity,
-        spec_version,
-        inputs,
-        files,
-        written.files,
-        source_uri=source_uri,
-        accepted_uri=prepared.base,
-        rejected_uri=plan.rejected[0] if plan.rejected else None,
-        unique=unique,
-        table_root_uri=written.root,
-        table=written.table,
-        merge=written.merge,
-        added_columns=written.added,
-    )
-    report["accepted_output"] |= registered
-    report["timings_ms"] = {k: int(progress.spent[k] * 1000) if k in progress.spent else None for k in PHASES}
-    return EntityRun(report, entity_outcome(report)[0] == "aborted")
+    batch = _Batch(prepared, out, pending, files, len(files), merging and max_level(entity) != "abort")
+    written = _commit(batch, inc, emit)
+    return _finish(batch, inc, inputs, written, spec_version)
