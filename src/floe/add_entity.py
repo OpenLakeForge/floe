@@ -500,71 +500,51 @@ def _write_new(path: str, text: str) -> None:
         os.unlink(tmp)
 
 
-def add_entity(  # noqa: C901 -- older than the limit, see #1679
-    config: str,
-    input: str,
-    fmt: str | None,
-    name: str | None,
-    domain: str | None,
-    source_ref: str | None,
-    resource: str | None,
-    output: str | None,
-    dry_run: bool,
-) -> Added:
-    if (source_ref is None) != (resource is None):
+def _add_to_domain(
+    config: str, docs: list[object], entity: Hash, domain: str, included: tuple[str, object], dry_run: bool
+) -> tuple[str, str]:
+    """Write the entity as a new file of an included domain; the path and the text."""
+    name = cast(str, entity["name"])
+    directory, defaults = included
+    if "/" in name or "\\" in name:
         raise FloeConfigError(
-            "--source and --resource must be provided together",
+            f"entity name cannot contain a path separator for an included domain at {directory}",
             code="config_invalid_value",
         )
-    entity, fmt, notes = infer_entity(input, fmt, name, domain, source_ref, resource)
-    name = cast(str, entity["name"])
-    columns = len(cast("list[object]", cast(Hash, entity["schema"])["columns"]))
-
-    exists = os.path.exists(config)
-    try:  # a new config targets this Floe major.minor
-        docs: list[object] = (
-            load_yaml(Path(config)) if exists else [{"version": f"{FLOE_VERSION[0]}.{FLOE_VERSION[1]}", "entities": []}]
+    output = os.path.join(directory, f"{name}.yml")
+    if os.path.exists(output):
+        raise FloeIoError(
+            f"refusing to overwrite existing entity file at {output}",
+            code="io_write_error",
         )
-    except FloeIoError as e:
-        raise FloeIoError(f"failed to read config at {config}: {e}", code="io_read_error") from e
-    included = None
-    if output is None and domain is not None and exists:
-        included = _included_domain(config, docs[0] if docs else None, domain)
-    if included is not None:
-        directory, defaults = included
-        if "/" in name or "\\" in name:
-            raise FloeConfigError(
-                f"entity name cannot contain a path separator for an included domain at {directory}",
-                code="config_invalid_value",
-            )
-        output = os.path.join(directory, f"{name}.yml")
-        if os.path.exists(output):
-            raise FloeIoError(
-                f"refusing to overwrite existing entity file at {output}",
-                code="io_write_error",
-            )
-        if _matches_domain_include(config, docs[0], output):
-            raise FloeConfigError(
-                f"entity file {output} would also match an include.domains pattern and load as a domain; use --output or a different name",
-                code="config_conflict",
-            )
-        if isinstance(defaults, dict):
-            # drop from the entity every field the defaults set (nested maps key by key), so the defaults supply them
-            _strip_defaults(entity, cast(Hash, defaults))
-            entity.pop("domain", None)
-        rendered = _render(entity)
-        try:
-            # the reloaded bytes: a name like `0o123` is written bare and reloads as an integer
-            [reloaded] = parse_yaml(rendered)
-            _validate(Path(config), {**cast(Hash, reloaded), "domain": domain})
-        except FloeError as e:
-            raise FloeConfigError(
-                f"generated entity file {output} failed validation: {e}", code="config_invalid_value"
-            ) from e
-        if not dry_run:
-            _write_new(output, rendered)
-        return Added(name, fmt, columns, output, rendered if dry_run else None, notes)
+    if _matches_domain_include(config, docs[0], output):
+        raise FloeConfigError(
+            f"entity file {output} would also match an include.domains pattern and load as a domain; use --output or a different name",
+            code="config_conflict",
+        )
+    if isinstance(defaults, dict):
+        # drop from the entity every field the defaults set (nested maps key by key), so the defaults supply them
+        _strip_defaults(entity, cast(Hash, defaults))
+        entity.pop("domain", None)
+    rendered = _render(entity)
+    try:
+        # the reloaded bytes: a name like `0o123` is written bare and reloads as an integer
+        [reloaded] = parse_yaml(rendered)
+        _validate(Path(config), {**cast(Hash, reloaded), "domain": domain})
+    except FloeError as e:
+        raise FloeConfigError(
+            f"generated entity file {output} failed validation: {e}", code="config_invalid_value"
+        ) from e
+    if not dry_run:
+        _write_new(output, rendered)
+    return output, rendered
 
+
+def _add_to_config(
+    config: str, docs: list[object], entity: Hash, domain: str | None, output: str | None, dry_run: bool
+) -> tuple[str, str]:
+    """Write the config with the entity added, to `output` or in place; the path and the text."""
+    name = cast(str, entity["name"])
     if len(docs) > 1:
         raise FloeConfigError("YAML contains multiple documents; expected one", code="config_invalid_yaml")
     root = docs[0] if docs else None
@@ -595,4 +575,41 @@ def add_entity(  # noqa: C901 -- older than the limit, see #1679
             Path(output).write_bytes(rendered.encode())
         except OSError as e:
             raise FloeIoError(f"failed to write config at {output}: {_os(e)}", code="io_write_error") from e
+    return output, rendered
+
+
+def add_entity(
+    config: str,
+    input: str,
+    fmt: str | None,
+    name: str | None,
+    domain: str | None,
+    source_ref: str | None,
+    resource: str | None,
+    output: str | None,
+    dry_run: bool,
+) -> Added:
+    if (source_ref is None) != (resource is None):
+        raise FloeConfigError(
+            "--source and --resource must be provided together",
+            code="config_invalid_value",
+        )
+    entity, fmt, notes = infer_entity(input, fmt, name, domain, source_ref, resource)
+    name = cast(str, entity["name"])
+    columns = len(cast("list[object]", cast(Hash, entity["schema"])["columns"]))
+
+    exists = os.path.exists(config)
+    try:  # a new config targets this Floe major.minor
+        docs: list[object] = (
+            load_yaml(Path(config)) if exists else [{"version": f"{FLOE_VERSION[0]}.{FLOE_VERSION[1]}", "entities": []}]
+        )
+    except FloeIoError as e:
+        raise FloeIoError(f"failed to read config at {config}: {e}", code="io_read_error") from e
+    included = None
+    if output is None and domain is not None and exists:
+        included = _included_domain(config, docs[0] if docs else None, domain)
+    if included is not None:
+        output, rendered = _add_to_domain(config, docs, entity, cast(str, domain), included, dry_run)
+    else:
+        output, rendered = _add_to_config(config, docs, entity, domain, output, dry_run)
     return Added(name, fmt, columns, output, rendered if dry_run else None, notes)
