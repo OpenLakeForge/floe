@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 from .runtime import DagManifestContext, build_dag_manifest_context_or_empty
 
 
@@ -64,10 +62,3 @@ class FloeManifestHook:
 
     def get_config_path(self) -> str:
         return self.get_context().config_path
-
-    @staticmethod
-    def default_example_paths() -> tuple[str, str]:
-        base = Path(__file__).resolve().parents[2]
-        manifest = str(base / "example" / "manifest.airflow.json")
-        config = str(base / "example" / "config.yml")
-        return manifest, config

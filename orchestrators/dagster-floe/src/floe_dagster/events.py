@@ -16,22 +16,6 @@ class FloeRunFinished:
     entity_report_uris: dict[str, str] = field(default_factory=dict)
 
 
-def parse_ndjson_events(stdout: str) -> list[dict[str, Any]]:
-    events: list[dict[str, Any]] = []
-    for line in stdout.splitlines():
-        stripped = line.strip()
-        if not stripped:
-            continue
-        try:
-            value = json.loads(stripped)
-        except json.JSONDecodeError as exc:
-            raise ValueError(f"invalid JSON log line: {stripped!r}") from exc
-        if not isinstance(value, dict):
-            raise ValueError("log line must be a JSON object")
-        events.append(value)
-    return events
-
-
 def parse_json_event_lines(stdout: str) -> list[dict[str, Any]]:
     """Parse JSON object event lines from a mixed backend log stream.
 
