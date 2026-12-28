@@ -66,16 +66,16 @@ jobs:
               - "uv.lock"
               - ".github/workflows/ci.yml"
 
-  # python-test runs this module too; `main` requires a check of this name
+  # python-test runs the first module too; a change to the docs alone runs only this job
   config-schema:
     needs: changes
-    if: needs.changes.outputs.config_schema == 'true'
+    if: needs.changes.outputs.config_schema == 'true' || needs.changes.outputs.docs == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7
       - run: uv sync --all-groups --all-extras
-      - run: uv run pytest tests/unit/config/test_editor_schemas.py
+      - run: uv run pytest tests/unit/config/test_editor_schemas.py tests/unit/test_docs_examples.py
 
   python-lint:
     needs: changes
