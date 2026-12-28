@@ -1,0 +1,165 @@
+"""What an entity run resolves and refuses before it lists its inputs."""
+
+from dataclasses import dataclass
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from floe.checks.normalize import normalize_name, output_column_mapping, resolve_strategy, source_names
+from floe.checks.rows import Formatter
+from floe.checks.unique import UniqueTracker, resolve_unique_keys
+from floe.config.storage import CatalogsConfig, StorageDefinition, StoragesConfig
+from floe.config.types import EntityConfig, max_level, rule_level, with_partition_columns
+from floe.errors import FloeConfigError, FloeRunError
+from floe.extras import require
+from floe.run.file import Plan
+from floe.run.sources import archive_location, resolve_source
+from floe.storage.partitioning import source_root
+from floe.storage.resolve import resolve_path, storage_client
+from floe.storage.types import StorageClient
+
+if TYPE_CHECKING:
+    from floe.iceberg.sink import IcebergTarget
+
+
+@dataclass(frozen=True)
+class Prepared:
+    plan: Plan
+    configured: EntityConfig  # the write mode as configured: the sink still checks a refreshed merge's key
+    source_uri: str
+    client: StorageClient  # the source's
+    target: "IcebergTarget | None"  # an Iceberg `sink.accepted`
+    base: str  # `sink.accepted.path` resolved
+    accepted: StorageDefinition | None
+    accepted_client: StorageClient
+    unique_keys: list[list[str]]  # as configured
+    runtime: dict[str, str]  # schema column -> source name
+
+
+def _refuse_unsupported(entity: EntityConfig) -> None:
+    sink, who = entity.sink, f"entity.name={entity.name}"
+    if sink.accepted.format not in ("parquet", "iceberg", "delta"):
+        raise FloeRunError(f"{who} unsupported sink format: {sink.accepted.format}", code="run_not_supported")
+    if sink.accepted.format == "delta":
+        # a manifest run skips validation: name the missing extra before the import fails
+        require("delta", "deltalake", f"{who} sink.accepted.format=delta")
+        from floe.delta.sink import check_supported  # lazy: deltalake is the optional delta extra
+
+        check_supported(entity)
+    # as on Delta: an abort commits only the files before it, while the retry guard rebuilds a dead run's batch from all its claims
+    if sink.accepted.format == "iceberg" and sink.write_mode == "append" and max_level(entity) == "abort":
+        cause = "policy.severity=abort" if entity.policy.severity == "abort" else "a rule_severity of abort"
+        raise FloeRunError(
+            f"{who} {cause} on an iceberg append is not supported yet: the retry guard cannot cover it",
+            code="run_not_supported",
+        )
+
+
+def _iceberg_targets(
+    entity: EntityConfig, config_dir: Path, storages: StoragesConfig | None, catalogs: CatalogsConfig | None
+) -> tuple["IcebergTarget | None", "IcebergTarget | None"]:
+    """The accepted and the rejected Iceberg table; None for a sink in another format."""
+    sink, who = entity.sink, f"entity.name={entity.name}"
+    iceberg = sink.accepted.format == "iceberg"
+    rejected_iceberg = bool(sink.rejected and sink.rejected.format == "iceberg")
+    if not (iceberg or rejected_iceberg):
+        return None, None
+    # a manifest run skips validation: name the missing extra before the import fails
+    require("iceberg", "pyiceberg", f"{who} sink.{'accepted' if iceberg else 'rejected'}.format=iceberg")
+    # lazy: PyIceberg is the optional iceberg extra
+    from floe.iceberg.sink import resolve_target
+
+    target = resolve_target(storages, catalogs, config_dir, entity) if iceberg else None
+    rejected = resolve_target(storages, catalogs, config_dir, entity, "rejected") if rejected_iceberg else None
+    if (
+        target
+        and rejected
+        and (target.catalog, target.namespace, target.table) == (rejected.catalog, rejected.namespace, rejected.table)
+    ):
+        raise FloeConfigError(
+            f"{who} sink.rejected.iceberg must not write to the accepted table", code="config_conflict"
+        )
+    return target, rejected
+
+
+def prepare(
+    entity: EntityConfig,
+    config_dir: Path,
+    formatter: Formatter,
+    storages: StoragesConfig | None,
+    catalogs: CatalogsConfig | None,
+    run_id: str,
+    full_refresh: bool,
+    sinks: dict[str, str] | None,
+) -> Prepared:
+    """Nothing is listed or claimed yet, so a refusal here leaves nothing to release."""
+    configured = entity = with_partition_columns(entity)  # derived columns are schema columns
+    # a full refresh rebuilds a merge_scd1 table from every input in one commit
+    if full_refresh and entity.sink.write_mode == "merge_scd1":
+        entity = entity.model_copy(update={"sink": entity.sink.model_copy(update={"write_mode": "overwrite"})})
+    sink, who = entity.sink, f"entity.name={entity.name}"
+    _refuse_unsupported(entity)
+    source_uri, client = resolve_source(entity, config_dir, storages)
+    target, rejected_table = _iceberg_targets(entity, config_dir, storages, catalogs)
+    # PyIceberg writes an Iceberg table's files, not Floe's storage clients
+    base, accepted = resolve_path(
+        storages, config_dir, sink.accepted.storage, sink.accepted.path, f"{who} sink.accepted.storage"
+    )
+    rejected = sink.rejected and resolve_path(
+        storages, config_dir, sink.rejected.storage, sink.rejected.path, f"{who} sink.rejected.storage"
+    )
+    strategy = resolve_strategy(entity.schema_)
+    columns = entity.schema_.columns
+    names = source_names(columns, strategy)
+    named = list(zip(names, columns, strict=True))
+    runtime = {c.name: n for n, c in named}
+    keys = resolve_unique_keys(entity.schema_.unique_keys, entity.schema_.primary_key)
+    primary = [runtime.get(k.strip(), k.strip()) for k in entity.schema_.primary_key or []]
+    merge_key = primary if configured.sink.write_mode in ("merge_scd1", "merge_scd2") else []
+    out_map = output_column_mapping(columns, strategy)
+    rejected_client = rejected and (rejected[0], storage_client(rejected[1]))
+    location = archive_location(entity, config_dir, storages)
+    archived = location if entity.incremental_mode in ("none", "archive") else None
+    archive = archived and (archived[0], storage_client(archived[1]))
+    accepted_client = storage_client(accepted)
+    table = None
+    if sink.write_mode == "append" and target is not None:
+        from floe.iceberg.sink import existing_table
+
+        table = existing_table(target)  # seeds the unique tracker, and the retry guard
+    plan = Plan(
+        entity=entity,
+        config_dir=config_dir,
+        formatter=formatter,
+        strategy=strategy,
+        names=names,
+        out_map=out_map,
+        sources={n: c.source for n, c in named if c.source},
+        required=[n for n, c in named if c.nullable is False or n in primary],
+        tracker=UniqueTracker([[runtime.get(k, k) for k in key] for key in keys], rule_level(entity, "unique")),
+        pii_map={
+            c.name: n for c in columns if (n := c.name if c.source else normalize_name(c.name, strategy)) != c.name
+        },
+        sinks=sinks or {"rejected": "not_started", "accepted": "not_started"},
+        run_id=run_id,
+        rejected=rejected_client,
+        rejected_table=rejected_table,
+        archive=archive,
+        root=source_root(source_uri) if archive and entity.source.partitioning else None,
+        merge_key=(merge_key[0] if len(merge_key) == 1 else f"[{','.join(merge_key)}]") if merge_key else None,
+        # a `nullable: false` key column keeps the Iceberg writer's refusal of its null, rather than dropping the row
+        merge_columns=[n for n, c in named if n in merge_key and c.nullable is not False],
+        required_columns=[n for n, c in named if merge_key and c.nullable is False],
+        table=table,
+    )
+    return Prepared(
+        plan=plan,
+        configured=configured,
+        source_uri=source_uri,
+        client=client,
+        target=target,
+        base=base,
+        accepted=accepted,
+        accepted_client=accepted_client,
+        unique_keys=keys,
+        runtime=runtime,
+    )
