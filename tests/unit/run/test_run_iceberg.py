@@ -113,14 +113,17 @@ class LocalCatalog:
     def __init__(self, root: Path) -> None:
         self.root, self.tables, self.locations = root, dict[str, Table](), list[str | None]()
         self.commits = 0
+        self.reads: list[str] = []
 
     def namespace_exists(self, _: object) -> bool:
         return True
 
     def table_exists(self, identifier: tuple[str, str]) -> bool:
+        self.reads.append("table_exists")
         return ".".join(identifier) in self.tables
 
     def load_table(self, identifier: tuple[str, str]) -> Table:
+        self.reads.append("load_table")
         try:
             return self.tables[".".join(identifier)]
         except KeyError:
@@ -489,6 +492,17 @@ def test_an_iceberg_run_without_the_iceberg_extra_names_it(
         str(err.value)
         == "entity.name=Orders sink.accepted.format=iceberg needs the floe[iceberg] extra: pip install 'floe-python[iceberg]'"
     )
+
+
+@pytest.mark.parametrize(("mode", "reads"), [("append", 2), ("merge_scd1", 1)])
+def test_a_run_reads_an_existing_table_from_the_catalog_as_few_times_as_it_can(
+    tmp_path: Path, catalog: LocalCatalog, merges: Merges, mode: str, reads: int
+) -> None:
+    """An append reads it for its guard, then again just before the write to see what other runs committed."""
+    run(tmp_path, "id,name\n1,a\n", mode=mode)
+    catalog.reads.clear()
+    run(tmp_path, "id,name\n2,b\n", mode=mode)
+    assert catalog.reads == ["load_table"] * reads
 
 
 def test_merge_scd1_upserts_and_reports_the_counts(tmp_path: Path, catalog: LocalCatalog, merges: Merges) -> None:

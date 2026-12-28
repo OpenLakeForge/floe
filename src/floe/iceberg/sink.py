@@ -101,11 +101,11 @@ def resolve_target(
 def existing_table(target: IcebergTarget) -> Table | None:
     catalog = open_catalog(target.catalog, target.storage)
     identifier = (target.namespace, target.table)
-    with run_error("rest catalog table_exists check failed"):
-        if not catalog.table_exists(identifier):
-            return None
     with run_error("rest catalog load_table failed"):
-        return catalog.load_table(identifier)
+        try:
+            return catalog.load_table(identifier)
+        except (NoSuchTableError, NoSuchNamespaceError):
+            return None
 
 
 def _refuse_nulls(entity: EntityConfig, names: list[str], df: pl.DataFrame) -> pl.DataFrame:
@@ -152,19 +152,6 @@ def write_iceberg(
     output = {c.name: n for c, n in zip(entity.schema_.columns, names, strict=True)}
     primary_key = entity.schema_.primary_key or []  # validated non-empty for merges
     key = [output.get(k.strip(), k.strip()) for k in primary_key]
-    identifier = (target.namespace, target.table)
-    # the configured mode: a refreshed merge writes as overwrite and keeps the key guard
-    if entity.sink.write_mode in ("merge_scd1", "merge_scd2"):
-        with run_error("rest catalog load_table failed"):
-            try:
-                existing = set(catalog.load_table(identifier).schema().column_names)
-            except (NoSuchTableError, NoSuchNamespaceError):
-                existing = None
-        if existing is not None and (added := [k for k in key if k not in existing]):
-            raise FloeRunError(
-                f"entity.name={entity.name} iceberg schema evolution failed: merge key columns cannot be added: {', '.join(added)}",
-                code="run_schema_evolution",
-            )
     table, added = ensure_table(
         catalog,
         target.namespace,
@@ -175,6 +162,8 @@ def write_iceberg(
         partition_fields(entity),
         evolution.mode if evolution else "strict",
         target.catalog.create_database_if_missing,
+        # the configured mode: a refreshed merge writes as overwrite and keeps the key guard
+        key if entity.sink.write_mode in ("merge_scd1", "merge_scd2") else [],
     )
     merge: dict[str, Any] | None = None
     if mode in ("merge_scd1", "merge_scd2"):
