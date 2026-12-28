@@ -6,7 +6,7 @@
 import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, replace
-from itertools import chain
+from functools import partial
 from pathlib import Path
 from typing import Any, Literal
 
@@ -46,6 +46,7 @@ from floe.iceberg.write import (
     write_table,
 )
 from floe.storage.resolve import resolve_path
+from floe.write.arrow import record_batches
 
 
 @dataclass(frozen=True)
@@ -107,42 +108,11 @@ def existing_table(target: IcebergTarget) -> Table | None:
         return catalog.load_table(identifier)
 
 
-_WIDER: dict[pl.DataType, pl.DataType] = {pl.UInt8(): pl.Int32(), pl.UInt16(): pl.Int32(), pl.UInt32(): pl.Int64()}
-
-
-def _reader(entity: EntityConfig, frames: Iterator[pl.DataFrame], names: list[str]) -> pa.RecordBatchReader:
-    """Output columns in schema order, from at least one frame; `nullable: false` columns are required."""
-    columns = entity.schema_.columns
-
-    def arrow(df: pl.DataFrame) -> pa.Table:  # Iceberg has no unsigned types
-        types = df.schema  # built on each access, so not once per column
-        return df.select(pl.col(n).cast(_WIDER.get(types[n], types[n])) for n in names).to_arrow()
-
-    def checked(df: pl.DataFrame) -> pl.DataFrame:
-        for name, c in zip(names, columns, strict=True):
-            if c.nullable is False and df[name].null_count():
-                raise FloeRunError(
-                    f"iceberg write rejected nulls for non-nullable column {name}", code="run_invalid_input"
-                )
-        return df
-
-    first = checked(next(frames))  # a violation in the first chunk fails before the table is created
-    types = first.schema
-    for n in names:  # no Iceberg integer holds its range: PyIceberg would write a `long` until a value overflows
-        if types[n] == pl.UInt64:
-            raise FloeRunError(
-                f"entity.name={entity.name} sink.accepted.format=iceberg cannot store the uint64 column {n}: Iceberg has no unsigned integers",
-                code="run_not_supported",
-            )
-    fields = zip(arrow(first.head(0)).schema, columns, strict=True)
-    schema = pa.schema([f.with_nullable(c.nullable is not False) for f, c in fields])
-    frames = chain([first], frames)  # `batches` must not keep `first` alive
-
-    def batches() -> Iterator[pa.RecordBatch]:
-        for df in frames:
-            yield from arrow(checked(df)).cast(schema).to_batches()
-
-    return pa.RecordBatchReader.from_batches(schema, batches())
+def _refuse_nulls(entity: EntityConfig, names: list[str], df: pl.DataFrame) -> pl.DataFrame:
+    for name, c in zip(names, entity.schema_.columns, strict=True):
+        if c.nullable is False and df[name].null_count():
+            raise FloeRunError(f"iceberg write rejected nulls for non-nullable column {name}", code="run_invalid_input")
+    return df
 
 
 def partition_fields(entity: EntityConfig) -> PartitionFields | None:
@@ -164,7 +134,7 @@ def write_iceberg(
     checked: Table | None,
 ) -> tuple[IcebergWriteResult, dict[str, Any], dict[str, Any] | None, list[str]]:
     """`frames` (at least one) hold the output columns `names` and are read while the data files are written; an append was checked against `checked`, the table as `existing_table` loaded it; returns the result, its `accepted_output` table and merge fields, and the columns `add_columns` added."""
-    reader = _reader(entity, frames, names)
+    reader = record_batches(entity, map(partial(_refuse_nulls, entity, names), frames), names, "Iceberg")
     options = entity.sink.accepted.merge
     scd2 = options.scd2 if options else None
     # (is_current, valid_from, valid_to)
