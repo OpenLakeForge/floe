@@ -33,9 +33,9 @@ import floe.write.outputs as outputs_module
 from floe.config.parse import parse_config
 from floe.errors import FloeRunError
 from floe.iceberg import write as write_module
-from floe.run import entity as entity_module
 from floe.run import incremental as incremental_module
 from floe.run import run as run_project
+from floe.run import sinks as sinks_module
 from floe.run.incremental import Incremental
 from floe.state import forget
 from floe.storage.local import LocalClient
@@ -183,7 +183,7 @@ def arm(monkeypatch: pytest.MonkeyPatch, sink: str, point: str) -> None:
     """Kill the next run at `point`; the process takes no cleanup with it."""
     for cleanup in ("release", "finish"):
         monkeypatch.setattr(Incremental, cleanup, dead(getattr(Incremental, cleanup)))
-    module, name = (sink_module, "write_iceberg") if sink == "iceberg" else (entity_module, "write_accepted")
+    module, name = (sink_module, "write_iceberg") if sink == "iceberg" else (sinks_module, "write_accepted")
     if point == "partial_flush":
         partial_flush(monkeypatch, sink == "iceberg")
     elif point == "first_write":

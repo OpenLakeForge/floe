@@ -43,6 +43,7 @@ from floe.run.file import (
 )
 from floe.run.incremental import Incremental, skipped_report
 from floe.run.prepare import prepare, refuse_overlaps
+from floe.run.sinks import AcceptedSink, DeltaSink, IcebergSink, ParquetSink, Written
 from floe.run.sources import list_source
 from floe.storage.archive import (
     archive_input_file,
@@ -65,7 +66,6 @@ from floe.storage.types import Downloader, StorageClient
 from floe.write.outputs import (
     AcceptedWrite,
     part_uris,
-    write_accepted,
 )
 
 # the entity's cumulative wall-clock phases (`timings_ms` in run.json); a phase that did not run is null.
@@ -424,9 +424,13 @@ def _run_entity(  # noqa: C901, PLR0915 -- older than the limit, see #1679
             failure.append(err)
             raise
 
-    table: dict[str, Any] | None = None
-    merge: dict[str, Any] | None = None
-    added: list[str] = []
+    out: AcceptedSink
+    if delta:
+        out = DeltaSink(prepared, inc, guarded)
+    elif target is None:
+        out = ParquetSink(prepared, inc, file_end)
+    else:
+        out = IcebergSink(prepared)
     stream = accepted_frames()
     aborted_empty = False
     try:
@@ -446,67 +450,21 @@ def _run_entity(  # noqa: C901, PLR0915 -- older than the limit, see #1679
             sink_started = time.monotonic()
             progress.sinks["accepted"] = "unknown"
             inc.writing = True
-            if delta:
-                from floe.delta.sink import write_delta
-
-                stamp = input_hash(entity, pending) if sink.write_mode == "append" else None
-                write, table, raced = write_delta(
-                    entity,
-                    base,
-                    accepted,
-                    frames,
-                    [plan.out_map.get(n, n) for n in names],
-                    sink.write_mode,
-                    emit.run_id,
-                    stamp,
-                    guarded,
-                    inc.claimed_ms(pending),
-                )
-                if raced:  # a rival committed this batch after the guard looked; settle every input, the unread too
-                    done = {f.source_uri for f in pending}
-                    files[:] = [r for r in files if r["input_file"] not in done] + [
-                        skipped_report(u, "already_committed") for u in sorted(done)
-                    ]
-                    queued = {f.source_uri for f in progress.to_archive}
-                    progress.to_archive += [f for f in pending if f.source_uri not in queued]
-            elif target is None:
-                write = write_accepted(
-                    frames,
-                    accepted_client,
-                    base,
-                    sink.write_mode,
-                    sink.accepted.options,
-                    file_end,
-                    iter(inc.markers(pending)) if keyed_parquet else None,
-                )
-            else:
-                from floe.iceberg.sink import write_iceberg
-
-                outputs = [plan.out_map.get(n, n) for n in names]
-                result, table, merge, added = write_iceberg(
-                    configured,
-                    target,
-                    frames,
-                    outputs,
-                    sink.write_mode,
-                    emit.run_id,
-                    lambda: input_hash(entity, complete),
-                    plan.table,
-                )
-                write = result.files
-                if added:
-                    emit("schema_evolution_applied", entity=entity.name, mode="add_columns", added_columns=added)
-                if result.already_committed:  # conflict: the guard found this batch
-                    done = {f.source_uri for f in complete}
-                    files[:] = [
-                        skipped_report(r["input_file"], "already_committed") if r["input_file"] in done else r
-                        for r in files
-                    ]
+            written = out.write(frames, pending, complete)
+            if written.added:
+                emit("schema_evolution_applied", entity=entity.name, mode="add_columns", added_columns=written.added)
+            if written.settled:
+                done = {f.source_uri for f in written.settled}
+                files[skipped:] = [skipped_report(f.source_uri, "already_committed") for f in written.settled] + [
+                    r for r in files[skipped:] if r["input_file"] not in done
+                ]
+                queued = {f.source_uri for f in progress.to_archive}
+                progress.to_archive += [f for f in written.archive if f.source_uri not in queued]
             # the sink's time between pulls: the writes, and the Iceberg commit after the last one
             progress.spent["accepted_write_ms"] = time.monotonic() - sink_started - progress.spent.pop("pulled", 0.0)
             progress.sinks["accepted"] = "committed"
         else:
-            write = AcceptedWrite(0, [], 0, 0.0, 0)
+            written = Written(AcceptedWrite(0, [], 0, 0.0, 0))
     except Exception:
         if not failure:
             raise
@@ -545,15 +503,15 @@ def _run_entity(  # noqa: C901, PLR0915 -- older than the limit, see #1679
         spec_version,
         inputs,
         files,
-        write,
+        written.files,
         source_uri=source_uri,
         accepted_uri=target.accepted_uri if target else base,
         rejected_uri=plan.rejected[0] if plan.rejected else None,
         unique=unique,
-        table_root_uri=target.location if target and table else None,
-        table=table,
-        merge=merge,
-        added_columns=added,
+        table_root_uri=target.location if target and written.table else None,
+        table=written.table,
+        merge=written.merge,
+        added_columns=written.added,
     )
     report["accepted_output"] |= registered
     report["timings_ms"] = {k: int(progress.spent[k] * 1000) if k in progress.spent else None for k in PHASES}
