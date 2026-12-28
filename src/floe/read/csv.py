@@ -12,25 +12,13 @@ import polars as pl
 
 from floe.config.types import SourceOptions
 from floe.errors import FloeConfigError, FloeIoError
+from floe.read.chunk import Chunk
 
 RAGGED_MESSAGE = "found more fields than defined in 'Schema'"
 _ENCODINGS: dict[str, Literal["utf8", "utf8-lossy"]] = {
     "utf8": "utf8",
     "lossyutf8": "utf8-lossy",
 }
-
-
-@dataclass(frozen=True)
-class CsvChunk:
-    """`offset` is the whole-file index of the chunk's first data row (add it to the row index).
-
-    `ragged` marks rows with more fields than the header: their values are
-    truncated and the caller rejects just those rows with `RAGGED_MESSAGE`.
-    """
-
-    offset: int
-    df: pl.DataFrame
-    ragged: pl.Series
 
 
 @dataclass(frozen=True)
@@ -105,7 +93,7 @@ def read_csv(
     options: SourceOptions,
     declared: Sequence[str] = (),
     chunk_rows: int = 1_000_000,
-) -> Iterator[CsvChunk]:
+) -> Iterator[Chunk]:
     """Yield the file in chunks of at most `chunk_rows` rows; always at least one (maybe empty).
 
     `declared` names the headless columns. Nulls follow `null_values` and Polars: an
@@ -117,7 +105,7 @@ def read_csv(
     done = 0
     try:
         for df in args.scan(path, schema).collect_batches(chunk_size=chunk_rows):
-            yield CsvChunk(done, df, pl.Series([False] * df.height, dtype=pl.Boolean))
+            yield Chunk(done, df, pl.Series([False] * df.height, dtype=pl.Boolean))
             done += df.height
     except pl.exceptions.ComputeError as err:
         if RAGGED_MESSAGE not in str(err):
@@ -128,7 +116,7 @@ def read_csv(
         try:
             for df in args.scan(path, schema, ragged_from=done).collect_batches(chunk_size=chunk_rows):
                 mask = [n > len(names) for n in islice(counts, df.height)]
-                yield CsvChunk(done, df, pl.Series(mask, dtype=pl.Boolean))
+                yield Chunk(done, df, pl.Series(mask, dtype=pl.Boolean))
                 done += df.height
         except pl.exceptions.PolarsError as ragged_err:
             raise FloeIoError(f"csv read failed: {ragged_err}", code="io_read_error") from ragged_err
@@ -136,4 +124,4 @@ def read_csv(
         raise FloeIoError(f"csv read failed: {err}", code="io_read_error") from err
     if done == 0:
         empty = pl.DataFrame(schema=dict.fromkeys(names, pl.String))
-        yield CsvChunk(0, empty, pl.Series([], dtype=pl.Boolean))
+        yield Chunk(0, empty, pl.Series([], dtype=pl.Boolean))

@@ -7,7 +7,8 @@ import pytest
 
 from floe.config.types import ColumnConfig, SourceOptions
 from floe.errors import FloeIoError
-from floe.read.xml import XmlChunk, parse_selector, read_xml, xml_columns
+from floe.read.chunk import Chunk
+from floe.read.xml import parse_selector, read_xml, xml_columns
 
 CASE = Path(__file__).parents[3] / "conformance" / "xml"
 
@@ -27,7 +28,7 @@ def opts(**kwargs: object) -> SourceOptions:
     return SourceOptions.model_validate({"row_tag": "item", **kwargs})
 
 
-def read(path: Path, options: SourceOptions, *columns: ColumnConfig, chunk_rows: int = 1000) -> list[XmlChunk]:
+def read(path: Path, options: SourceOptions, *columns: ColumnConfig, chunk_rows: int = 1000) -> list[Chunk]:
     return list(read_xml(path, options, columns, chunk_rows))
 
 

@@ -8,7 +8,8 @@ import pytest
 from floe.config.types import ColumnConfig, SourceOptions
 from floe.errors import FloeIoError
 from floe.read import json as json_module
-from floe.read.json import JsonChunk, json_records, parse_selector, read_json
+from floe.read.chunk import Chunk
+from floe.read.json import json_records, parse_selector, read_json
 
 
 def column(name: str, source: str | None = None, kind: str = "string") -> ColumnConfig:
@@ -29,7 +30,7 @@ def read(
     mode: str | None = None,
     cast_mode: str = "strict",
     chunk_rows: int = 1000,
-) -> list[JsonChunk]:
+) -> list[Chunk]:
     path = tmp_path / "in.json"
     path.write_text(content)
     options = SourceOptions.model_validate({"json_mode": mode})

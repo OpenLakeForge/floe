@@ -4,7 +4,6 @@
 # pyright: reportUnknownVariableType=false, reportUnknownArgumentType=false
 
 from collections.abc import Iterator
-from dataclasses import dataclass
 from pathlib import Path
 
 import polars as pl
@@ -12,17 +11,10 @@ import pyarrow as pa
 import pyarrow.orc as paorc
 
 from floe.errors import FloeIoError
+from floe.read.chunk import Chunk
 
 
-@dataclass(frozen=True)
-class OrcChunk:
-    """`offset` is the whole-file index of the chunk's first row."""
-
-    offset: int
-    df: pl.DataFrame
-
-
-def read_orc(path: Path) -> Iterator[OrcChunk]:
+def read_orc(path: Path) -> Iterator[Chunk]:
     """Yield one chunk per stripe; always at least one (maybe empty).
 
     Columns keep their native types (casting them is not done here).
@@ -32,9 +24,9 @@ def read_orc(path: Path) -> Iterator[OrcChunk]:
         done = 0
         for i in range(orc.nstripes):
             df = pl.DataFrame(orc.read_stripe(i))
-            yield OrcChunk(done, df)
+            yield Chunk(done, df)
             done += df.height
         if done == 0:
-            yield OrcChunk(0, pl.DataFrame(orc.read()))
+            yield Chunk(0, pl.DataFrame(orc.read()))
     except (pl.exceptions.PolarsError, pa.ArrowException, OSError) as err:
         raise FloeIoError(f"orc read failed: {err}", code="io_read_error") from err

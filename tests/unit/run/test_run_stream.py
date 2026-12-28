@@ -13,7 +13,8 @@ from polars.testing import assert_frame_equal
 
 from floe.config.parse import parse_config
 from floe.errors import FloeIoError, FloeRunError
-from floe.read.csv import CsvChunk, read_csv
+from floe.read.chunk import Chunk
+from floe.read.csv import read_csv
 from floe.run import file as file_module
 from floe.run.entity import run_entity
 
@@ -94,8 +95,8 @@ class Probe:
 
         monkeypatch.setattr(pl.DataFrame, "write_parquet", tapped)
 
-    def reader(self, chunk_rows: int = CHUNK) -> Callable[..., Iterator[CsvChunk]]:
-        def read(*args: Any) -> Iterator[CsvChunk]:
+    def reader(self, chunk_rows: int = CHUNK) -> Callable[..., Iterator[Chunk]]:
+        def read(*args: Any) -> Iterator[Chunk]:
             for chunk in read_csv(*args, chunk_rows=chunk_rows):
                 self.sample()
                 yield chunk
@@ -126,7 +127,7 @@ def test_a_multi_chunk_run_writes_what_a_single_chunk_run_writes(
 
 
 def test_rows_of_a_file_that_fails_late_are_not_written(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    def read(path: Path, *args: Any) -> Iterator[CsvChunk]:
+    def read(path: Path, *args: Any) -> Iterator[Chunk]:
         for n, chunk in enumerate(read_csv(path, *args, chunk_rows=CHUNK)):
             if path.name == "b.csv" and n == 2:
                 raise FloeIoError("csv read failed: boom")
@@ -153,7 +154,7 @@ def test_rows_of_an_aborted_file_are_not_written(tmp_path: Path, monkeypatch: py
 def test_a_failure_after_parts_were_written_leaves_none_and_keeps_its_message(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: str
 ) -> None:
-    def read(path: Path, *args: Any) -> Iterator[CsvChunk]:
+    def read(path: Path, *args: Any) -> Iterator[Chunk]:
         for n, chunk in enumerate(read_csv(path, *args, chunk_rows=CHUNK)):
             if path.name == "b.csv" and n == 1:
                 raise FloeRunError("boom")

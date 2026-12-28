@@ -8,6 +8,7 @@ import pytest
 
 from floe.config.types import SourceOptions
 from floe.errors import FloeConfigError, FloeIoError
+from floe.read.chunk import Chunk
 from floe.read.csv import RAGGED_MESSAGE, read_csv
 
 CONFORMANCE = Path(__file__).parents[3] / "conformance"
@@ -108,11 +109,16 @@ def test_empty_file_and_header_only(tmp_path: Path) -> None:
     assert df.height == 0
 
 
+def ragged(chunk: Chunk) -> list[bool]:
+    assert chunk.ragged is not None
+    return chunk.ragged.to_list()
+
+
 def test_chunks_carry_whole_file_offsets(tmp_path: Path) -> None:
     path = write(tmp_path, b"a\n" + b"".join(b"%d\n" % i for i in range(25)))
     chunks = list(read_csv(path, opts(), chunk_rows=10))
     assert [(c.offset, c.df.height) for c in chunks] == [(0, 10), (10, 10), (20, 5)]
-    assert not any(c.ragged.any() for c in chunks)
+    assert not any(any(ragged(c)) for c in chunks)
 
 
 def test_d3_ragged_row_rejects_only_that_row(tmp_path: Path) -> None:
@@ -121,7 +127,7 @@ def test_d3_ragged_row_rejects_only_that_row(tmp_path: Path) -> None:
     path = write(tmp_path, b"a,b\n" + body)
     chunks = list(read_csv(path, opts(separator=","), chunk_rows=5))
     assert [(c.offset, c.df.height) for c in chunks] == [(0, 5), (5, 5), (10, 4)]
-    flagged = [c.offset + i for c in chunks for i, r in enumerate(c.ragged) if r]
+    flagged = [c.offset + i for c in chunks for i, r in enumerate(ragged(c)) if r]
     assert flagged == [12]
     assert chunks[2].df.rows()[2:] == [("12", "x"), ("13", "x")]
     assert RAGGED_MESSAGE == "found more fields than defined in 'Schema'"
@@ -133,7 +139,7 @@ def test_d3_headless_ragged_row_in_probe_window(tmp_path: Path) -> None:
     [chunk] = read_csv(path, opts(header=False, separator=","), ["x", "y"])
     assert chunk.df.columns == ["x", "y"]
     assert chunk.df.rows() == [("a", "b"), ("c", "d"), ("f", "g")]
-    assert chunk.ragged.to_list() == [False, True, False]
+    assert ragged(chunk) == [False, True, False]
 
 
 def test_ragged_pass_wraps_polars_errors(tmp_path: Path) -> None:

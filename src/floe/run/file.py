@@ -41,6 +41,7 @@ from floe.config.types import EntityConfig, PolicySeverity, max_level, rule_leve
 from floe.errors import FloeConfigError, FloeIoError, FloeRunError
 from floe.pii import apply_pii_masking
 from floe.read.avro import read_avro
+from floe.read.chunk import Chunk
 from floe.read.csv import RAGGED_MESSAGE, read_csv
 from floe.read.json import JSON_CHUNK_ROWS, JSON_SINGLE_PASS_BYTES, read_json
 from floe.read.orc import read_orc
@@ -61,8 +62,6 @@ if TYPE_CHECKING:
     from pyiceberg.table import Table
 
     from floe.iceberg.sink import IcebergTarget
-
-Chunks = Iterator[tuple[int, pl.DataFrame, pl.Series | None]]  # offset, frame, ragged rows
 
 
 @contextmanager
@@ -85,33 +84,27 @@ def sink_write(plan: "Plan", sink: str, phase: str) -> Generator[None]:
 
 def read_chunks(
     entity: EntityConfig, path: Path, names: list[str], head: list[tuple[str, Any]] | None = None
-) -> Chunks:
+) -> Iterator[Chunk]:
     src = entity.source
     match src.format:
         case "csv" | "tsv":
-            for c in read_csv(path, src.options, names):
-                yield c.offset, c.df, c.ragged
+            yield from read_csv(path, src.options, names)
         case "parquet":
-            for p in read_parquet(path):
-                yield p.offset, p.df, None
+            yield from read_parquet(path)
         case "avro":
-            for a in read_avro(path):
-                yield a.offset, a.df, None
+            yield from read_avro(path)
         case "orc":
-            for o in read_orc(path):
-                yield o.offset, o.df, None
+            yield from read_orc(path)
         case "xlsx":
             from floe.read.xlsx import read_xlsx  # the xlsx extra
 
-            yield 0, read_xlsx(path, src.options), None
+            yield Chunk(0, read_xlsx(path, src.options))
         case "xml":
-            for x in read_xml(path, src.options, entity.schema_.columns[: len(names)]):
-                yield x.offset, x.df, None
+            yield from read_xml(path, src.options, entity.schema_.columns[: len(names)])
         case "json":
-            for j in read_json(
+            yield from read_json(
                 path, src.options, entity.schema_.columns[: len(names)], src.cast_mode, JSON_CHUNK_ROWS, head
-            ):
-                yield j.offset, j.df, None
+            )
         case other:
             raise FloeRunError(
                 f"entity.name={entity.name} unsupported source format: {other}",
@@ -373,7 +366,7 @@ def run_file(plan: Plan, file: InputFile, path: Path, spill: Path) -> tuple[dict
             first, probe = [], declared if json_keys is None else json_keys
         else:  # the first chunk's columns are the input columns the plan compares
             first = [next(chunks)]
-            probe = list(first[0][1].columns)
+            probe = list(first[0].df.columns)
     except FloeIoError as err:
         plan.prechecked.add(uri)  # an unreadable header is settled too
         return failed(err, None)

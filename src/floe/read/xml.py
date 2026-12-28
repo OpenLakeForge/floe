@@ -2,7 +2,6 @@
 
 import re
 from collections.abc import Callable, Iterator, Sequence
-from dataclasses import dataclass
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
@@ -10,17 +9,10 @@ import polars as pl
 
 from floe.config.types import ColumnConfig, SourceOptions
 from floe.errors import FloeConfigError, FloeIoError
+from floe.read.chunk import Chunk
 
 _READ_SIZE = 1 << 16
 Selector = list[tuple[bool, str]]  # (is_attribute, name)
-
-
-@dataclass(frozen=True)
-class XmlChunk:
-    """`offset` is the whole-file index of the chunk's first row (add it to the row index)."""
-
-    offset: int
-    df: pl.DataFrame
 
 
 def parse_selector(value: str) -> Selector:
@@ -138,7 +130,7 @@ def read_xml(
     options: SourceOptions,
     columns: Sequence[ColumnConfig],
     chunk_rows: int = 1_000_000,
-) -> Iterator[XmlChunk]:
+) -> Iterator[Chunk]:
     """Yield the rows under `row_tag` in chunks of at most `chunk_rows`, columns named by selector.
 
     Missing elements and attributes, and empty text, are null. A file without rows is an error.
@@ -182,7 +174,7 @@ def read_xml(
                 while len(target.rows) >= chunk_rows:
                     rest = target.rows[chunk_rows:]
                     target.rows = target.rows[:chunk_rows]
-                    yield XmlChunk(done, frame())
+                    yield Chunk(done, frame())
                     done += chunk_rows
                     target.rows = rest
         parser.close()
@@ -191,7 +183,7 @@ def read_xml(
     except OSError as err:
         raise FloeIoError(f"failed to read xml at {path}: {err}", code="io_read_error") from err
     if target.rows:
-        yield XmlChunk(done, frame())
+        yield Chunk(done, frame())
     elif done == 0:
         raise FloeIoError(f"row_tag={row_tag} produced no rows", code="io_read_error")
 
