@@ -4,11 +4,9 @@
 # ^ pyarrow ships no type stubs
 
 from collections.abc import Iterator
-from itertools import chain
 from typing import Any
 
 import polars as pl
-import pyarrow as pa
 from deltalake import DeltaTable
 from deltalake.exceptions import DeltaError, TableNotFoundError
 
@@ -17,12 +15,8 @@ from floe.config.types import EntityConfig, WriteMode, max_level
 from floe.delta.unity import register
 from floe.delta.write import named, write_table
 from floe.errors import FloeRunError
+from floe.write.arrow import record_batches
 from floe.write.outputs import AcceptedWrite
-
-# Delta has no unsigned integers: delta-rs narrows them to the signed type of the same width and a value above its range
-# corrupts the table, so they widen as the Iceberg sink does (`iceberg/sink.py:_WIDER`; that module imports PyIceberg, an
-# optional extra a Delta-only install lacks, so the map is repeated here).
-_WIDER: dict[pl.DataType, pl.DataType] = {pl.UInt8(): pl.Int32(), pl.UInt16(): pl.Int32(), pl.UInt32(): pl.Int64()}
 
 
 def check_supported(entity: EntityConfig) -> None:
@@ -54,33 +48,6 @@ def storage_options(storage: StorageDefinition | None) -> dict[str, str]:
     return options
 
 
-def _reader(entity: EntityConfig, frames: Iterator[pl.DataFrame], names: list[str]) -> pa.RecordBatchReader:
-    """Output columns in schema order, from at least one frame; `nullable: false` columns are required (delta-rs rejects a null)."""
-    first = next(frames)
-
-    def arrow(df: pl.DataFrame) -> pa.Table:
-        types = df.schema  # built on each access, so not once per column
-        return df.select(pl.col(n).cast(_WIDER.get(types[n], types[n])) for n in names).to_arrow()
-
-    types = first.schema
-    for n in names:  # before the table is created
-        if types[n] == pl.UInt64:
-            raise FloeRunError(
-                f"entity.name={entity.name} sink.accepted.format=delta cannot store the uint64 column {n}: Delta has no unsigned integers",
-                code="run_not_supported",
-            )
-    fields = zip(arrow(first.head(0)).schema, entity.schema_.columns, strict=True)
-    schema = pa.schema([f.with_nullable(c.nullable is not False) for f, c in fields])
-    frames = chain([first], frames)  # `batches` must not keep `first` alive
-    del first
-
-    def batches() -> Iterator[pa.RecordBatch]:
-        for df in frames:
-            yield from arrow(df).cast(schema).to_batches()
-
-    return pa.RecordBatchReader.from_batches(schema, batches())
-
-
 def existing_table(entity: EntityConfig, uri: str, storage: StorageDefinition | None) -> DeltaTable | None:
     """The table at `uri`, None before the first write; the retry guard reads its `txn` actions."""
     try:
@@ -105,7 +72,7 @@ def write_delta(
     claimed_ms: int | None = None,
 ) -> tuple[AcceptedWrite, dict[str, Any], bool]:
     """`frames` (at least one) hold the output columns `names`, `table` is the snapshot the retry guard checked; returns the commit's files, the `accepted_output` table fields and whether a rival had committed this batch."""
-    reader = _reader(entity, frames, names)
+    reader = record_batches(entity, frames, names, "Delta")  # delta-rs rejects a null in a required column
     path = uri.removeprefix("local://")  # delta-rs takes a plain path for local storage
     # `partition_by` names config columns; the table has the output names
     out = dict(zip((c.name for c in entity.schema_.columns), names, strict=True))

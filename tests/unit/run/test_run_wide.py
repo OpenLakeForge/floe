@@ -1,7 +1,7 @@
 """A wide table: `DataFrame.schema` builds every column on each access, so the code reads it once per frame."""
 
-# pyright: reportPrivateUsage=false, reportUnknownMemberType=false, reportUnknownVariableType=false
-# ^ the Iceberg reader is called directly: a whole run needs a catalog; pyarrow ships no type stubs
+# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false
+# ^ the Iceberg sink's Arrow stream is built directly: a whole run needs a catalog; pyarrow ships no type stubs
 
 from collections.abc import Callable
 from functools import partial
@@ -13,8 +13,8 @@ import pytest
 from floe.config.parse import parse_config
 from floe.config.types import EntityConfig
 from floe.contract.diff import diff_entity
-from floe.iceberg.sink import _reader
 from floe.run.entity import run_entity
+from floe.write.arrow import record_batches
 
 
 def _entity(work: Path, width: int, fmt: str = "parquet") -> EntityConfig:
@@ -41,7 +41,7 @@ def _run(work: Path, width: int, fmt: str) -> None:
 def _iceberg(work: Path, width: int) -> None:
     names = [f"c{i}" for i in range(width)]
     frame = pl.DataFrame({n: [5] for n in names})
-    assert _reader(_entity(work, width), iter([frame]), names).read_all().num_rows == 1
+    assert record_batches(_entity(work, width), iter([frame]), names, "Iceberg").read_all().num_rows == 1
 
 
 def _diff(work: Path, width: int) -> None:
