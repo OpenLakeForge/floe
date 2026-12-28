@@ -441,10 +441,12 @@ def ensure_table(
     partition_fields: PartitionFields | None = None,
     schema_evolution: SchemaEvolutionMode = "strict",
     create_namespace: bool = True,
+    merge_key: Sequence[str] = (),
 ) -> tuple[Table, list[str]]:
     """Create the namespace (unless `create_namespace` is off) and table if missing; otherwise check the table matches.
 
     With `add_columns`, columns new in `schema` are added as optional and returned by name; partition changes stay rejected.
+    An existing table must already hold the `merge_key` columns.
     """
     identifier = (namespace, name)
     with run_error("rest catalog load_table failed"):
@@ -481,6 +483,11 @@ def ensure_table(
                 partition_spec=spec if spec is not None else PartitionSpec(),
             )
         return created, []
+    if missing := [k for k in merge_key if k not in table.schema().column_names]:
+        raise FloeRunError(
+            f"entity.name={entity} iceberg schema evolution failed: merge key columns cannot be added: {', '.join(missing)}",
+            code="run_schema_evolution",
+        )
     added: list[NestedField] = []
     if schema_evolution == "add_columns":
         added = additive_columns(table.schema(), schema, entity)

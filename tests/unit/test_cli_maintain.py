@@ -14,6 +14,7 @@ import duckdb
 import pyarrow as pa
 import pytest
 from obstore.store import MemoryStore
+from pyiceberg.exceptions import NoSuchTableError
 from pyiceberg.io import load_file_io
 from pyiceberg.partitioning import PartitionSpec
 from pyiceberg.schema import Schema
@@ -81,7 +82,8 @@ class StubCatalog:
         return self.table is not None
 
     def load_table(self, _: object) -> Table:
-        assert self.table is not None
+        if self.table is None:
+            raise NoSuchTableError
         return self.table
 
     def supports_server_side_planning(self) -> bool:
