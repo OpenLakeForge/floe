@@ -11,7 +11,7 @@ from floe.config.storage import CatalogsConfig, StorageDefinition, StoragesConfi
 from floe.config.types import EntityConfig, max_level, rule_level, with_partition_columns
 from floe.errors import FloeConfigError, FloeRunError
 from floe.extras import require
-from floe.run.file import Plan
+from floe.run.file import Plan, Progress
 from floe.run.sources import archive_location, resolve_source
 from floe.storage.inputs import InputFile
 from floe.storage.partitioning import source_root
@@ -25,6 +25,7 @@ if TYPE_CHECKING:
 @dataclass(frozen=True)
 class Prepared:
     plan: Plan
+    progress: Progress
     configured: EntityConfig  # the write mode as configured: the sink still checks a refreshed merge's key
     source_uri: str
     client: StorageClient  # the source's
@@ -136,11 +137,9 @@ def prepare(
         out_map=out_map,
         sources={n: c.source for n, c in named if c.source},
         required=[n for n, c in named if c.nullable is False or n in primary],
-        tracker=UniqueTracker([[runtime.get(k, k) for k in key] for key in keys], rule_level(entity, "unique")),
         pii_map={
             c.name: n for c in columns if (n := c.name if c.source else normalize_name(c.name, strategy)) != c.name
         },
-        sinks=sinks or {"rejected": "not_started", "accepted": "not_started"},
         run_id=run_id,
         rejected=rejected_client,
         rejected_table=rejected_table,
@@ -152,8 +151,10 @@ def prepare(
         required_columns=[n for n, c in named if merge_key and c.nullable is False],
         table=table,
     )
+    tracker = UniqueTracker([[runtime.get(k, k) for k in key] for key in keys], rule_level(entity, "unique"))
     return Prepared(
         plan=plan,
+        progress=Progress(tracker, sinks or {"rejected": "not_started", "accepted": "not_started"}),
         configured=configured,
         source_uri=source_uri,
         client=client,
