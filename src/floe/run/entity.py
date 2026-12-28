@@ -1,7 +1,6 @@
 """One entity run: inputs, per-file checks, split, outputs, `run.json`."""
 
 import hashlib
-import io
 import tempfile
 import time
 from collections.abc import Generator, Iterator
@@ -62,11 +61,8 @@ from floe.storage.partitioning import (
     source_root,
 )
 from floe.storage.prefetch import localized_inputs
-from floe.storage.types import Downloader, StorageClient
-from floe.write.outputs import (
-    AcceptedWrite,
-    part_uris,
-)
+from floe.storage.types import Downloader
+from floe.write.outputs import AcceptedWrite
 
 # the entity's cumulative wall-clock phases (`timings_ms` in run.json); a phase that did not run is null.
 # ponytail: no commit_ms: `write_iceberg` commits inside PyIceberg's append, so `accepted_write_ms` includes the commit.
@@ -138,48 +134,6 @@ def _archive(plan: Plan, file: InputFile) -> str | None:
         client, plan.run_id, plan.entity.name, lambda rel: f"{base}/{rel}", file, _subdir(plan, file)
     )
     return uri.removeprefix("local://")
-
-
-def _key_cache(
-    plan: Plan,
-    unique: list[list[str]],
-    client: StorageClient,
-    base: str,
-    temp: Path,
-    parts: list[str] | None,
-    delta: Any = False,
-) -> pl.LazyFrame | None:
-    """Append mode: the key columns of the target's existing data, written once to local disk.
-
-    Each chunk then joins its keys against this cache, so the target is read once per entity and
-    memory follows the chunk, not the history. `parts`: the Parquet parts the retry guard listed, else they are listed here.
-    """
-    cache = temp / "unique-keys"
-    cache.mkdir()
-    if delta is not False:  # the Delta table the retry guard loaded, None before the first write
-        if delta is not None:
-            from floe.delta.unique import cache_table_keys as cache_delta_keys
-
-            cache_delta_keys(delta, unique, plan.out_map, cache / "table.parquet")
-    elif plan.table is not None:
-        from floe.iceberg.unique import cache_table_keys
-
-        cache_table_keys(plan.table, unique, plan.out_map, cache / "table.parquet")
-    else:
-        columns = sorted({plan.out_map.get(n, n) for k in unique for n in k})  # the sink holds output names
-        parts = part_uris(client, base.rstrip("/"), "parquet") if parts is None else parts
-        for i, uri in enumerate(parts):
-            part = uri.removeprefix("local://")
-            try:  # only the key columns are read
-                body = client.read(uri)
-                keys = pl.read_parquet(io.BytesIO(body.body if body else b""), columns=columns)
-            except pl.exceptions.PolarsError as err:
-                raise FloeRunError(
-                    f"entity.name={plan.entity.name} cannot seed unique keys from {part}: {err}",
-                    code="run_invalid_input",
-                ) from err
-            keys.write_parquet(cache / f"{i}.parquet")
-    return pl.scan_parquet(cache / "*.parquet") if any(cache.iterdir()) else None
 
 
 def _report_names(r: UniqueResult, key: list[str], runtime: dict[str, str]) -> UniqueResult:
@@ -260,7 +214,7 @@ def _run_entity(  # noqa: C901, PLR0915 -- older than the limit, see #1679
     configured, target = prepared.configured, prepared.target
     entity, sink, names, columns = plan.entity, plan.entity.sink, plan.names, plan.entity.schema_.columns
     source_uri, client = prepared.source_uri, prepared.client
-    base, accepted, accepted_client = prepared.base, prepared.accepted, prepared.accepted_client
+    base, accepted = prepared.base, prepared.accepted
     keys, runtime = prepared.unique_keys, prepared.runtime
     who, delta = f"entity.name={entity.name}", sink.accepted.format == "delta"
     merging = configured.sink.write_mode in ("merge_scd1", "merge_scd2")
@@ -288,11 +242,9 @@ def _run_entity(  # noqa: C901, PLR0915 -- older than the limit, see #1679
     if entity.incremental_mode == "file":
         inc.bind(f"{target.catalog.name}:{target.namespace}.{target.table}" if target else base.rstrip("/"))
     pending, files = inc.claim(inputs.files, emit)
-    guarded: Any = plan.table  # the Iceberg or Delta table the retry guard reads
-    if delta and sink.write_mode == "append":
-        from floe.delta.sink import existing_table as delta_table
-
-        guarded = delta_table(entity, base, accepted)
+    empty = pl.DataFrame(schema=dict.fromkeys(names, pl.String)).select(
+        cast_column(n, c.column_type)[0] for n, c in zip(names, columns, strict=True)
+    )
     keyed_parquet = (
         target is None
         and not delta
@@ -300,17 +252,16 @@ def _run_entity(  # noqa: C901, PLR0915 -- older than the limit, see #1679
         and progress.tracker.keys
         and entity.incremental_mode == "file"
     )
-    # listed once, for the guard and the unique-key seed
-    published = (
-        part_uris(accepted_client, base.rstrip("/"), "parquet")
-        if keyed_parquet and pending and inc.expired and not inc.full_refresh
-        else None
-    )
-    if (
-        done := inc.skip_committed(guarded, pending, emit)
-        if published is None
-        else inc.skip_published(pending, published, emit)
-    ):
+    # ends each input file's accepted frames, so a unique-key file-mode Parquet append part holds one file's rows
+    file_end = output(plan, empty) if keyed_parquet else None
+    out: AcceptedSink
+    if delta:
+        out = DeltaSink(prepared, inc)
+    elif target is None:
+        out = ParquetSink(prepared, inc, file_end)
+    else:
+        out = IcebergSink(prepared, inc)
+    if done := out.skip_committed(pending, emit):
         files += done
         skip = {r["input_file"] for r in done}
         # `archive` mode: the archive is the marker
@@ -326,11 +277,6 @@ def _run_entity(  # noqa: C901, PLR0915 -- older than the limit, see #1679
     # a merge keeps a key's latest version, so the newest file is checked first; the first row of a file still wins.
     # Not under abort: a duplicate aborts there anyway, and newer files committed ahead of a pending older one would let it merge stale rows later
     latest_first = merging and max_level(entity) != "abort"
-    empty = pl.DataFrame(schema=dict.fromkeys(names, pl.String)).select(
-        cast_column(n, c.column_type)[0] for n, c in zip(names, columns, strict=True)
-    )
-    # ends each input file's accepted frames, so a unique-key file-mode Parquet append part holds one file's rows
-    file_end = output(plan, empty) if keyed_parquet else None
 
     def accepted_frames() -> Generator[pl.DataFrame]:
         """Files are read as the sink pulls; `files` and `complete` are final once it is exhausted."""
@@ -341,21 +287,14 @@ def _run_entity(  # noqa: C901, PLR0915 -- older than the limit, see #1679
                 tempfile.TemporaryDirectory(prefix="floe-") as temp_dir,
                 closing(localized_inputs(queue, downloader, Path(temp_dir))) as inputs,
             ):
-                if (
-                    pending
-                    and sink.write_mode == "append"
-                    and progress.tracker.keys
-                    and (target is None or plan.table is not None)
-                ):
-                    progress.history = _key_cache(
-                        plan,
-                        progress.tracker.keys,
-                        accepted_client,
-                        base,
-                        Path(temp_dir),
-                        published,
-                        guarded if delta else False,
-                    )
+                if pending and sink.write_mode == "append" and progress.tracker.keys:
+                    # each chunk joins its keys against this copy, so the target is read once per entity and memory
+                    # follows the chunk, not the history
+                    history = Path(temp_dir) / "unique-keys"
+                    history.mkdir()
+                    out.save_keys(history)
+                    if any(history.iterdir()):
+                        progress.history = pl.scan_parquet(history / "*.parquet")
                 for f in queue:
                     emit("file_started", entity=entity.name, input=f.source_uri)
                     timer = time.monotonic()
@@ -424,13 +363,6 @@ def _run_entity(  # noqa: C901, PLR0915 -- older than the limit, see #1679
             failure.append(err)
             raise
 
-    out: AcceptedSink
-    if delta:
-        out = DeltaSink(prepared, inc, guarded)
-    elif target is None:
-        out = ParquetSink(prepared, inc, file_end)
-    else:
-        out = IcebergSink(prepared)
     stream = accepted_frames()
     aborted_empty = False
     try:
