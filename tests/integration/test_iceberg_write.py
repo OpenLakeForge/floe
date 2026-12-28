@@ -104,8 +104,8 @@ def run(table: Table, mode: WriteMode, start: int, count: int) -> list[int]:
     assert summary is not None
     assert summary.additional_properties[RUN_ID] == f"run-{start}"
     assert summary.additional_properties[INPUT_HASH] == "hash"
-    assert result.files_written >= 1
-    assert result.total_bytes_written > 0
+    assert result.files.files_written >= 1
+    assert result.files.total_bytes_written > 0
     ids = table.scan().to_arrow().column("id").to_pylist()
     return sorted(ids)
 
@@ -118,9 +118,9 @@ def test_overwrite_then_append_are_one_snapshot_each(table: Table) -> None:
 
 def test_empty_append_commits_nothing(table: Table) -> None:
     result = write_table(table, rows(0, 0), "append", "r", "h")
-    assert result.files_written == 0
+    assert result.files.files_written == 0
     assert result.snapshot_id is None
-    assert result.avg_file_size_mb is None
+    assert result.files.avg_file_size_mb is None
     assert not list(table.snapshots())
 
 
