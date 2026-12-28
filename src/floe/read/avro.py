@@ -1,7 +1,6 @@
 """Avro reader: native column types, in chunks."""
 
 from collections.abc import Iterator
-from dataclasses import dataclass
 from io import BytesIO
 from pathlib import Path
 from typing import BinaryIO
@@ -9,17 +8,10 @@ from typing import BinaryIO
 import polars as pl
 
 from floe.errors import FloeIoError
+from floe.read.chunk import Chunk
 
 
-@dataclass(frozen=True)
-class AvroChunk:
-    """`offset` is the whole-file index of the chunk's first row."""
-
-    offset: int
-    df: pl.DataFrame
-
-
-def read_avro(path: Path, chunk_rows: int = 1_000_000) -> Iterator[AvroChunk]:
+def read_avro(path: Path, chunk_rows: int = 1_000_000) -> Iterator[Chunk]:
     """Yield the file in chunks of at most `chunk_rows` rows; always at least one (maybe empty).
 
     Columns keep their native types (casting them is not done here).
@@ -33,10 +25,10 @@ def read_avro(path: Path, chunk_rows: int = 1_000_000) -> Iterator[AvroChunk]:
             offset, df = 0, pl.DataFrame()
             for df in _decoded_groups(f, chunk_rows):
                 for start in range(0, df.height, chunk_rows):
-                    yield AvroChunk(offset + start, df.slice(start, chunk_rows))
+                    yield Chunk(offset + start, df.slice(start, chunk_rows))
                 offset += df.height
             if offset == 0:
-                yield AvroChunk(0, df)
+                yield Chunk(0, df)
     except (pl.exceptions.PolarsError, OSError, ValueError) as err:
         raise FloeIoError(f"avro read failed: {err}", code="io_read_error") from err
 

@@ -4,7 +4,6 @@ import json
 import math
 import re
 from collections.abc import Iterator, Sequence
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, NoReturn, Self, TextIO
 
@@ -14,6 +13,7 @@ from floe.checks.cast import decimal_type
 from floe.config.entity import WHITE_SPACE
 from floe.config.types import ColumnConfig, SourceOptions
 from floe.errors import FloeIoError
+from floe.read.chunk import Chunk
 
 Selector = list[str | int]  # a field name or an array index
 JSON_CHUNK_ROWS = 1_000_000
@@ -23,14 +23,6 @@ JSON_CHUNK_ROWS = 1_000_000
 JSON_SINGLE_PASS_BYTES = 8 * 1024 * 1024
 JSON_ARRAY_BLOCK_CHARS = 1 << 20
 _JSON_NON_WS = re.compile(r"[^ \t\n\r]")
-
-
-@dataclass(frozen=True)
-class JsonChunk:
-    """`offset` is the whole-file index of the chunk's first row (add it to the row index)."""
-
-    offset: int
-    df: pl.DataFrame
 
 
 def parse_selector(value: str) -> Selector:
@@ -289,7 +281,7 @@ def read_json(
     cast_mode: str = "strict",
     chunk_rows: int = JSON_CHUNK_ROWS,
     records: Sequence[tuple[str, Any]] | None = None,
-) -> Iterator[JsonChunk]:
+) -> Iterator[Chunk]:
     """Yield the rows in chunks of at most `chunk_rows`, columns named by selector; always at least one.
 
     `options.json_mode` is `array` (default) or `ndjson`. A selector that finds nothing is null.
@@ -332,8 +324,8 @@ def read_json(
     for where, value in json_records(path, mode) if records is None else records:
         rows.append([_cell(value, p, n, cast_mode, where, e) for p, n, e in zip(plans, names, exact, strict=True)])
         if len(rows) == chunk_rows:
-            yield JsonChunk(done, frame(rows))
+            yield Chunk(done, frame(rows))
             done += len(rows)
             rows = []
     if rows or done == 0:
-        yield JsonChunk(done, frame(rows))
+        yield Chunk(done, frame(rows))
