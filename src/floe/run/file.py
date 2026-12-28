@@ -334,7 +334,150 @@ def _replay(plan: Plan, held: list[pl.DataFrame | Path]) -> Iterator[pl.DataFram
         yield output(plan, item if isinstance(item, pl.DataFrame) else unspill(item))
 
 
-def run_file(  # noqa: C901, PLR0915 -- older than the limit, see #1679
+def _probe(
+    plan: Plan, file: InputFile, path: Path, names: list[str], declared: list[str]
+) -> tuple[Iterator[Chunk], MismatchOutcome]:
+    """The file's chunks, and its columns compared with the `declared` ones, before any row is checked."""
+    entity = plan.entity
+    if entity.source.format == "json":
+        # every record's top-level keys; only a file without records has nothing to compare
+        # a file listed as small is parsed once: the read reuses the probe's records (limit 0 keeps none)
+        keys, head = json_probe(
+            path,
+            entity.source.options.json_mode or "array",
+            JSON_CHUNK_ROWS if file.source_size is not None and file.source_size <= JSON_SINGLE_PASS_BYTES else 0,
+        )
+        return read_chunks(entity, path, names, head), plan_mismatch(
+            entity, declared, declared if keys is None else keys
+        )
+    chunks = read_chunks(entity, path, names)
+    if entity.source.format == "xml":
+        return chunks, plan_mismatch(entity, declared, xml_columns(path, entity.source.options))
+    first = next(chunks)  # its columns are the input columns
+    return chain([first], chunks), plan_mismatch(entity, declared, list(first.df.columns))
+
+
+def _force_out(
+    plan: Plan,
+    typed: pl.DataFrame,
+    pre_cast: pl.DataFrame,
+    checks: list[RowCheck],
+    offset: int,
+    good: pl.DataFrame,
+    bad: pl.DataFrame,
+) -> tuple[pl.DataFrame, pl.DataFrame, int]:
+    """`good` without the rows a merge cannot take even under warn (duplicate or null keys), `bad` with them, and their count."""
+    # NULL never matches in the MERGE's ON, so a null key would be inserted again on every run
+    ambiguous = [
+        c.mask
+        for c in checks
+        if (c.rule == "unique" and c.column == plan.merge_key and c.severity == "warn")
+        or (c.rule == "not_null" and c.column in plan.merge_columns)
+    ]
+    if not ambiguous:
+        return good, bad, 0
+    forced = pl.select(pl.any_horizontal(ambiguous)).to_series().fill_null(False)
+    if plan.required_columns:  # a null in one of these must reach the writer, whatever else the row holds
+        forced &= ~pl.select(pl.any_horizontal(typed[c].is_null() for c in plan.required_columns)).to_series()
+    rejects = reject_mask(checks, typed.height)
+    # the forced rows go to the rejected sink with their errors, as a reject-level row does
+    sunk = pre_cast.with_columns(
+        pl.int_range(pl.len(), dtype=pl.UInt64).alias(ROW_INDEX),
+        error_column(typed.height, checks, plan.formatter, plan.sources, plan.out_map),
+    ).filter(forced & ~rejects)
+    if plan.entity.sink.rejected is not None:  # warn alone does not require one
+        bad = pl.concat([bad, sunk.with_columns(pl.col(ROW_INDEX) + offset)])
+    forced = forced.filter(~rejects)  # aligned with `good`: the rows no reject-level check removed
+    return good.filter(~forced), bad, int(forced.sum())
+
+
+def _write_rejects(
+    plan: Plan, progress: Progress, file: InputFile, held: list[pl.DataFrame], spilled: list[Path]
+) -> str:
+    """Write the file's rejected rows, `held` in memory or `spilled`; an Iceberg sink only queues them. The report's path."""
+    target, client = _rejected(plan, "reject")
+    uri = file.source_uri
+    if plan.rejected_table is not None:
+        progress.rejected_spills += [(p, uri) for p in spilled]  # one commit for the run
+        return target.rstrip("/")
+    # per file, so a retry that claims a larger set overwrites the dead run's parts
+    key = input_hash(plan.entity, [file])
+    with sink_write(progress, "rejected", "rejected_write_ms"):
+        if _parquet_rejected(plan):
+            frames = (output(plan, unspill(p)).with_columns(source_columns(plan, uri)) for p in spilled)
+            # apart from the raw copies in the rejected directory; a file can have many parts
+            written = f"{target.rstrip('/')}/rows"
+            write_rejected_parquet(frames, client, written, key)  # always append, whatever the write_mode
+        else:
+            written = write_rejected(
+                output(plan, pl.concat(held)).with_columns(source_columns(plan, uri)),
+                client,
+                target,
+                key,
+            )
+    return written.removeprefix("local://")
+
+
+@dataclass
+class _Rows:
+    """What a file's chunks add up to."""
+
+    count: int = 0
+    bad: int = 0
+    forced: int = 0
+    aborted: bool = False
+    masks: dict[tuple[str, str, str, PolicySeverity, tuple[str, ...]], list[pl.Series]] = field(
+        default_factory=dict[tuple[str, str, str, PolicySeverity, tuple[str, ...]], list[pl.Series]]
+    )
+    accepted: list[pl.DataFrame | Path] = field(default_factory=list["pl.DataFrame | Path"])
+    rejected: list[pl.DataFrame] = field(default_factory=list[pl.DataFrame])
+    spilled_rejected: list[Path] = field(default_factory=list[Path])  # a Parquet rejected sink spills every chunk
+    # row index and errors for the error report: the rejected rows' only when the file aborts
+    failed_rows: list[pl.DataFrame] = field(default_factory=list[pl.DataFrame])
+    warned_rows: list[pl.DataFrame] = field(default_factory=list[pl.DataFrame])
+
+
+def _read_rows(plan: Plan, progress: Progress, chunks: Iterator[Chunk], derived: list[pl.Expr], spill: Path) -> _Rows:
+    """Check and split every chunk; the accepted ones after the first wait in `spill`."""
+    entity, got = plan.entity, _Rows()
+    can_abort = max_level(entity) == "abort"
+    for offset, raw_df, ragged in chunks:
+        read = (
+            [RowCheck("csv_read_error", "", RAGGED_MESSAGE, ragged, rule_level(entity, "csv_read_error"))]
+            if ragged is not None and ragged.any()
+            else []
+        )
+        typed, pre_cast, checks = _typed(plan, progress, raw_df, derived, read)
+        good, bad, warned = split_rows(typed, checks, plan.formatter, plan.sources, pre_cast, plan.out_map)
+        bad = bad.with_columns(pl.col(ROW_INDEX) + offset)
+        got.aborted = got.aborted or any(c.severity == "abort" and c.mask.any() for c in checks)
+        got.count += typed.height
+        got.bad += bad.height
+        for c in checks:
+            got.masks.setdefault((c.rule, c.column, c.message, c.severity, c.key), []).append(c.mask)
+        if can_abort and bad.height:
+            got.failed_rows.append(bad.select(ROW_INDEX, ERRORS))
+        if entity.sink.rejected is not None and warned.height:
+            got.warned_rows.append(warned.with_columns(pl.col(ROW_INDEX) + offset))
+        good, bad, forced = _force_out(plan, typed, pre_cast, checks, offset, good, bad)
+        got.forced += forced
+        if got.accepted:
+            good.write_ipc(spilled := spill / f"{len(got.accepted)}.ipc")
+            got.accepted.append(spilled)
+        else:
+            got.accepted.append(good)
+        if not got.aborted and bad.height:
+            if _raw_rejected(plan):
+                bad.write_ipc(
+                    spilled := spill / f"rejected-{len(progress.rejected_spills) + len(got.spilled_rejected)}.ipc"
+                )
+                got.spilled_rejected.append(spilled)
+            else:
+                got.rejected.append(bad)
+    return got
+
+
+def run_file(
     plan: Plan, progress: Progress, file: InputFile, path: Path, spill: Path
 ) -> tuple[dict[str, Any], Iterable[pl.DataFrame]]:
     """The file's report and its accepted frames, one by one (none when it aborted the run); `path` is the local copy.
@@ -348,7 +491,6 @@ def run_file(  # noqa: C901, PLR0915 -- older than the limit, see #1679
     file_names = plan.names[: len(plan.names) - len(derived)]
     derived = [e.alias(n) for e, n in zip(derived, plan.names[len(file_names) :], strict=True)]
     declared = [n for n in declared_names(entity) if n not in plan.names[len(file_names) :]]
-    chunks = read_chunks(entity, path, file_names)
     keys = progress.tracker.snapshot()
 
     def failed(err: FloeIoError, mismatch: MismatchOutcome | None) -> tuple[dict[str, Any], Iterable[pl.DataFrame]]:
@@ -360,25 +502,10 @@ def run_file(  # noqa: C901, PLR0915 -- older than the limit, see #1679
         return _failed_file(entity, uri, len(declared) + len(derived), mismatch, err, raw), []
 
     try:
-        if entity.source.format == "xml":
-            first, probe = [], xml_columns(path, entity.source.options)
-        elif entity.source.format == "json":
-            # every record's top-level keys; only a file without records has nothing to compare
-            # a file listed as small is parsed once: the read reuses the probe's records (limit 0 keeps none)
-            json_keys, head = json_probe(
-                path,
-                entity.source.options.json_mode or "array",
-                JSON_CHUNK_ROWS if file.source_size is not None and file.source_size <= JSON_SINGLE_PASS_BYTES else 0,
-            )
-            chunks = read_chunks(entity, path, file_names, head)
-            first, probe = [], declared if json_keys is None else json_keys
-        else:  # the first chunk's columns are the input columns the plan compares
-            first = [next(chunks)]
-            probe = list(first[0].df.columns)
+        chunks, mismatch = _probe(plan, file, path, file_names, declared)
     except FloeIoError as err:
         progress.prechecked.add(uri)  # an unreadable header is settled too
         return failed(err, None)
-    mismatch = plan_mismatch(entity, declared, probe)
     # the derived columns are declared (through partitioning), not input columns
     mismatch.report["declared_columns_count"] += len(derived)
     if mismatch.rejected or mismatch.aborted:
@@ -387,117 +514,32 @@ def run_file(  # noqa: C901, PLR0915 -- older than the limit, see #1679
         progress.to_archive.append(file)
         return file_report(entity, uri, 0, 0, [], mismatch, raw), []
 
-    rows, bad_total, forced_total = 0, 0, 0
-    masks: dict[tuple[str, str, str, PolicySeverity, tuple[str, ...]], list[pl.Series]] = {}
-    accepted: list[pl.DataFrame | Path] = []
-    rejected: list[pl.DataFrame] = []
-    spilled_rejected: list[Path] = []  # a Parquet rejected sink spills every chunk
-    # row index and errors for the error report: the rejected rows' only when the file aborts
-    failed_rows: list[pl.DataFrame] = []
-    warned_rows: list[pl.DataFrame] = []
-    can_abort = max_level(entity) == "abort"
-    aborted = False
     try:
-        for offset, raw_df, ragged in chain(first, chunks):
-            read = (
-                [RowCheck("csv_read_error", "", RAGGED_MESSAGE, ragged, rule_level(entity, "csv_read_error"))]
-                if ragged is not None and ragged.any()
-                else []
-            )
-            typed, pre_cast, checks = _typed(plan, progress, raw_df, derived, read)
-            good, bad, warned = split_rows(typed, checks, plan.formatter, plan.sources, pre_cast, plan.out_map)
-            bad = bad.with_columns(pl.col(ROW_INDEX) + offset)
-            aborted = aborted or any(c.severity == "abort" and c.mask.any() for c in checks)
-            rows += typed.height
-            bad_total += bad.height
-            for c in checks:
-                masks.setdefault((c.rule, c.column, c.message, c.severity, c.key), []).append(c.mask)
-            if can_abort and bad.height:
-                failed_rows.append(bad.select(ROW_INDEX, ERRORS))
-            if entity.sink.rejected is not None and warned.height:
-                warned_rows.append(warned.with_columns(pl.col(ROW_INDEX) + offset))
-            # NULL never matches in the MERGE's ON, so a null key would be inserted again on every run
-            ambiguous = [
-                c.mask
-                for c in checks
-                if (c.rule == "unique" and c.column == plan.merge_key and c.severity == "warn")
-                or (c.rule == "not_null" and c.column in plan.merge_columns)
-            ]
-            forced = pl.select(pl.any_horizontal(ambiguous)).to_series() if ambiguous else None
-            if forced is not None:
-                # aligned with `good`: the rows no reject-level check removed
-                forced = forced.fill_null(False)
-                if plan.required_columns:  # a null in one of these must reach the writer, whatever else the row holds
-                    forced &= ~pl.select(
-                        pl.any_horizontal(typed[c].is_null() for c in plan.required_columns)
-                    ).to_series()
-                rejects = reject_mask(checks, typed.height)
-                # the forced rows go to the rejected sink with their errors, as a reject-level row does
-                sunk = pre_cast.with_columns(
-                    pl.int_range(pl.len(), dtype=pl.UInt64).alias(ROW_INDEX),
-                    error_column(typed.height, checks, plan.formatter, plan.sources, plan.out_map),
-                ).filter(forced & ~rejects)
-                if entity.sink.rejected is not None:  # warn alone does not require one
-                    bad = pl.concat([bad, sunk.with_columns(pl.col(ROW_INDEX) + offset)])
-                forced = forced.filter(~rejects)
-                forced_total += int(forced.sum())
-                good = good.filter(~forced)
-            if accepted:
-                good.write_ipc(spilled := spill / f"{len(accepted)}.ipc")
-                accepted.append(spilled)
-            else:
-                accepted.append(good)
-            if not aborted and bad.height:
-                if _raw_rejected(plan):
-                    bad.write_ipc(
-                        spilled := spill / f"rejected-{len(progress.rejected_spills) + len(spilled_rejected)}.ipc"
-                    )
-                    spilled_rejected.append(spilled)
-                else:
-                    rejected.append(bad)
+        got = _read_rows(plan, progress, chunks, derived, spill)
     except FloeIoError as err:
         return failed(err, mismatch)
 
-    merged = [RowCheck(r, c, m, pl.concat(s), v, k) for (r, c, m, v, k), s in masks.items()]
+    merged = [RowCheck(r, c, m, pl.concat(s), v, k) for (r, c, m, v, k), s in got.masks.items()]
     least = entity.policy.min_rows_per_file
-    if least is not None and rows < least:
+    if least is not None and got.count < least:
         level = rule_level(entity, "min_rows_per_file")
         merged.append(RowCheck("min_rows_per_file", "", "", pl.Series([True]), level))
-        aborted = aborted or level == "abort"
-        if level == "reject" and not aborted:
+        got.aborted = got.aborted or level == "abort"
+        if level == "reject" and not got.aborted:
             progress.tracker.restore(keys)  # rejected whole: no keys stay behind
             progress.to_archive.append(file)
             raw = _copy_raw(plan, progress, path, "reject", file.source_name)
-            return file_report(entity, uri, rows, bad_total, merged, mismatch, raw), []
+            return file_report(entity, uri, got.count, got.bad, merged, mismatch, raw), []
     rejected_path = errors_path = None
-    if (bad_total or (forced_total and entity.sink.rejected)) and not aborted and plan.rejected_table is not None:
-        progress.rejected_spills += [(p, uri) for p in spilled_rejected]  # one commit for the run
-        rejected_path = _rejected(plan, "reject")[0].rstrip("/")
-    elif (bad_total or (forced_total and entity.sink.rejected)) and not aborted:
-        target, client = _rejected(plan, "reject")
-        # per file, so a retry that claims a larger set overwrites the dead run's parts
-        key = input_hash(entity, [file])
-        with sink_write(progress, "rejected", "rejected_write_ms"):
-            if _parquet_rejected(plan):
-                frames = (output(plan, unspill(p)).with_columns(source_columns(plan, uri)) for p in spilled_rejected)
-                # apart from the raw copies in the rejected directory; a file can have many parts
-                written = f"{target.rstrip('/')}/rows"
-                write_rejected_parquet(frames, client, written, key)  # always append, whatever the write_mode
-            else:
-                written = write_rejected(
-                    output(plan, pl.concat(rejected)).with_columns(source_columns(plan, uri)),
-                    client,
-                    target,
-                    key,
-                )
-        rejected_path = written.removeprefix("local://")
-    elif aborted:
+    if got.aborted:
         rejected_path = _copy_raw(plan, progress, path, "abort", file.source_name)
+    elif got.bad or (got.forced and entity.sink.rejected):
+        rejected_path = _write_rejects(plan, progress, file, got.rejected, got.spilled_rejected)
     # the rows accepted with warnings; an aborted file accepts none, so it lists every failing row
-    errors = [*failed_rows, *warned_rows] if aborted else warned_rows
+    errors = [*got.failed_rows, *got.warned_rows] if got.aborted else got.warned_rows
     if errors and entity.sink.rejected:
-        errors_path = _error_report(plan, progress, file.source_stem, errors, "abort" if aborted else "warn")
+        errors_path = _error_report(plan, progress, file.source_stem, errors, "abort" if got.aborted else "warn")
     progress.to_archive.append(file)
-    out = file_report(entity, uri, rows, bad_total, merged, mismatch, rejected_path, None, errors_path, forced_total)
-    progress.forced += forced_total
-    return out, [] if out["status"] == "aborted" else _replay(plan, accepted)
+    out = file_report(entity, uri, got.count, got.bad, merged, mismatch, rejected_path, None, errors_path, got.forced)
+    progress.forced += got.forced
+    return out, [] if out["status"] == "aborted" else _replay(plan, got.accepted)
