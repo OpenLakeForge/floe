@@ -4,7 +4,7 @@ import re
 from collections.abc import Callable
 from functools import partial
 from pathlib import Path
-from typing import TypeVar, cast
+from typing import cast
 
 import polars as pl
 from pydantic import BaseModel, SecretStr
@@ -56,7 +56,6 @@ CAST_MODES = ("strict", "coerce")
 SOURCE_FORMATS = ("csv", "tsv", "parquet", "json", "orc", "avro", "xlsx", "xml")
 # the fields each storage type requires
 STORAGE_FIELDS = {"local": (), "s3": ("bucket", "region"), "adls": ("account", "container"), "gcs": ("bucket",)}
-_Definition = TypeVar("_Definition", StorageDefinition, CatalogDefinition)
 NORMALIZE_STRATEGIES = ("snake_case", "lower", "camel_case", "none")
 MISMATCH_MISSING = ("reject_file", "fill_nulls")
 MISMATCH_EXTRA = ("reject_file", "ignore")
@@ -1109,31 +1108,32 @@ def _check_placeholders(config: RootConfig) -> None:
             )
 
 
-def _check_definitions(
-    definitions: list[_Definition], default: str | None, ctx: str, check: Callable[[_Definition], None]
-) -> None:
-    """Named definitions and a default among them; `check` holds the other rules of one definition."""
-    if not definitions:
+def _add_name(name: str, names: set[str], ctx: str) -> None:
+    if name in names:
+        raise FloeConfigError(f"{ctx}.definitions name={name} is duplicated", code="config_duplicate")
+    names.add(name)
+
+
+def _check_default(default: str | None, names: set[str], ctx: str) -> None:
+    if not names:
         raise FloeConfigError(f"{ctx}.definitions must not be empty", code="config_invalid_value")
-    names: set[str] = set()
-    for d in definitions:
-        check(d)
-        if d.name in names:
-            raise FloeConfigError(f"{ctx}.definitions name={d.name} is duplicated", code="config_duplicate")
-        names.add(d.name)
     if default is not None and default not in names:
         raise FloeConfigError(f"{ctx}.default={default} does not match any definition", code="config_unknown_reference")
 
 
 def check_catalogs(catalogs: CatalogsConfig, ctx: str, check: Callable[[CatalogDefinition], None]) -> None:
     """The rules a config and a profile share; `ctx` starts the messages and `check` adds the caller's own."""
-    _check_definitions(catalogs.definitions, catalogs.default, ctx, check)
+    names: set[str] = set()
+    for c in catalogs.definitions:
+        check(c)
+        _add_name(c.name, names, ctx)
+    _check_default(catalogs.default, names, ctx)
 
 
 def check_storages(storages: StoragesConfig, ctx: str, check: Callable[[StorageDefinition], None]) -> None:
     """The rules a config and a profile share; `ctx` starts the messages and `check` adds the caller's own."""
-
-    def definition(d: StorageDefinition) -> None:
+    names: set[str] = set()
+    for d in storages.definitions:
         who = f"{ctx}.definitions name={d.name}"
         if d.type not in STORAGE_FIELDS:
             raise FloeConfigError(
@@ -1148,8 +1148,8 @@ def check_storages(storages: StoragesConfig, ctx: str, check: Callable[[StorageD
         for field in STORAGE_FIELDS[d.type]:
             if getattr(d, field) is None:
                 raise FloeConfigError(f"{who} requires {field} for type {d.type}", code="config_missing_key")
-
-    _check_definitions(storages.definitions, storages.default, ctx, definition)
+        _add_name(d.name, names, ctx)
+    _check_default(storages.default, names, ctx)
     if storages.default is None:
         raise FloeConfigError(f"{ctx}.default is required when storages is set", code="config_missing_key")
 
