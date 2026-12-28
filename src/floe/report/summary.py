@@ -168,17 +168,9 @@ def build_failure(
     }
 
 
-def write_reports(
-    summary: dict[str, Any],
-    reports: Sequence[tuple[str, dict[str, Any]]],
-    client: StorageClient,
-) -> None:
-    """Write `<run_dir>/<id_path>/run.json` per entity, then `run.summary.json` (overwriting)."""
-    summary_file = summary["report"]["report_file"]
-    run_dir = summary_file.removesuffix("/run.summary.json")
-    for path, report in reports:
-        write_entity_report(run_dir, path, report, client)
-    client.write(summary_file, serialize(summary).encode())
+def write_summary(summary: dict[str, Any], client: StorageClient) -> None:
+    """`run.summary.json`, written once every entity's report is (overwriting)."""
+    client.write(summary["report"]["report_file"], serialize(summary).encode())
 
 
 def write_entity_report(run_dir: str, path: str, report: dict[str, Any], client: StorageClient) -> None:

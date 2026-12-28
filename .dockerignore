@@ -2,7 +2,6 @@
 .github
 aws
 gcp
-bench
 orchestrators
 **/.venv
 **/__pycache__

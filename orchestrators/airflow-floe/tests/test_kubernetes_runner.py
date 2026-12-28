@@ -11,37 +11,11 @@ from __future__ import annotations
 
 import json
 import sys
-import types
 import unittest
 from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock, patch
 
-# ---------------------------------------------------------------------------
-# Airflow stub (same pattern as other test files)
-# ---------------------------------------------------------------------------
-
-
-def _install_airflow_stub() -> None:
-    if "airflow.sdk" in sys.modules:
-        return
-
-    airflow_module = types.ModuleType("airflow")
-    sdk_module = types.ModuleType("airflow.sdk")
-
-    class Asset:  # pragma: no cover
-        def __init__(self, name: str, uri: str, group: str | None = None) -> None:
-            self.name = name
-            self.uri = uri
-            self.group = group
-
-    sdk_module.Asset = Asset
-    airflow_module.sdk = sdk_module
-    sys.modules["airflow"] = airflow_module
-    sys.modules["airflow.sdk"] = sdk_module
-
-
-_install_airflow_stub()
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from airflow_floe.k8s_status import STATUS_RUNNING

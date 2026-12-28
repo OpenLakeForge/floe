@@ -529,7 +529,7 @@ def test_a_failed_summary_write_leaves_a_failure_report(tmp_path: Path, monkeypa
     def broken(*_: object, **__: object) -> None:
         raise OSError("summary store down")
 
-    monkeypatch.setattr(sys.modules["floe.run"], "write_reports", broken)
+    monkeypatch.setattr(sys.modules["floe.run"], "write_summary", broken)
     with pytest.raises(OSError, match="summary store down"):
         run(path, root, run_id="r1")
     doc = json.loads(failure_file(tmp_path).read_text())

@@ -189,34 +189,25 @@ def write_accepted(
     )
 
 
-def write_rejected(
-    df: pl.DataFrame, client: StorageClient, base: str, mode: WriteMode = "overwrite", key: str | None = None
-) -> str:
-    """Write the rejected frame from `split_rows` as one CSV part under `base`; returns its URI.
+def write_rejected(df: pl.DataFrame, client: StorageClient, base: str, key: str) -> str:
+    """Add the rejected frame from `split_rows` as one CSV part under `base`; returns its URI.
 
-    With a `key` (the run's input hash and the file) a non-overwrite part is named from it, so a retry rewrites the same part.
+    The part is named from the `key` (the run's input hash and the file), so a retry rewrites the same part.
     """
+    uri = f"{base.rstrip('/')}/part-{uuid.uuid5(uuid.NAMESPACE_URL, key)}.csv"
     with _os_errors():
-        base = base.rstrip("/")
-        if key and mode != "overwrite":
-            name = f"part-{uuid.uuid5(uuid.NAMESPACE_URL, key)}.csv"
-            client.write(f"{base}/{name}", df.write_csv().encode())
-        else:
-            with _parts(client, base, mode, "csv") as put:
-                name = put(df.write_csv().encode(), None)
-    return f"{base}/{name}"
+        client.write(uri, df.write_csv().encode())
+    return uri
 
 
-def write_rejected_parquet(
-    frames: Iterable[pl.DataFrame], client: StorageClient, base: str, mode: WriteMode, key: str
-) -> list[str]:
-    """Write the rejected `frames` (at least one) as bounded `part-*.parquet` files; returns the first `MAX_REPORTED_PARTS` URIs.
+def write_rejected_parquet(frames: Iterable[pl.DataFrame], client: StorageClient, base: str, key: str) -> list[str]:
+    """Add the rejected `frames` (at least one) as bounded `part-*.parquet` files; returns the first `MAX_REPORTED_PARTS` URIs.
 
-    Staged and published like the accepted parts; the `key` names a non-overwrite part so a retry rewrites it.
+    Staged and published like the accepted parts; the `key` names the parts so a retry rewrites it.
     """
     base = base.rstrip("/")
     names: list[str] = []
-    with _os_errors(), _parts(client, base, mode, "parquet", key) as put:
+    with _os_errors(), _parts(client, base, "append", "parquet", key) as put:
         for chunk, _ in _part_frames(frames, DEFAULT_MAX_SIZE_PER_FILE):
             body = io.BytesIO()
             chunk.write_parquet(body)

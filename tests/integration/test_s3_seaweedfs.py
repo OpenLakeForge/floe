@@ -75,7 +75,7 @@ def test_list_glob_copy_delete(s3: S3Client, base: str, tmp_path: Path) -> None:
     refs = s3.list(f"{prefix}/a/")
     assert len(refs) == 4
     assert all(r.size and r.last_modified for r in refs)
-    found = resolve_inputs(tmp_path, f"{base}/a/*.csv", "csv", "e", "s3", s3, list_only=True)
+    found = resolve_inputs(tmp_path, f"{base}/a/*.csv", "csv", "e", "s3", s3)
     assert found.listed == [f"{base}/a/x.csv"]
 
     s3.copy(f"{base}/a/x.csv", f"{base}/c.csv")
