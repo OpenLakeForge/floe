@@ -21,12 +21,12 @@ from floe.config.profile import ENV_PREFIX, ProfileConfig, read_env_profile
 from floe.config.project import ReportConfig, RootConfig
 from floe.config.storage import StoragesConfig
 from floe.config.types import ArchiveTarget, EntityConfig, SinkTarget, SourceConfig
-from floe.config.validate import FLOE_VERSION, REMOTE_URIS
+from floe.config.validate import FLOE_VERSION
 from floe.errors import FloeConfigError, FloeError
 from floe.lineage.events import API_KEY_REF
 from floe.pii import PiiColumn
 from floe.run import select_entities
-from floe.storage.paths import normalize_local_path
+from floe.storage.paths import REMOTE_URIS, normalize_local_path
 from floe.storage.resolve import read_object, resolve_path
 
 Json = dict[str, Any]

@@ -4,6 +4,8 @@ from pathlib import Path
 
 from floe.errors import FloeConfigError
 
+REMOTE_URIS = tuple(f"{s}://" for s in ("s3", "gs", "gcs", "abfs", "abfss", "az"))
+
 
 def parse_s3_uri(uri: str) -> tuple[str, str]:
     if not uri.startswith("s3://"):

@@ -12,7 +12,7 @@ from typing import Literal
 from floe.config.types import EntityConfig
 from floe.errors import FloeConfigError, FloeError, FloeRunError
 from floe.glob import MatchOptions, Pattern, PatternError, glob
-from floe.storage.paths import normalize_local_path, split_uri
+from floe.storage.paths import REMOTE_URIS, normalize_local_path, split_uri
 from floe.storage.types import Downloader, ObjectRef, StorageClient
 
 _SUFFIXES = {
@@ -154,7 +154,6 @@ def _window_dirs(base: Path, after: str) -> list[Path]:
     return dirs
 
 
-_REMOTE_SCHEMES = ("s3://", "gs://", "gcs://", "abfs://", "abfss://", "az://")
 _CLOUD = MatchOptions(case_sensitive=True, require_literal_separator=True)
 
 
@@ -296,7 +295,7 @@ def resolve_inputs(
 
 def localize_input(file: InputFile, client: Downloader | None, temp_dir: Path | None) -> LocalInputFile:
     """Download a cloud input to `temp_dir`; a local input is used in place."""
-    if not file.source_uri.startswith(_REMOTE_SCHEMES):
+    if not file.source_uri.startswith(REMOTE_URIS):
         return LocalInputFile(file, Path(file.source_uri.removeprefix("local://")), False)
     if client is None:
         raise FloeRunError(

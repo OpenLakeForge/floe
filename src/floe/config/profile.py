@@ -16,7 +16,7 @@ from floe.config.storage import (
     parse_storages,
 )
 from floe.config.types import EntityConfig, EntityStateConfig
-from floe.config.validate import REMOTE_URIS, check_lineage
+from floe.config.validate import check_lineage
 from floe.config.vars import extract_config_env_vars, resolve_vars, string_map
 from floe.config.yaml import (
     load_yaml,
@@ -28,6 +28,7 @@ from floe.config.yaml import (
     yaml_string,
 )
 from floe.errors import NOT_SUPPORTED, FloeConfigError, FloeIoError
+from floe.storage.paths import REMOTE_URIS
 from floe.storage.resolve import read_object
 
 Hash = dict[object, object]

@@ -12,19 +12,19 @@ from floe.config.project import LineageConfig
 from floe.config.storage import CatalogsConfig, StoragesConfig, iceberg_name
 from floe.config.types import EntityConfig, SinkTarget, SourceConfig
 from floe.errors import FloeError
+from floe.storage.paths import REMOTE_URIS
 from floe.storage.resolve import resolve_path
 
 DEFAULT_PRODUCER = f"https://github.com/OpenLakeForge/floe/releases/tag/v{__version__}"
 RUN_EVENT_SCHEMA = "https://openlineage.io/spec/1-0-5/OpenLineage.json#/$defs/RunEvent"
 DQ_SCHEMA = "https://openlineage.io/spec/facets/1-0-2/DataQualityMetricsOutputDatasetFacet.json"
-CLOUD_PREFIXES = ("s3://", "gs://", "gcs://", "az://", "abfss://", "abfs://")
 
 Datasets = list[dict[str, Any]]
 
 
 def split_storage_uri(uri: str) -> tuple[str, str]:
     """(namespace, name): a cloud URI splits at its authority; anything else is a `file` path."""
-    for prefix in CLOUD_PREFIXES:
+    for prefix in REMOTE_URIS:
         if uri.startswith(prefix):
             slash = uri.find("/", len(prefix))
             return (uri, "") if slash < 0 else (uri[:slash], uri[slash + 1 :])
