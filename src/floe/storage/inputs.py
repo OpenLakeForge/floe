@@ -226,7 +226,6 @@ def resolve_inputs(
     storage: str,
     client: StorageClient | None,
     *,
-    list_only: bool = False,
     recursive: bool = False,
     glob_override: str | None = None,
     exclude: str | None = None,
@@ -251,18 +250,17 @@ def resolve_inputs(
             exclude,
             split_uri(after)[1] if after else "",
         )
-        if not list_only:
-            for r in refs:
-                name = PurePath(r.key).name or entity
-                files.append(
-                    InputFile(
-                        r.uri,
-                        name,
-                        PurePath(name).stem or entity,
-                        r.size,
-                        r.last_modified,
-                    )
+        for r in refs:
+            name = PurePath(r.key).name or entity
+            files.append(
+                InputFile(
+                    r.uri,
+                    name,
+                    PurePath(name).stem or entity,
+                    r.size,
+                    r.last_modified,
                 )
+            )
         return ResolvedInputs(files, [r.uri for r in refs], "directory")
     if "://" in path:
         raise FloeConfigError(f"unsupported storage uri: {path}", code="config_not_supported")
@@ -281,19 +279,18 @@ def resolve_inputs(
         start.relative_to(base).as_posix() if start and start.is_relative_to(base) else "",
     )
     uris = [client.resolve_uri(str(p)) if client else str(p) for p in paths]
-    if not list_only:
-        for p, uri in zip(paths, uris, strict=True):
-            st = p.stat()
-            name = p.name or entity
-            files.append(
-                InputFile(
-                    uri,
-                    name,
-                    PurePath(name).stem or entity,
-                    st.st_size,
-                    _rfc3339(st.st_mtime_ns),
-                )
+    for p, uri in zip(paths, uris, strict=True):
+        st = p.stat()
+        name = p.name or entity
+        files.append(
+            InputFile(
+                uri,
+                name,
+                PurePath(name).stem or entity,
+                st.st_size,
+                _rfc3339(st.st_mtime_ns),
             )
+        )
     return ResolvedInputs(files, uris, mode)
 
 

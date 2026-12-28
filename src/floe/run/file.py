@@ -481,13 +481,12 @@ def run_file(plan: Plan, file: InputFile, path: Path, spill: Path) -> tuple[dict
                 frames = (output(plan, unspill(p)).with_columns(source_columns(plan, uri)) for p in spilled_rejected)
                 # apart from the raw copies in the rejected directory; a file can have many parts
                 written = f"{target.rstrip('/')}/rows"
-                write_rejected_parquet(frames, client, written, "append", key)  # always append, whatever the write_mode
+                write_rejected_parquet(frames, client, written, key)  # always append, whatever the write_mode
             else:
                 written = write_rejected(
                     output(plan, pl.concat(rejected)).with_columns(source_columns(plan, uri)),
                     client,
                     target,
-                    "append",
                     key,
                 )
         rejected_path = written.removeprefix("local://")
