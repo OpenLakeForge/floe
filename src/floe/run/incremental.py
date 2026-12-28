@@ -4,7 +4,7 @@ import threading
 from collections.abc import Callable
 from datetime import date, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from floe.config.profile import state_ident
 from floe.config.storage import StoragesConfig
@@ -29,11 +29,6 @@ from floe.storage.local import LocalClient
 from floe.storage.paths import normalize_local_path
 from floe.storage.resolve import resolve_path, storage_client
 from floe.storage.types import StorageClient
-from floe.write.outputs import keyed_part
-
-if TYPE_CHECKING:
-    from deltalake import DeltaTable
-    from pyiceberg.table import Table
 
 RENEW_INTERVAL_S = float(min(max(CLAIM_TTL_SECONDS // 3, 1), 300))
 _SEPARATORS = "/\\"
@@ -171,14 +166,6 @@ def _emit_skipped(emit: Emitter, entity: str, reports: list[dict[str, Any]]) -> 
         )
 
 
-def marker(entity: EntityConfig, file: InputFile, acquired_at: str) -> str:
-    """The name of the first accepted part of `file` under a claim taken at `acquired_at`, its commit marker.
-
-    A takeover keeps the claim's `acquired_at`, so a retry derives the dead run's name; a fresh claim gives a new one.
-    """
-    return keyed_part(f"{input_hash(entity, [file])}:{acquired_at}", 0, "parquet")
-
-
 class Incremental:
     """Claims the entity's inputs, renews the claims while it runs, then promotes or releases them."""
 
@@ -248,29 +235,20 @@ class Incremental:
         return got.pending, reports
 
     def skip_committed(
-        self, table: "Table | DeltaTable | None", pending: list[InputFile], emit: Emitter
+        self, find: Callable[[str, datetime | None], bool | None], pending: list[InputFile], emit: Emitter
     ) -> list[dict[str, Any]]:
         """Retry guard (append): the reports of the pending inputs a dead run already committed, before any is read.
 
         `file` mode re-derives each dead run's batch from its expired claims (by `run_id`, with their size and mtime),
         so a retry that also holds new inputs still matches; it looks back to that run's claim. Of that batch it skips
         only the inputs whose size and mtime are still the claim's. Other modes match the whole set.
+        `find` looks for an input hash in the target, back to a time; None when it cannot tell.
         """
         e = self.entity
-        if table is None or not pending or self.full_refresh:
+        if not pending or self.full_refresh:
             return []
-        find: Callable[..., bool | None]  # by table kind
-        if e.sink.accepted.format == "delta":
-            from floe.delta.guard import (
-                committed as find,  # lazy: a table exists only with the delta extra
-            )
-        else:
-            from floe.iceberg.write import (
-                find_committed as find,  # lazy: a table exists only with the iceberg extra
-            )
-
         if e.incremental_mode != "file":
-            done = pending if find(table, input_hash(e, pending)) else []
+            done = pending if find(input_hash(e, pending), None) else []
             return self._skipped(done, emit)
         ours = {f.source_uri for f in pending}
         runs: dict[str, dict[str, Claim]] = {}
@@ -282,7 +260,7 @@ class Incremental:
                 continue  # new inputs, or a reload after `floe state reset`
             since = min(datetime.fromisoformat(c.acquired_at) for c in claims.values())
             batch = [InputFile(u, "", "", c.size, c.mtime) for u, c in claims.items()]
-            found = find(table, input_hash(e, batch), since)
+            found = find(input_hash(e, batch), since)
             # fail closed; `run_entity` releases, which puts the dead runs' claims back so the next run fails too
             if found is None:
                 raise FloeRunError(
@@ -293,38 +271,22 @@ class Incremental:
                 )
             if found:
                 committed |= claims.keys() & ours
-        # a file replaced since the dead run's claim is read again, as `skip_published` does
+        # a file replaced since the dead run's claim is read again
         done = [
             f
             for f in pending
             if f.source_uri in committed
             and ((c := self.expired[f.source_uri]).size, c.mtime) == (f.source_size, f.source_mtime)
         ]
-        return self._settle(done, emit)
+        return self.settle(done, emit)
 
-    def skip_published(self, pending: list[InputFile], parts: list[str], emit: Emitter) -> list[dict[str, Any]]:
-        """Retry guard (Parquet append, unique keys, `file` mode): the reports of the pending inputs whose marker
-        part a dead run published, before any is read; `parts` is the accepted output's listing.
-
-        A file's marker is published after its other parts, so a listed one means the whole file is there.
-        """
-        names = {u.rpartition("/")[2] for u in parts}
-        done = [
-            f
-            for f in pending
-            if (c := self.expired.get(f.source_uri))
-            and (c.size, c.mtime) == (f.source_size, f.source_mtime)
-            and marker(self.entity, f, c.acquired_at) in names
-        ]
-        return self._settle(done, emit)
-
-    def markers(self, pending: list[InputFile]) -> list[str]:
-        """The marker part name of each pending input, from this run's claim on it."""
+    def acquired_at(self, pending: list[InputFile]) -> list[str]:
+        """When this run's claim on each pending input was taken."""
         claims = self.claimed.state.claims if self.claimed else {}
-        return [marker(self.entity, f, claims[f.source_uri].acquired_at) for f in pending]
+        return [claims[f.source_uri].acquired_at for f in pending]
 
     def claimed_ms(self, pending: list[InputFile]) -> int | None:
-        """The oldest claim of `pending` in epoch ms, the version of a Delta commit's `txn`; None without claims."""
+        """The oldest claim of `pending` in epoch ms; None without claims."""
         claims = self.claimed.state.claims if self.claimed else {}
         at = [datetime.fromisoformat(c.acquired_at) for f in pending if (c := claims.get(f.source_uri))]
         return int(min(at).timestamp() * 1000) if at else None
@@ -343,7 +305,8 @@ class Incremental:
                 code="run_state_conflict",
             )
 
-    def _settle(self, done: list[InputFile], emit: Emitter) -> list[dict[str, Any]]:
+    def settle(self, done: list[InputFile], emit: Emitter) -> list[dict[str, Any]]:
+        """Promote the inputs a dead run already committed; returns their skipped reports."""
         # promote now, so a later failure of the other inputs can't release them
         if done and self.claimed:
             promote(
