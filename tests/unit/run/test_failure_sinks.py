@@ -60,7 +60,7 @@ def test_a_failed_accepted_write_after_the_rejected_one_is_unknown(
         list(frames)
         raise RuntimeError("boom")
 
-    monkeypatch.setattr(sys.modules["floe.run.entity"], "write_accepted", drain_then_fail)
+    monkeypatch.setattr(sys.modules["floe.run.sinks"], "write_accepted", drain_then_fail)
     assert fail_run(tmp_path)["sinks"] == {"rejected": "committed", "accepted": "unknown"}
 
 

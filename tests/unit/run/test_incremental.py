@@ -15,6 +15,7 @@ from floe.run import entity as entity_module  # `floe.run` is the public functio
 from floe.run import incremental as incremental_module
 from floe.run import prepare as prepare_module
 from floe.run import run
+from floe.run import sinks as sinks_module
 from floe.run.entity import EntityRun, run_entity
 from floe.run.events import Emitter
 from floe.run.incremental import Incremental
@@ -279,7 +280,7 @@ def test_a_failed_parquet_write_leaves_the_input_unarchived(tmp_path: Path, monk
     def boom(*_: Any) -> None:
         raise FloeRunError("commit failed")
 
-    monkeypatch.setattr(entity_module, "write_accepted", boom)
+    monkeypatch.setattr(sinks_module, "write_accepted", boom)
     with pytest.raises(FloeRunError, match="commit failed"):
         go(parse_config(config).entities[0], tmp_path, "r1")
     assert (tmp_path / "in/orders.csv").exists()
