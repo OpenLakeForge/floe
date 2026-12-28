@@ -1,6 +1,7 @@
 """Each check resolves its own severity; the most severe failure decides the row and the file."""
 
 import json
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -161,8 +162,8 @@ def test_a_warn_merge_key_duplicate_is_still_forced_out(tmp_path: Path, monkeypa
     e = entity(tmp_path, rows, policy={"rule_severity": {"unique": "warn"}})
 
     def merging(plan: file_module.Plan, *args: Any) -> Any:
-        plan.merge_key = "id"  # what a merge sink sets; a Parquet sink cannot merge
-        return file_module.run_file(plan, *args)
+        # what a merge sink sets; a Parquet sink cannot merge
+        return file_module.run_file(replace(plan, merge_key="id"), *args)
 
     monkeypatch.setattr(entity_module, "run_file", merging)
     f = run_entity(e, tmp_path, "0.3").report["files"][0]

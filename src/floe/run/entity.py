@@ -109,7 +109,7 @@ def _subdir(plan: Plan, file: InputFile) -> str:
     return file.source_uri.removeprefix(f"{plan.root}/").rpartition("/")[0] if plan.root else ""
 
 
-def _write_mtime_index(plan: Plan) -> None:
+def _write_mtime_index(plan: Plan, files: list[InputFile]) -> None:
     """A full refresh of a partitioned archive orders a day's batches by these (see `write_source_mtime_index`)."""
     if plan.archive is None or plan.entity.source.partitioning is None:
         return
@@ -117,7 +117,7 @@ def _write_mtime_index(plan: Plan) -> None:
     name = plan.entity.name
     mtimes = {
         archive_relative(name, _subdir(plan, f), f, plan.run_id).removeprefix(f"{name}/"): f.source_mtime
-        for f in plan.to_archive
+        for f in files
         if f.source_mtime and not f.source_uri.startswith(f"{base}/")
     }
     write_source_mtime_index(client, base, name, plan.run_id, mtimes)
@@ -141,7 +141,13 @@ def _archive(plan: Plan, file: InputFile) -> str | None:
 
 
 def _key_cache(
-    plan: Plan, client: StorageClient, base: str, temp: Path, parts: list[str] | None, delta: Any = False
+    plan: Plan,
+    unique: list[list[str]],
+    client: StorageClient,
+    base: str,
+    temp: Path,
+    parts: list[str] | None,
+    delta: Any = False,
 ) -> pl.LazyFrame | None:
     """Append mode: the key columns of the target's existing data, written once to local disk.
 
@@ -154,13 +160,13 @@ def _key_cache(
         if delta is not None:
             from floe.delta.unique import cache_table_keys as cache_delta_keys
 
-            cache_delta_keys(delta, plan.tracker.keys, plan.out_map, cache / "table.parquet")
+            cache_delta_keys(delta, unique, plan.out_map, cache / "table.parquet")
     elif plan.table is not None:
         from floe.iceberg.unique import cache_table_keys
 
-        cache_table_keys(plan.table, plan.tracker.keys, plan.out_map, cache / "table.parquet")
+        cache_table_keys(plan.table, unique, plan.out_map, cache / "table.parquet")
     else:
-        columns = sorted({plan.out_map.get(n, n) for k in plan.tracker.keys for n in k})  # the sink holds output names
+        columns = sorted({plan.out_map.get(n, n) for k in unique for n in k})  # the sink holds output names
         parts = part_uris(client, base.rstrip("/"), "parquet") if parts is None else parts
         for i, uri in enumerate(parts):
             part = uri.removeprefix("local://")
@@ -250,7 +256,8 @@ def _run_entity(  # noqa: C901, PLR0915 -- older than the limit, see #1679
     sinks: dict[str, str] | None,
 ) -> EntityRun:
     prepared = prepare(entity, config_dir, formatter, storages, catalogs, emit.run_id, inc.full_refresh, sinks)
-    plan, configured, target = prepared.plan, prepared.configured, prepared.target
+    plan, progress = prepared.plan, prepared.progress
+    configured, target = prepared.configured, prepared.target
     entity, sink, names, columns = plan.entity, plan.entity.sink, plan.names, plan.entity.schema_.columns
     source_uri, client = prepared.source_uri, prepared.client
     base, accepted, accepted_client = prepared.base, prepared.accepted, prepared.accepted_client
@@ -266,7 +273,7 @@ def _run_entity(  # noqa: C901, PLR0915 -- older than the limit, see #1679
             else list_source(entity, config_dir, storages, source_uri, client, inc.full_refresh)
         )
 
-    with timed(plan.spent, "list_ms") if listed is None else nullcontext():
+    with timed(progress.spent, "list_ms") if listed is None else nullcontext():
         inputs = source()
     if inputs.warning:
         emit("log", log_level="warn", code=None, message=inputs.warning, entity=entity.name, input=None)
@@ -275,7 +282,7 @@ def _run_entity(  # noqa: C901, PLR0915 -- older than the limit, see #1679
         inc.advance = partial(advance, *dated)
         inc.dated = partial(partition_date, *dated)
     archive = plan.archive  # a full refresh lists it too
-    plan.derived = _derived(entity, source_uri, archive and archive[0], inputs.files)
+    plan = replace(plan, derived=_derived(entity, source_uri, archive and archive[0], inputs.files))
     refuse_overlaps(prepared, inputs.files)  # before the claim, so a refusal leaves nothing to release
     # stable across runs of one config: both are resolved and normalised
     if entity.incremental_mode == "file":
@@ -290,7 +297,7 @@ def _run_entity(  # noqa: C901, PLR0915 -- older than the limit, see #1679
         target is None
         and not delta
         and sink.write_mode == "append"
-        and plan.tracker.keys
+        and progress.tracker.keys
         and entity.incremental_mode == "file"
     )
     # listed once, for the guard and the unique-key seed
@@ -307,10 +314,10 @@ def _run_entity(  # noqa: C901, PLR0915 -- older than the limit, see #1679
         files += done
         skip = {r["input_file"] for r in done}
         # `archive` mode: the archive is the marker
-        plan.to_archive += [f for f in pending if f.source_uri in skip]
+        progress.to_archive += [f for f in pending if f.source_uri in skip]
         pending = [f for f in pending if f.source_uri not in skip]
     if pending:
-        plan.sinks["input_hash"] = input_hash(entity, pending)  # `run.failure.json` names the claim
+        progress.sinks["input_hash"] = input_hash(entity, pending)  # `run.failure.json` names the claim
     # the snapshot's fingerprint names only the files it holds in full, never an aborted batch
     complete: list[InputFile] = []
     skipped = len(files)
@@ -337,25 +344,31 @@ def _run_entity(  # noqa: C901, PLR0915 -- older than the limit, see #1679
                 if (
                     pending
                     and sink.write_mode == "append"
-                    and plan.tracker.keys
+                    and progress.tracker.keys
                     and (target is None or plan.table is not None)
                 ):
-                    plan.history = _key_cache(
-                        plan, accepted_client, base, Path(temp_dir), published, guarded if delta else False
+                    progress.history = _key_cache(
+                        plan,
+                        progress.tracker.keys,
+                        accepted_client,
+                        base,
+                        Path(temp_dir),
+                        published,
+                        guarded if delta else False,
                     )
                 for f in queue:
                     emit("file_started", entity=entity.name, input=f.source_uri)
                     timer = time.monotonic()
-                    with timed(plan.spent, "download_wait_ms"):
+                    with timed(progress.spent, "download_wait_ms"):
                         local = next(inputs)
-                    rejecting = plan.spent.get("rejected_write_ms", 0.0)
+                    rejecting = progress.spent.get("rejected_write_ms", 0.0)
                     parsing = time.monotonic()
-                    report, kept = run_file(plan, f, local.local_path, Path(temp_dir))
-                    plan.spent["read_validate_ms"] = (
-                        plan.spent.get("read_validate_ms", 0.0)
+                    report, kept = run_file(plan, progress, f, local.local_path, Path(temp_dir))
+                    progress.spent["read_validate_ms"] = (
+                        progress.spent.get("read_validate_ms", 0.0)
                         + time.monotonic()
                         - parsing
-                        - (plan.spent.get("rejected_write_ms", 0.0) - rejecting)
+                        - (progress.spent.get("rejected_write_ms", 0.0) - rejecting)
                     )
                     if local.is_ephemeral:
                         local.local_path.unlink()
@@ -380,31 +393,31 @@ def _run_entity(  # noqa: C901, PLR0915 -- older than the limit, see #1679
                 if (
                     inc.full_refresh
                     and configured.sink.write_mode == "merge_scd1"
-                    and plan.forced
+                    and progress.forced
                     and not any(r["accepted_count"] or r["status"] == "aborted" for r in files[skipped:])
                 ):
                     raise FloeRunError(
-                        f"{who} full refresh forced out all {plan.forced} rows (merge key duplicates or nulls): the accepted table was not changed",
+                        f"{who} full refresh forced out all {progress.forced} rows (merge key duplicates or nulls): the accepted table was not changed",
                         code="run_invalid_input",
                     )
                 inc.fence(pending)  # every input is read and nothing is committed yet
                 # before the accepted commit; a retry that rejects the same rows of the same files skips it
-                if plan.rejected_spills:
+                if progress.rejected_spills:
                     assert plan.rejected_table is not None
                     frames = (
                         output(plan, unspill(p)).with_columns(source_columns(plan, uri))
-                        for p, uri in plan.rejected_spills
+                        for p, uri in progress.rejected_spills
                     )
                     from floe.iceberg.sink import write_rejected_iceberg
 
-                    with sink_write(plan, "rejected", "rejected_write_ms"):
+                    with sink_write(progress, "rejected", "rejected_write_ms"):
                         write_rejected_iceberg(
                             entity,
                             plan.rejected_table,
                             frames,
                             [plan.out_map.get(n, n) for n in names],
                             emit.run_id,
-                            _rejected_hash(plan.rejected_spills, input_hash(entity, complete)),
+                            _rejected_hash(progress.rejected_spills, input_hash(entity, complete)),
                         )
         except Exception as err:
             # the sinks wrap what they read; this error reaches the caller as it is
@@ -428,10 +441,10 @@ def _run_entity(  # noqa: C901, PLR0915 -- older than the limit, see #1679
         if pending and (peeked or sink.write_mode == "overwrite") and not aborted_empty:
             frames = chain(
                 _drain(peeked) if peeked else [output(plan, empty)],  # nothing is written when every input was skipped
-                _pulled(stream, plan.spent),
+                _pulled(stream, progress.spent),
             )
             sink_started = time.monotonic()
-            plan.sinks["accepted"] = "unknown"
+            progress.sinks["accepted"] = "unknown"
             inc.writing = True
             if delta:
                 from floe.delta.sink import write_delta
@@ -454,8 +467,8 @@ def _run_entity(  # noqa: C901, PLR0915 -- older than the limit, see #1679
                     files[:] = [r for r in files if r["input_file"] not in done] + [
                         skipped_report(u, "already_committed") for u in sorted(done)
                     ]
-                    queued = {f.source_uri for f in plan.to_archive}
-                    plan.to_archive += [f for f in pending if f.source_uri not in queued]
+                    queued = {f.source_uri for f in progress.to_archive}
+                    progress.to_archive += [f for f in pending if f.source_uri not in queued]
             elif target is None:
                 write = write_accepted(
                     frames,
@@ -490,8 +503,8 @@ def _run_entity(  # noqa: C901, PLR0915 -- older than the limit, see #1679
                         for r in files
                     ]
             # the sink's time between pulls: the writes, and the Iceberg commit after the last one
-            plan.spent["accepted_write_ms"] = time.monotonic() - sink_started - plan.spent.pop("pulled", 0.0)
-            plan.sinks["accepted"] = "committed"
+            progress.spent["accepted_write_ms"] = time.monotonic() - sink_started - progress.spent.pop("pulled", 0.0)
+            progress.sinks["accepted"] = "committed"
         else:
             write = AcceptedWrite(0, [], 0, 0.0, 0)
     except Exception:
@@ -509,7 +522,7 @@ def _run_entity(  # noqa: C901, PLR0915 -- older than the limit, see #1679
         registered = register_unity(entity, catalogs, base, accepted)
     if latest_first:  # the report lists the files in file order
         files[skipped:] = files[skipped:][::-1]
-    files[skipped:] = sorted(files[skipped:], key=lambda r: r["input_file"] not in plan.prechecked)
+    files[skipped:] = sorted(files[skipped:], key=lambda r: r["input_file"] not in progress.prechecked)
     if not aborted_empty:  # nothing was written, so a full refresh's release restores the claims it replaced
         inc.committed = files  # from here on a failure promotes the written files
     # archive only once the sink committed, so a failed commit leaves the inputs in the source
@@ -521,12 +534,12 @@ def _run_entity(  # noqa: C901, PLR0915 -- older than the limit, see #1679
             r["reprocessed"] = {"size": old.size, "mtime": old.mtime, "processed_at": old.processed_at}
     by_uri = {r["input_file"]: r for r in files}
     order = {f.source_uri: i for i, f in enumerate(inputs.files)}
-    _write_mtime_index(plan)
+    _write_mtime_index(plan, progress.to_archive)
     # oldest first, so a partial archive leaves the newest batch pending, never only an older one
-    for f in sorted(plan.to_archive, key=lambda f: order[f.source_uri]) if latest_first else plan.to_archive:
-        with timed(plan.spent, "archive_ms") if plan.archive else nullcontext():
+    for f in sorted(progress.to_archive, key=lambda f: order[f.source_uri]) if latest_first else progress.to_archive:
+        with timed(progress.spent, "archive_ms") if plan.archive else nullcontext():
             by_uri[f.source_uri]["output"]["archived_path"] = _archive(plan, f)
-    unique = [_report_names(r, key, runtime) for r, key in zip(plan.tracker.results(), keys, strict=True)]
+    unique = [_report_names(r, key, runtime) for r, key in zip(progress.tracker.results(), keys, strict=True)]
     report = build_report(
         entity,
         spec_version,
@@ -543,5 +556,5 @@ def _run_entity(  # noqa: C901, PLR0915 -- older than the limit, see #1679
         added_columns=added,
     )
     report["accepted_output"] |= registered
-    report["timings_ms"] = {k: int(plan.spent[k] * 1000) if k in plan.spent else None for k in PHASES}
+    report["timings_ms"] = {k: int(progress.spent[k] * 1000) if k in progress.spent else None for k in PHASES}
     return EntityRun(report, entity_outcome(report)[0] == "aborted")
