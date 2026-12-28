@@ -12,6 +12,8 @@ Select the schema for the document you are editing:
 
 Each schema is self-contained: its `$ref` values point to its own `$defs`.
 There is no shared config schema or version directory to copy alongside it.
+A definition that several schemas need is copied into each. Edit it in `project.schema.yaml`,
+then run `uv run python scripts/sync_schemas.py` to update the others; a test fails if a copy differs.
 
 Config fields follow the models in `src/floe/config/` (`types.py`, `project.py`,
 `storage.py`). The YAML parser supplies the wire names and authoring-only fields: `ref`, named
