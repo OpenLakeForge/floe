@@ -23,11 +23,11 @@ PREFIX = {
 
 
 def _sites(path: Path) -> list[tuple[int, str, ast.Call]]:
-    """Every `Floe…Error(...)` and `NoInputsError(...)` call, and every `_fail(...)` call in config/validate.py (it builds a FloeConfigError)."""
+    """Every `Floe…Error(...)` and `NoInputsError(...)` call, and every `fail(...)` call in config/validate/ (it builds a FloeConfigError)."""
     rel = path.relative_to(SRC).as_posix()
     out: list[tuple[int, str, ast.Call]] = []
     tree = ast.parse(path.read_text(encoding="utf-8"))
-    # A helper that takes `code` forwards it; its callers are the sites (`_fail`, `_pii_error`).
+    # A helper that takes `code` forwards it; its callers are the sites (`fail`, `_pii_error`).
     forwarded = {
         id(inner)
         for fn in ast.walk(tree)
@@ -41,7 +41,7 @@ def _sites(path: Path) -> list[tuple[int, str, ast.Call]]:
                 continue
             if re.fullmatch(r"(Floe\w*|NoInputs)Error", name):
                 out.append((node.lineno, name, node))
-            elif name in ("_fail", "_pii_error") and rel == "config/validate.py":
+            elif name in ("fail", "_pii_error") and rel.startswith("config/validate/"):
                 out.append((node.lineno, "FloeConfigError", node))
     return out
 

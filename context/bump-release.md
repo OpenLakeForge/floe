@@ -27,7 +27,7 @@ A minor that adds an error code or a public name also adds it to `tests/unit/tes
 
 The Floe major.minor is also a contract version (D21, D22):
 - a config's `version:` is the minimum Floe version it targets; Floe accepts any version up to
-  its own major.minor (`FLOE_VERSION` in `src/floe/config/validate.py`, derived from the package
+  its own major.minor (`FLOE_VERSION` in `src/floe/config/validate/__init__.py`, derived from the package
   version);
 - the manifest `spec_version` is the major.minor that generated it.
 

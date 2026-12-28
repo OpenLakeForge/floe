@@ -17,7 +17,7 @@ from floe.config.types import (
     PredicateCondition,
     max_level,
 )
-from floe.config.validate import _level_source  # pyright: ignore[reportPrivateUsage] -- the scope this issue adds
+from floe.config.validate.common import level_source
 from floe.errors import FloeConfigError
 
 CONFORMANCE = Path(__file__).parents[3] / "conformance"
@@ -127,4 +127,4 @@ def test_an_unknown_column_or_a_bad_literal_raises(keys: dict[str, Any], message
 def test_a_predicate_severity_counts_in_max_level_and_names_its_scope() -> None:
     entity = _entity(_check(name="big", left="amount", op="lt", value=9, severity="abort"), severity="warn")
     assert max_level(entity) == "abort"
-    assert _level_source(entity, ("abort",)) == "schema.checks[name=big].severity=abort"
+    assert level_source(entity, ("abort",)) == "schema.checks[name=big].severity=abort"
