@@ -10,11 +10,13 @@ from pydantic import BaseModel, SecretStr
 from floe._version import __version__
 from floe.checks.cast import column_dtype, decimal_type
 from floe.checks.normalize import (
+    canonical,
     normalize_name,
     output_column_mapping,
     output_names,
     resolve_strategy,
     source_names,
+    written_strategy,
 )
 from floe.checks.values import literal
 from floe.config.project import (
@@ -79,17 +81,12 @@ SCD2_DEFAULTS = {
 }
 _VALUE_KEYS = {"min", "max", "allowed_values", "pattern", "min_length", "max_length"}
 # Same normalisation as `checks/cast.py`, so every accepted type casts.
-_TYPE_NAMES = {
+TYPE_NAMES = {
     *("string", "str", "text", "boolean", "bool", "datetime", "timestamp", "date"),
     *("number", "float", "float32", "float64", "double", "int"),
     *("int8", "int16", "int32", "int64", "integer", "long"),
     *("uint8", "uint16", "uint32", "uint64"),
 }
-
-
-def _canonical(value: str) -> str:
-    # no trim; the run-time paths never trimmed.
-    return value.lower().replace("-", "").replace("_", "")
 
 
 def _fail(entity: EntityConfig, message: str, *, code: ErrorCode) -> FloeConfigError:
@@ -126,7 +123,7 @@ def _check_column_rules(entity: EntityConfig) -> None:
         for rule, bad, why in (
             (
                 "cast_error",
-                _canonical(column.column_type) in ("string", "str", "text"),
+                canonical(column.column_type) in ("string", "str", "text"),
                 "a string column has no cast check",
             ),
             (
@@ -212,8 +209,8 @@ def _condition(entity: EntityConfig, c: PredicateCondition, where: str, types: d
     if (c.right is not None) + (c.value is not None) != (0 if unary else 1):
         need = "takes neither right nor value" if unary else "needs exactly one of right or value"
         raise _fail(entity, f"{where} {need} for op={c.op}", code="config_conflict")
-    kind = _KINDS.get(_canonical(types[c.left]), "number")
-    other = None if c.right is None else _KINDS.get(_canonical(types[c.right]), "number")
+    kind = _KINDS.get(canonical(types[c.left]), "number")
+    other = None if c.right is None else _KINDS.get(canonical(types[c.right]), "number")
     if other is not None and other != kind:
         raise _fail(entity, f"{where} compares {c.left} ({kind}) with {c.right} ({other})", code="config_conflict")
     if c.op in ("lt", "le", "gt", "ge") and kind in ("string", "boolean"):
@@ -386,9 +383,8 @@ def _check_merge(entity: EntityConfig) -> None:
             "sink.accepted.merge.scd2 is only supported with sink.write_mode=merge_scd2",
             code="config_conflict",
         )
-    nc = entity.schema_.normalize_columns  # raw strategy: an unsupported one is validate_schema's error
-    strategy = (nc.strategy or "snake_case") if nc and nc.enabled else None
-    names = set(output_names(entity.schema_.columns, strategy))
+    # as written: an unsupported strategy is validate_schema's error
+    names = set(output_names(entity.schema_.columns, written_strategy(entity.schema_)))
     resolved = {
         field: (default if (v := getattr(merge.scd2, field)) is None else v).strip()
         for field, default in SCD2_DEFAULTS.items()
@@ -702,8 +698,7 @@ def _check_sink(entity: EntityConfig, config: RootConfig) -> None:  # noqa: C901
             code="config_invalid_value",
         )
     if sink.rejected is not None:  # the rejected output appends its own __floe_* columns
-        nc, columns = entity.schema_.normalize_columns, entity.schema_.columns
-        strategy = (nc.strategy or "snake_case") if nc and nc.enabled else None
+        columns, strategy = entity.schema_.columns, written_strategy(entity.schema_)
         for index, (column, out) in enumerate(zip(columns, output_names(columns, strategy), strict=True)):
             if out.startswith("__floe_"):  # the output name, after normalize_columns
                 shown = column.name if out == column.name else f"{column.name} normalizes to {out}, which"
@@ -755,7 +750,7 @@ def validate_schema(entity: EntityConfig, version: str) -> None:
             code="config_invalid_value",
         )
     strategy = schema.normalize_columns and schema.normalize_columns.strategy
-    if strategy is not None and _canonical(strategy) not in {_canonical(s) for s in NORMALIZE_STRATEGIES}:
+    if strategy is not None and canonical(strategy) not in {canonical(s) for s in NORMALIZE_STRATEGIES}:
         raise _fail(
             entity,
             f"schema.normalize_columns.strategy={strategy} is unsupported (allowed: {', '.join(NORMALIZE_STRATEGIES)})",
@@ -780,7 +775,7 @@ def validate_schema(entity: EntityConfig, version: str) -> None:
                     code="config_invalid_value",
                 )
     for index, column in enumerate(inputs):
-        kind = _canonical(column.column_type)
+        kind = canonical(column.column_type)
         try:
             exact = decimal_type(column.column_type)
         except ValueError as err:
@@ -796,7 +791,7 @@ def validate_schema(entity: EntityConfig, version: str) -> None:
                 "e.g. decimal(19,2); use float64 for approximate numbers",
                 code="config_invalid_value",
             )
-        if exact is None and kind not in _TYPE_NAMES:
+        if exact is None and kind not in TYPE_NAMES:
             raise _fail(
                 entity,
                 f"schema.columns[{index}].type={column.column_type} is unsupported "
@@ -870,7 +865,7 @@ def _check_source(entity: EntityConfig, config: RootConfig) -> None:  # noqa: C9
         separator, encoding = options.separator or "", options.encoding or "utf8"
         if len(separator.encode()) != 1:
             raise _fail(entity, f"separator must be a single byte, got {separator!r}", code="config_invalid_value")
-        if _canonical(encoding) not in ("utf8", "lossyutf8"):
+        if canonical(encoding) not in ("utf8", "lossyutf8"):
             raise _fail(entity, f"unsupported encoding: {encoding}", code="config_invalid_value")
 
 
@@ -892,8 +887,7 @@ def _check_source_partitioning(entity: EntityConfig) -> None:
     if not {"yyyy", "MM", "dd"} <= set(tokens):
         raise _fail(entity, f"{pattern} must contain {{yyyy}}, {{MM}} and {{dd}}", code="config_invalid_value")
     # also the names after normalize_columns (the input names and the output names)
-    nc, columns = entity.schema_.normalize_columns, entity.schema_.columns
-    strategy = (nc.strategy or "snake_case") if nc and nc.enabled else None
+    columns, strategy = entity.schema_.columns, written_strategy(entity.schema_)
     names = {c.name for c in columns} | set(output_names(columns, strategy))
     inputs = {normalize_name(c.source or c.name, strategy) for c in columns}
     for field, name in (("date_column", p.date_column), ("batch_column", p.batch_column)):
@@ -991,7 +985,7 @@ def _check_pii(entity: EntityConfig) -> None:  # noqa: C901 -- older than the li
                 code="config_not_supported",
             )
         declared = columns[name]
-        if strategy in ("hash", "redact", "mask") and _canonical(declared.column_type) not in ("string", "str", "text"):
+        if strategy in ("hash", "redact", "mask") and canonical(declared.column_type) not in ("string", "str", "text"):
             raise _pii_error(
                 entity,
                 name,

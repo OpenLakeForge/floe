@@ -1,6 +1,6 @@
 from typing import NamedTuple
 
-from floe.checks.normalize import resolve_strategy
+from floe.checks.normalize import resolve_strategy, written_strategy
 from floe.config.types import EntityConfig
 
 
@@ -29,10 +29,8 @@ def contract_overrides(entity: EntityConfig) -> list[Override]:
                 "files missing a contracted column are accepted, the column is filled with NULL",
             )
         )
-    strategy = resolve_strategy(entity.schema_)
-    if strategy not in (None, "none"):
-        normalize = entity.schema_.normalize_columns
-        strategy = (normalize and normalize.strategy) or "snake_case"
+    strategy = written_strategy(entity.schema_)
+    if strategy and resolve_strategy(entity.schema_) != "none":
         found.append(
             Override(
                 "schema.normalize_columns",

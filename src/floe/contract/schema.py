@@ -6,7 +6,8 @@ Pure: no I/O. Problems are appended to `errors`, each with its Excel cell.
 from typing import Any
 
 from floe.checks.cast import decimal_type
-from floe.config.validate import _TYPE_NAMES, _canonical  # type: ignore[reportPrivateUsage]  # one type list, not two
+from floe.checks.normalize import canonical
+from floe.config.validate import TYPE_NAMES
 from floe.contract.workbook import ColumnRow, TableRow
 
 
@@ -15,14 +16,14 @@ def _text(value: str | None) -> str | None:
 
 
 def _type_error(column: ColumnRow) -> str | None:
-    kind = _canonical(column.target_type)
+    kind = canonical(column.target_type)
     try:
         exact = decimal_type(column.target_type)
     except ValueError as err:
         return f"is invalid: {err}"
     if kind == "decimal":
         return "needs a precision and scale, e.g. decimal(18,2)"
-    if exact is None and kind not in _TYPE_NAMES:
+    if exact is None and kind not in TYPE_NAMES:
         return "is not a Floe type"
     return None
 

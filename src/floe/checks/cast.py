@@ -6,6 +6,8 @@ from functools import cache
 
 import polars as pl
 
+from floe.checks.normalize import canonical
+
 CAST_ERROR_MESSAGE = "invalid value for target type"
 
 _DTYPES: dict[str, pl.DataType] = {
@@ -35,7 +37,7 @@ def decimal_type(column_type: str) -> pl.Decimal | None:
 
     Raises ValueError for a precision outside 1..38 or a scale outside 0..precision.
     """
-    # matched on the declared type: `_canonical` would drop the sign of `decimal(4,-2)`
+    # matched on the declared type: `canonical` would drop the sign of `decimal(4,-2)`
     if not (m := _DECIMAL.fullmatch(column_type.lower())):
         return None
     precision, scale = int(m[1]), int(m[2])
@@ -128,7 +130,7 @@ def cast_column(
     """
     raw = pl.col(name)
     native = dtype != pl.String
-    kind = column_type.lower().replace("-", "").replace("_", "")
+    kind = canonical(column_type)
     if kind in ("string", "str", "text"):
         text = raw.cast(pl.String) if native else raw
         if native and dtype.is_float():  # the text form is 1e20, Polars writes 1e+20

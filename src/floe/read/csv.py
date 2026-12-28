@@ -10,6 +10,7 @@ from typing import Literal
 
 import polars as pl
 
+from floe.checks.normalize import canonical
 from floe.config.types import SourceOptions
 from floe.errors import FloeConfigError, FloeIoError
 from floe.read.chunk import Chunk
@@ -58,7 +59,7 @@ def _scan_args(options: SourceOptions) -> _Args:
             code="config_invalid_value",
         )
     raw = "utf8" if options.encoding is None else options.encoding
-    encoding = _ENCODINGS.get(raw.lower().replace("-", "").replace("_", ""))
+    encoding = _ENCODINGS.get(canonical(raw))
     if encoding is None:
         raise FloeConfigError(f"unsupported encoding: {raw}", code="config_invalid_value")
     return _Args(separator, encoding, options.null_values or None, options.header is not False)
