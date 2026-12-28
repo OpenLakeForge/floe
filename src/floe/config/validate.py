@@ -1,6 +1,8 @@
 """Entity validation, ported from `config/validate.rs` (`validate_sink`, `validate_schema` and their helpers)."""
 
 import re
+from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 from typing import cast
 
@@ -26,6 +28,7 @@ from floe.config.project import (
     config_version,
     validate_domains,
 )
+from floe.config.storage import CatalogDefinition, CatalogsConfig, StorageDefinition, StoragesConfig
 from floe.config.types import (
     BUILTIN_RULES,
     NO_ICEBERG,
@@ -51,7 +54,8 @@ FLOE_VERSION = config_version(".".join(__version__.split(".")[:2]))
 MAX_JSON_COLUMNS = 1024
 CAST_MODES = ("strict", "coerce")
 SOURCE_FORMATS = ("csv", "tsv", "parquet", "json", "orc", "avro", "xlsx", "xml")
-STORAGE_TYPES = ("local", "s3", "adls", "gcs")
+# the fields each storage type requires
+STORAGE_FIELDS = {"local": (), "s3": ("bucket", "region"), "adls": ("account", "container"), "gcs": ("bucket",)}
 NORMALIZE_STRATEGIES = ("snake_case", "lower", "camel_case", "none")
 MISMATCH_MISSING = ("reject_file", "fill_nulls")
 MISMATCH_EXTRA = ("reject_file", "ignore")
@@ -1104,93 +1108,78 @@ def _check_placeholders(config: RootConfig) -> None:
             )
 
 
-def _check_storages(config: RootConfig) -> None:  # noqa: C901 -- older than the limit, see #1679
-    storages, catalogs = config.storages, config.catalogs
+def _add_name(name: str, names: set[str], ctx: str) -> None:
+    if name in names:
+        raise FloeConfigError(f"{ctx}.definitions name={name} is duplicated", code="config_duplicate")
+    names.add(name)
+
+
+def _check_default(default: str | None, names: set[str], ctx: str) -> None:
+    if not names:
+        raise FloeConfigError(f"{ctx}.definitions must not be empty", code="config_invalid_value")
+    if default is not None and default not in names:
+        raise FloeConfigError(f"{ctx}.default={default} does not match any definition", code="config_unknown_reference")
+
+
+def check_catalogs(catalogs: CatalogsConfig, ctx: str, check: Callable[[CatalogDefinition], None]) -> None:
+    """The rules a config and a profile share; `ctx` starts the messages and `check` adds the caller's own."""
     names: set[str] = set()
-    if storages is not None:
-        if not storages.definitions:
-            raise FloeConfigError("storages.definitions must not be empty", code="config_invalid_value")
-        for d in storages.definitions:
-            if d.type not in STORAGE_TYPES:
-                raise FloeConfigError(
-                    f"storages.definitions name={d.name} type={d.type} is unsupported "
-                    f"(allowed: {', '.join(STORAGE_TYPES)})",
-                    code="config_invalid_value",
-                )
-            if d.type == "local" and d.prefix is not None:
-                raise FloeConfigError(
-                    f"storages.definitions name={d.name} prefix is not supported on local storage; put it in the path",
-                    code="config_invalid_value",
-                )
-            if d.type == "s3":
-                require("s3", "boto3", f"storages.definitions name={d.name} type=s3")
-            if d.type == "s3" and (d.bucket is None or d.region is None):
-                missing = "bucket" if d.bucket is None else "region"
-                raise FloeConfigError(
-                    f"storages.definitions name={d.name} requires {missing} for type s3",
-                    code="config_missing_key",
-                )
-            if d.type == "adls":
-                require("adls", "obstore", f"storages.definitions name={d.name} type=adls")
-                for field in ("account", "container"):
-                    if getattr(d, field) is None:
-                        raise FloeConfigError(
-                            f"storages.definitions name={d.name} requires {field} for type adls",
-                            code="config_missing_key",
-                        )
-            if d.type == "gcs":
-                require("gcs", "obstore", f"storages.definitions name={d.name} type=gcs")
-                if d.bucket is None:
-                    raise FloeConfigError(
-                        f"storages.definitions name={d.name} requires bucket for type gcs", code="config_missing_key"
-                    )
-            if d.name in names:
-                raise FloeConfigError(
-                    f"storages.definitions name={d.name} is duplicated",
-                    code="config_duplicate",
-                )
-            names.add(d.name)
-        if storages.default is None:
-            raise FloeConfigError("storages.default is required when storages is set", code="config_missing_key")
-        if storages.default not in names:
-            raise FloeConfigError(
-                f"storages.default={storages.default} does not match any definition",
-                code="config_unknown_reference",
-            )
-    if catalogs is None:
-        return
-    if not catalogs.definitions:
-        raise FloeConfigError("catalogs.definitions must not be empty", code="config_invalid_value")
-    seen: set[str] = set()
     for c in catalogs.definitions:
-        wh = c.warehouse_storage
-        if wh is not None:
-            if wh not in names:
-                raise FloeConfigError(
-                    f"catalogs.definitions name={c.name} warehouse_storage references unknown storage {wh}",
-                    code="config_unknown_reference",
-                )
-            kind = _storage_type(config, wh)
-            if c.type == "glue" and kind != "s3":
-                raise FloeConfigError(
-                    f"catalogs.definitions name={c.name} warehouse_storage must "
-                    f"reference s3 storage for glue catalog (got {kind})",
-                    code="config_conflict",
-                )
-            if kind not in ("s3", "gcs", "adls"):
-                raise FloeConfigError(
-                    f"catalogs.definitions name={c.name} warehouse_storage must "
-                    f"reference s3, gcs or adls storage for rest catalog (got {kind})",
-                    code="config_conflict",
-                )
-        if c.name in seen:
-            raise FloeConfigError(f"catalogs.definitions name={c.name} is duplicated", code="config_duplicate")
-        seen.add(c.name)
-    if catalogs.default is not None and catalogs.default not in seen:
+        check(c)
+        _add_name(c.name, names, ctx)
+    _check_default(catalogs.default, names, ctx)
+
+
+def check_storages(storages: StoragesConfig, ctx: str, check: Callable[[StorageDefinition], None]) -> None:
+    """The rules a config and a profile share; `ctx` starts the messages and `check` adds the caller's own."""
+    names: set[str] = set()
+    for d in storages.definitions:
+        who = f"{ctx}.definitions name={d.name}"
+        if d.type not in STORAGE_FIELDS:
+            raise FloeConfigError(
+                f"{who} type={d.type} is unsupported (allowed: {', '.join(STORAGE_FIELDS)})",
+                code="config_invalid_value",
+            )
+        if d.type == "local" and d.prefix is not None:
+            raise FloeConfigError(
+                f"{who} prefix is not supported on local storage; put it in the path", code="config_invalid_value"
+            )
+        check(d)
+        for field in STORAGE_FIELDS[d.type]:
+            if getattr(d, field) is None:
+                raise FloeConfigError(f"{who} requires {field} for type {d.type}", code="config_missing_key")
+        _add_name(d.name, names, ctx)
+    _check_default(storages.default, names, ctx)
+    if storages.default is None:
+        raise FloeConfigError(f"{ctx}.default is required when storages is set", code="config_missing_key")
+
+
+def _check_storage_extra(d: StorageDefinition) -> None:
+    if d.type != "local":
+        module = "boto3" if d.type == "s3" else "obstore"
+        require(d.type, module, f"storages.definitions name={d.name} type={d.type}")
+
+
+def _check_warehouse(config: RootConfig, c: CatalogDefinition) -> None:
+    storage, who = c.warehouse_storage, f"catalogs.definitions name={c.name} warehouse_storage"
+    if storage is None:
+        return
+    if storage not in {d.name for d in (config.storages.definitions if config.storages else [])}:
+        raise FloeConfigError(f"{who} references unknown storage {storage}", code="config_unknown_reference")
+    kind = _storage_type(config, storage)
+    if c.type == "glue" and kind != "s3":
+        raise FloeConfigError(f"{who} must reference s3 storage for glue catalog (got {kind})", code="config_conflict")
+    if kind not in ("s3", "gcs", "adls"):
         raise FloeConfigError(
-            f"catalogs.default={catalogs.default} does not match any definition",
-            code="config_unknown_reference",
+            f"{who} must reference s3, gcs or adls storage for rest catalog (got {kind})", code="config_conflict"
         )
+
+
+def _check_registries(config: RootConfig) -> None:
+    if config.storages is not None:
+        check_storages(config.storages, "storages", _check_storage_extra)
+    if config.catalogs is not None:
+        check_catalogs(config.catalogs, "catalogs", partial(_check_warehouse, config))
 
 
 def check_lineage(lineage: LineageConfig, ctx: str) -> None:
@@ -1247,7 +1236,7 @@ def validate_entities(config: RootConfig) -> None:
             "entities list is empty (at least one entity is required)",
             code="config_missing_key",
         )
-    _check_storages(config)
+    _check_registries(config)
     _check_report_lineage(config)
     ids: dict[str, int] = {}
     for index, entity in enumerate(config.entities):
