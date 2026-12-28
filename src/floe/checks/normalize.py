@@ -12,17 +12,22 @@ _STRATEGIES = {"snakecase", "lower", "camelcase", "none"}
 _LOWER = str.maketrans(ascii_uppercase, ascii_lowercase)
 
 
-def _canonical(value: str) -> str:
+def canonical(value: str) -> str:
+    """An option or type name without its case, `-` and `_`; not trimmed."""
     return value.lower().replace("-", "").replace("_", "")
+
+
+def written_strategy(schema: SchemaConfig) -> str | None:
+    """The strategy as written, supported or not, when `normalize_columns.enabled`, else None."""
+    config = schema.normalize_columns
+    return (config.strategy or "snake_case") if config and config.enabled else None
 
 
 def resolve_strategy(schema: SchemaConfig) -> str | None:
     """The canonical strategy when `normalize_columns.enabled`, else None."""
-    config = schema.normalize_columns
-    if config is None or not config.enabled:
+    if (raw := written_strategy(schema)) is None:
         return None
-    raw = config.strategy or "snake_case"
-    if (strategy := _canonical(raw)) not in _STRATEGIES:
+    if (strategy := canonical(raw)) not in _STRATEGIES:
         raise FloeConfigError(
             f"unsupported normalize_columns.strategy: {raw}",
             code="config_invalid_value",
@@ -53,7 +58,7 @@ def _words(value: str) -> list[str]:
 
 
 def normalize_name(value: str, strategy: str | None) -> str:
-    match None if strategy is None else _canonical(strategy):
+    match None if strategy is None else canonical(strategy):
         case "snakecase":
             return "_".join(_words(value))
         case "lower":
