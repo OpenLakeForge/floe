@@ -15,12 +15,11 @@ from typing import NamedTuple, cast
 
 import polars as pl
 
-from floe._version import __version__
 from floe.config.include import glob_base
 from floe.config.parse import parse_config
-from floe.config.project import V0_3, config_version, validate_domains
+from floe.config.project import supports_v0_3, validate_domains
 from floe.config.types import SourceOptions
-from floe.config.validate import validate_entities
+from floe.config.validate import FLOE_VERSION, validate_entities
 from floe.config.yaml import _FLOAT, _plain, load_yaml, parse_yaml  # pyright: ignore[reportPrivateUsage] -- the YAML scalar grammar the emitter must quote
 from floe.errors import FloeConfigError, FloeError, FloeIoError
 from floe.glob import MatchOptions, Pattern, PatternError, glob
@@ -501,7 +500,7 @@ def _write_new(path: str, text: str) -> None:
         os.unlink(tmp)
 
 
-def add_entity(  # noqa: C901, PLR0915 -- older than the limit, see #1679
+def add_entity(  # noqa: C901 -- older than the limit, see #1679
     config: str,
     input: str,
     fmt: str | None,
@@ -524,7 +523,7 @@ def add_entity(  # noqa: C901, PLR0915 -- older than the limit, see #1679
     exists = os.path.exists(config)
     try:  # a new config targets this Floe major.minor
         docs: list[object] = (
-            load_yaml(Path(config)) if exists else [{"version": ".".join(__version__.split(".")[:2]), "entities": []}]
+            load_yaml(Path(config)) if exists else [{"version": f"{FLOE_VERSION[0]}.{FLOE_VERSION[1]}", "entities": []}]
         )
     except FloeIoError as e:
         raise FloeIoError(f"failed to read config at {config}: {e}", code="io_read_error") from e
@@ -572,11 +571,8 @@ def add_entity(  # noqa: C901, PLR0915 -- older than the limit, see #1679
     if not isinstance(root, dict):
         raise FloeConfigError("config root must be a YAML mapping", code="config_invalid_value")
     root = cast(Hash, root)
-    version = root.get("version")
-    try:  # 0.3+ entity identity is (domain, name); older configs compare names only
-        qualified = isinstance(version, str) and config_version(version) >= V0_3
-    except FloeConfigError:
-        qualified = False
+    # 0.3+ entity identity is (domain, name); older configs compare names only
+    qualified = supports_v0_3(root.get("version"))
     if not isinstance(entities := root.setdefault("entities", []), list):
         raise FloeConfigError("root.entities must be a YAML sequence", code="config_invalid_value")
     entities = cast("list[object]", entities)

@@ -20,6 +20,7 @@ from floe.checks.normalize import (
 )
 from floe.checks.values import literal
 from floe.config.project import (
+    V0_3,
     LineageConfig,
     RootConfig,
     config_version,
@@ -45,7 +46,6 @@ from floe.storage.paths import REMOTE_URIS
 from floe.storage.resolve import resolve_path
 
 MIN_VERSION = (0, 1)
-QUALIFIED_VERSION = (0, 3)
 # root.version is the minimum Floe release (major.minor) the config targets.
 FLOE_VERSION = config_version(".".join(__version__.split(".")[:2]))
 MAX_JSON_COLUMNS = 1024
@@ -1259,7 +1259,7 @@ def validate_entities(config: RootConfig) -> None:
         validate_schema(entity, config.version)
         _check_pii(entity)
         for field, value in (("name", entity.name), ("domain", entity.domain)):
-            if version >= QUALIFIED_VERSION and value is not None and (not value or any(c in value for c in "./\\")):
+            if version >= V0_3 and value is not None and (not value or any(c in value for c in "./\\")):
                 raise _fail(
                     entity,
                     f"entity.{field} must be non-empty without '.', '/' or '\\' when root.version >= \"0.3\"",
