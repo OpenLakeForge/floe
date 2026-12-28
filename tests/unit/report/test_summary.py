@@ -20,7 +20,8 @@ from floe.report.summary import (
     run_dir,
     run_domain,
     run_outcome,
-    write_reports,
+    write_entity_report,
+    write_summary,
 )
 from floe.storage.local import LocalClient
 
@@ -55,7 +56,9 @@ def test_summary_matches_recorded(case: str, tmp_path: Path) -> None:
         report_path=str(tmp_path / "report"),
         domain=domain,
     )
-    write_reports(summary, reports, LocalClient())
+    for name, report in reports:
+        write_entity_report(run_dir(str(tmp_path / "report"), RUN_ID, domain), name, report, LocalClient())
+    write_summary(summary, LocalClient())
 
     expected = load_expected(CONFORMANCE / case)
     prefix = run_dir("reports/report", "ID", domain) + "/"
@@ -166,8 +169,8 @@ def test_summary_config_metadata_and_overwrite(tmp_path: Path) -> None:
         "metadata": {"project": "p", "owner": "o", "tags": ["a"]},
     }
     assert "metadata" not in build_summary("0.3", [], **kw)["config"]
-    write_reports(s, [], LocalClient())
-    write_reports(s, [], LocalClient())  # Rust overwrites
+    write_summary(s, LocalClient())
+    write_summary(s, LocalClient())  # Rust overwrites
     assert (tmp_path / "run_r" / "run.summary.json").read_text().startswith("{")
 
 

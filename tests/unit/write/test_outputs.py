@@ -11,6 +11,7 @@ CSV byte for byte).
 import csv
 import io
 import sys
+import uuid
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
@@ -77,7 +78,7 @@ def emit(
     accepted, rejected = frames
     write_accepted([accepted], LOCAL, f"local://{base}/accepted/{entity}", mode)
     if rejected.height:
-        write_rejected(rejected, LOCAL, f"local://{base}/rejected/{entity}", "append")
+        write_rejected(rejected, LOCAL, f"local://{base}/rejected/{entity}", str(uuid.uuid4()))
 
 
 def check(case: str, base: Path, entities: list[str]) -> None:
@@ -265,14 +266,6 @@ def test_overwrite_replaces_more_old_parts_with_fewer_new_ones(tmp_path: Path) -
     assert pl.read_parquet(tmp_path).equals(new)
 
 
-def test_rejected_overwrite_failure_keeps_the_previous_part(tmp_path: Path) -> None:
-    base = f"local://{tmp_path}"
-    write_rejected(pl.DataFrame({"id": ["1"]}), LOCAL, base)
-    with pytest.raises(FloeError):
-        write_rejected(pl.DataFrame({"id": ["2"]}), FailingClient(1), base)
-    assert [p.read_text() for p in tmp_path.iterdir()] == ["id\n1\n"]
-
-
 def test_splits_at_max_size_per_file_and_writes_an_empty_part(tmp_path: Path) -> None:
     df = pl.DataFrame({"a": list(range(100))})
     options = SinkOptions(compression="snappy", row_group_size=10, max_size_per_file=8 * 40)
@@ -393,7 +386,11 @@ def write_one_accepted(df: pl.DataFrame, client: StorageClient, base: str) -> ob
     return write_accepted([df], client, base)
 
 
-@pytest.mark.parametrize("write", [write_one_accepted, write_rejected])
+def write_one_rejected(df: pl.DataFrame, client: StorageClient, base: str) -> object:
+    return write_rejected(df, client, base, "k")
+
+
+@pytest.mark.parametrize("write", [write_one_accepted, write_one_rejected])
 def test_write_oserror_is_a_floe_error(tmp_path: Path, write: Callable[..., object]) -> None:
     """A sink whose parent is a file fails like Rust's `io::Error`, not with a traceback."""
     (tmp_path / "file").write_text("x")
@@ -409,4 +406,4 @@ def test_write_oserror_without_errno_keeps_its_message(tmp_path: Path, monkeypat
 
     monkeypatch.setattr(pl.DataFrame, "write_csv", boom)
     with pytest.raises(FloeError, match=r"^Read-only file system \(os error 30\)$"):
-        write_rejected(pl.DataFrame({"id": ["1"]}), LOCAL, f"local://{tmp_path}")
+        write_rejected(pl.DataFrame({"id": ["1"]}), LOCAL, f"local://{tmp_path}", "k")

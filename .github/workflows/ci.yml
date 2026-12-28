@@ -10,6 +10,9 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+permissions:
+  contents: read
+
 jobs:
   # Single source of truth for path-based change detection. Runs `paths-filter`
   # once and exposes every flag as a job output so the jobs below can gate at the
@@ -17,6 +20,9 @@ jobs:
   # paths-filter and booting a runner only to skip its steps.
   changes:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read # paths-filter lists the PR's files through the API
     outputs:
       config_schema: ${{ steps.filter.outputs.config_schema }}
       docs: ${{ steps.filter.outputs.docs }}
@@ -120,8 +126,25 @@ jobs:
         if: needs.changes.outputs.python_core == 'true'
       - run: uv sync --all-groups --all-extras --python ${{ matrix.python-version }}
         if: needs.changes.outputs.python_core == 'true'
-      - run: uv run --python ${{ matrix.python-version }} pytest --cov=floe
+      # Explicit bash turns on pipefail, so a test failure isn't masked by tee.
+      - run: uv run --python ${{ matrix.python-version }} pytest --cov=floe | tee coverage.txt
         if: needs.changes.outputs.python_core == 'true'
+        shell: bash
+      - name: Publish the coverage summary
+        if: needs.changes.outputs.python_core == 'true' && matrix.python-version == '3.11'
+        run: |
+          {
+            echo '## floe (Python) coverage'
+            echo '```'
+            grep '^TOTAL' coverage.txt
+            echo '```'
+            echo '<details><summary>Per file</summary>'
+            echo
+            echo '```'
+            cat coverage.txt
+            echo '```'
+            echo '</details>'
+          } >> "$GITHUB_STEP_SUMMARY"
 
   core-only:
     # No extras: a local CSV to Parquet run must work with the core dependencies alone.

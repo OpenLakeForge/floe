@@ -47,9 +47,7 @@ class FakeClient:
         raise NotImplementedError
 
 
-def s3(
-    path: str, keys: list[str], fmt: str = "csv", *, list_only: bool = False
-) -> tuple[FakeClient, list[str], list[str]]:
+def s3(path: str, keys: list[str], fmt: str = "csv") -> tuple[FakeClient, list[str], list[str]]:
     client = FakeClient(keys)
     got = resolve_inputs(
         Path("."),
@@ -58,7 +56,6 @@ def s3(
         "orders",
         "s3_raw",
         client,
-        list_only=list_only,
     )
     assert got.mode == "directory"
     return client, [f.source_uri for f in got.files], got.listed
@@ -100,12 +97,6 @@ def test_s3_filters_parquet_objects() -> None:
     assert files == ["s3://bucket/data/a.parquet", "s3://bucket/data/b.parquet"]
 
 
-def test_s3_list_only_returns_no_files() -> None:
-    _, files, listed = s3("data", ["data/b.csv", "data/a.csv", "data/x.txt"], list_only=True)
-    assert files == []
-    assert listed == ["s3://bucket/data/a.csv", "s3://bucket/data/b.csv"]
-
-
 def test_s3_input_file_metadata() -> None:
     client = FakeClient(["data/a.b.csv"])
     got = resolve_inputs(Path("."), "s3://bucket/data", "csv", "orders", "s3_raw", client)
@@ -120,7 +111,7 @@ def test_s3_glob_suffix_filters_and_uses_derived_prefix() -> None:
         "data/sales_2024.csv",
         "data/inventory_2024.csv",
     ]
-    client, _, listed = s3("data/sales_*.csv", keys, list_only=True)
+    client, _, listed = s3("data/sales_*.csv", keys)
     assert client.prefixes == ["data/sales_"]
     assert listed == [
         "s3://bucket/data/sales_2024.csv",
@@ -135,7 +126,7 @@ def test_s3_glob_nested_segment_wildcard() -> None:
         "data/us/archive/sales.csv",
         "data/sales.csv",
     ]
-    client, _, listed = s3("data/*/sales.csv", keys, list_only=True)
+    client, _, listed = s3("data/*/sales.csv", keys)
     assert client.prefixes == ["data/"]
     assert listed == ["s3://bucket/data/eu/sales.csv", "s3://bucket/data/us/sales.csv"]
 
@@ -148,7 +139,7 @@ def test_s3_glob_results_stably_sorted() -> None:
 
 def test_s3_literal_brackets_are_a_literal_path() -> None:
     keys = ["data/report[2024].csv", "data/report22024.csv"]
-    client, _, listed = s3("data/report[2024].csv", keys, list_only=True)
+    client, _, listed = s3("data/report[2024].csv", keys)
     assert client.prefixes == ["data/report[2024].csv"]
     assert listed == ["s3://bucket/data/report[2024].csv"]
 
@@ -172,7 +163,7 @@ def test_s3_invalid_glob_is_rejected_before_listing(path: str, reason: str) -> N
 
 
 def test_s3_skips_floe_state_keys() -> None:
-    _, _, listed = s3("data", [".floe/s.csv", "data/.floe/s.csv", "data/a.csv"], list_only=True)
+    _, _, listed = s3("data", [".floe/s.csv", "data/.floe/s.csv", "data/a.csv"])
     assert listed == ["s3://bucket/data/a.csv"]
 
 
@@ -214,12 +205,6 @@ def test_local_normalizes_resolved_file_paths(tmp_path: Path) -> None:
     )
     assert file.source_mtime is not None
     assert file.source_mtime.endswith("Z")
-
-
-def test_local_list_only_returns_no_files(tmp_path: Path) -> None:
-    data = touch(tmp_path / "a.csv")
-    got = resolve_inputs(tmp_path, "a.csv", "csv", "e", "local", None, list_only=True)
-    assert (got.files, got.listed) == ([], [str(data)])
 
 
 def test_local_uri_comes_from_the_client(tmp_path: Path) -> None:
@@ -285,18 +270,18 @@ def test_local_empty_directory_and_empty_glob_messages(tmp_path: Path) -> None:
 
 def test_s3_trailing_double_star_is_recursive() -> None:
     keys = ["data/a.csv", "data/nested/b.csv", "other/c.csv"]
-    _, _, listed = s3("data/**", keys, list_only=True)
+    _, _, listed = s3("data/**", keys)
     assert listed == ["s3://bucket/data/a.csv", "s3://bucket/data/nested/b.csv"]
 
 
 def test_s3_double_star_segment_matches_zero_or_more_directories() -> None:
     keys = ["data/a.csv", "data/x/y/b.csv"]
-    _, _, listed = s3("data/**/*.csv", keys, list_only=True)
+    _, _, listed = s3("data/**/*.csv", keys)
     assert listed == ["s3://bucket/data/a.csv", "s3://bucket/data/x/y/b.csv"]
 
 
 def test_s3_negated_character_class() -> None:
-    _, _, listed = s3("data/*[!a].csv", ["data/a.csv", "data/b.csv"], list_only=True)
+    _, _, listed = s3("data/*[!a].csv", ["data/a.csv", "data/b.csv"])
     assert listed == ["s3://bucket/data/b.csv"]
 
 
@@ -315,7 +300,7 @@ def test_local_recursive_unreadable_directory_is_an_error(tmp_path: Path) -> Non
 
 def test_s3_negated_class_does_not_cross_directories() -> None:
     keys = ["data/good.csv", "data/x/y.csv"]
-    _, _, listed = s3("data/*[!a]*.csv", keys, list_only=True)
+    _, _, listed = s3("data/*[!a]*.csv", keys)
     assert listed == ["s3://bucket/data/good.csv"]
 
 
@@ -352,7 +337,7 @@ def test_local_unreadable_sibling_under_star_is_an_error(tmp_path: Path) -> None
 
 def test_s3_negated_class_keeps_a_trailing_hyphen_literal() -> None:
     keys = ["data/_.csv", "data/-.csv", "data/b.csv"]
-    _, _, listed = s3("data/*[!_-].csv", keys, list_only=True)
+    _, _, listed = s3("data/*[!_-].csv", keys)
     assert listed == ["s3://bucket/data/b.csv"]
 
 

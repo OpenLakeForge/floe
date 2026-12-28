@@ -114,8 +114,7 @@ def run_entity(case: str, entity: EntityConfig, tmp: Path) -> tuple[str, str]:
         accepted.append(good)
         rejected_path = None
         if bad.height:
-            mode = "append"
-            written = write_rejected(bad, LocalClient(), f"local://{out}/rejected/{entity.name}", mode)
+            written = write_rejected(bad, LocalClient(), f"local://{out}/rejected/{entity.name}", uri)
             rejected_path = written.removeprefix("local://").replace(str(tmp), "<ROOT>")
             rejected_path = UUID_PART.sub("part-<uuid>", rejected_path)
         files.append(file_report(entity, uri, df.height, bad.height, checks, plan, rejected_path))

@@ -38,6 +38,7 @@ All notable changes to Floe are documented in this file.
 - The editor schemas in `schemas/` no longer mark correct configs as errors (#1778): `version` "0.9" and later, `decimal(p,s)` columns, `merge_scd1`/`merge_scd2` and `add_columns` on Iceberg, and `pii` next to `sink.archive`. They now refuse what Floe refuses: `fixed` sources, `duckdb` sinks, merges and `add_columns` on Delta, and `time` columns.
 - The editor schema for profiles accepts `null` in the optional fields of a catalog (#1780), such as `warehouse: null`, as Floe and the project schema do.
 - Floe no longer reads incremental state files in the format `floe.state.file-ingest.v1` (#1777). Only releases before 0.8 wrote it. Such a file now fails the run with `config_invalid_value`; `floe state reset --yes` starts a new one. The next run then ingests every file still in the source again: an `append` without a unique key adds their rows a second time, and an `overwrite` replaces the table with them.
+- **airflow-floe:** when Airflow cannot be imported, `import airflow_floe` raises Airflow's own error (#1776). It used to continue with stand-in classes, so the operator was not an Airflow operator and the cause was hidden.
 
 ## v1.8.0
 
