@@ -523,6 +523,18 @@ dagster-floe 0.5 or airflow-floe 0.3 with it.
   instead of spilling. It now caps memory at 4GB and spills to a temporary directory (at most
   50GB, removed afterwards). Size pods at 6 GiB or more (see `docs/write_modes.md`).
 
+## dagster-floe v0.16.0
+
+Use it with Floe 1.9; it still loads the manifests of Floe 0.8 to 1.8. A `databricks_job` runner still needs Floe 1.4 or
+newer on the cluster.
+
+- **Accepts Floe 1.9 manifests.** `spec_version` `0.8` to `1.9` load; the `floe` extra now installs
+  `floe-python>=1.9,<2`. The manifest schema is unchanged from 1.8.
+- The fixes marked **dagster-floe** in [v1.9.0](#v190), among them: a `databricks_job` run is cancelled when its task stops
+  waiting for it (#1740), and a crashed run reports the run id Floe logged (#1742).
+- **Breaking for a custom `Runner` class:** its methods take one `RunRequest` instead of 9 or 10 parameters (#1862), and
+  the manifest classes are imported from `floe_dagster.manifest_model` (#1851).
+
 ## dagster-floe v0.15.0
 
 Use it with Floe 1.8; it still loads 0.8, 0.9, 0.10, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6 and 1.7 manifests. A `databricks_job`

@@ -11,7 +11,7 @@ from typing import Any
 from jsonschema import Draft202012Validator
 
 # D22: a manifest's spec_version is the Floe major.minor that generated it.
-SUPPORTED_SPEC_VERSIONS = ("0.8", "0.9", "0.10", "1.0", "1.1", "1.2", "1.3", "1.4", "1.5", "1.6", "1.7", "1.8")
+SUPPORTED_SPEC_VERSIONS = ("0.8", "0.9", "0.10", "1.0", "1.1", "1.2", "1.3", "1.4", "1.5", "1.6", "1.7", "1.8", "1.9")
 
 
 @dataclass(frozen=True)
