@@ -118,8 +118,8 @@ def test_1531_per_entity_kubernetes_jobs_of_one_run_get_their_own_floe_run_id(tm
 
     assets, sources, _ = build_floe_asset_defs(manifest_path=str(path), runner=LocalRunner())
     with (
-        patch("floe_dagster.kubernetes_runner._make_batch_client", return_value=jobs_api),
-        patch("floe_dagster.kubernetes_runner._make_core_client", return_value=core_api),
+        patch("floe_dagster.kubernetes_runner.make_batch_client", return_value=jobs_api),
+        patch("floe_dagster.kubernetes_runner.make_core_client", return_value=core_api),
     ):
         run_id = materialize([*assets, *sources], raise_on_error=False).run_id
 

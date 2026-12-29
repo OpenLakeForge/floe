@@ -15,19 +15,19 @@ def map_k8s_job_status(job: Any) -> str:
     if status is None:
         return STATUS_SUBMITTED
 
-    active = _read(status, "active", 0)
-    succeeded = _read(status, "succeeded", 0)
-    failed = _read(status, "failed", 0)
-    conditions = _read(status, "conditions", []) or []
+    active = read_field(status, "active", 0)
+    succeeded = read_field(status, "succeeded", 0)
+    failed = read_field(status, "failed", 0)
+    conditions = read_field(status, "conditions", []) or []
     spec = job.get("spec") if isinstance(job, dict) else getattr(job, "spec", None)
-    backoff_limit = _read(spec, "backoff_limit", _read(spec, "backoffLimit", 0))
+    backoff_limit = read_field(spec, "backoff_limit", read_field(spec, "backoffLimit", 0))
     if not isinstance(backoff_limit, int):
         backoff_limit = 0
 
     for condition in conditions:
-        cond_type = _read(condition, "type", "")
-        cond_status = _read(condition, "status", "")
-        reason = _read(condition, "reason", "")
+        cond_type = read_field(condition, "type", "")
+        cond_status = read_field(condition, "status", "")
+        reason = read_field(condition, "reason", "")
 
         if cond_type == "Complete" and cond_status == "True":
             return STATUS_SUCCEEDED
@@ -50,14 +50,14 @@ def extract_k8s_job_failure_reason(job: Any) -> str | None:
     if status is None:
         return None
 
-    conditions = _read(status, "conditions", []) or []
+    conditions = read_field(status, "conditions", []) or []
     for condition in conditions:
-        cond_type = _read(condition, "type", "")
-        cond_status = _read(condition, "status", "")
+        cond_type = read_field(condition, "type", "")
+        cond_status = read_field(condition, "status", "")
         if cond_type != "Failed" or cond_status != "True":
             continue
-        reason = _read(condition, "reason", "")
-        message = _read(condition, "message", "")
+        reason = read_field(condition, "reason", "")
+        message = read_field(condition, "message", "")
         if reason and message:
             return f"{reason}: {message}"
         if reason:
@@ -67,7 +67,32 @@ def extract_k8s_job_failure_reason(job: Any) -> str | None:
     return None
 
 
-def _read(obj: Any, key: str, default: Any = None) -> Any:
+def resolve_failure_reason(*, status: str, job: Any, pod_ctx: dict[str, Any]) -> str | None:
+    if status == STATUS_SUCCEEDED:
+        return None
+
+    job_reason = extract_k8s_job_failure_reason(job)
+    if status == STATUS_TIMEOUT and job_reason:
+        return job_reason
+
+    pod_reason = pod_ctx.get("container_reason")
+    if isinstance(pod_reason, str) and pod_reason:
+        if pod_reason in {"ImagePullBackOff", "ErrImagePull"}:
+            return pod_reason
+        exit_code = pod_ctx.get("container_exit_code")
+        if exit_code is not None:
+            return f"{pod_reason} (exit_code={exit_code})"
+        return pod_reason
+
+    if job_reason:
+        return job_reason
+
+    if status == STATUS_TIMEOUT:
+        return "DeadlineExceeded"
+    return "KubernetesJobFailed"
+
+
+def read_field(obj: Any, key: str, default: Any = None) -> Any:
     if hasattr(obj, key):
         value = getattr(obj, key)
         return default if value is None else value
@@ -75,3 +100,37 @@ def _read(obj: Any, key: str, default: Any = None) -> Any:
         value = obj.get(key, default)
         return default if value is None else value
     return default
+
+
+def is_transient(exc: Exception) -> bool:
+    """A 429 or 5xx answer (`ApiException.status`), or a dropped connection (urllib3, under the client)."""
+    status = getattr(exc, "status", None)
+    if isinstance(status, int) and status:  # 0: the client wraps an SSL or request-body error, not an answer
+        return status == 429 or status >= 500
+    try:
+        from urllib3.exceptions import HTTPError
+    except ImportError:  # no kubernetes client installed, so no urllib3 error either
+        return isinstance(exc, ConnectionError)
+    return isinstance(exc, (ConnectionError, HTTPError))
+
+
+def make_batch_client() -> Any:
+    try:
+        from kubernetes import client as k8s_client  # type: ignore[import]
+        from kubernetes import config as k8s_config  # type: ignore[import]
+    except ImportError as exc:
+        raise ImportError("kubernetes Python package is required for kubernetes_job runner") from exc
+    try:
+        k8s_config.load_incluster_config()
+    except k8s_config.ConfigException:
+        k8s_config.load_kube_config()
+    return k8s_client.BatchV1Api()
+
+
+def make_core_client(batch_client: Any) -> Any:
+    from kubernetes import client as k8s_client  # type: ignore[import]
+
+    api_client = getattr(batch_client, "api_client", None)
+    if api_client is not None:
+        return k8s_client.CoreV1Api(api_client)
+    return k8s_client.CoreV1Api()

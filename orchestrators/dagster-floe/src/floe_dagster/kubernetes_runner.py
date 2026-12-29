@@ -17,7 +17,12 @@ from .k8s_status import (
     STATUS_SUCCEEDED,
     STATUS_TIMEOUT,
     extract_k8s_job_failure_reason,
+    is_transient,
+    make_batch_client,
+    make_core_client,
     map_k8s_job_status,
+    read_field,
+    resolve_failure_reason,
 )
 from .manifest import ManifestRunnerDefinition
 from .runner import RunResult, drain
@@ -91,9 +96,9 @@ def follow_kubernetes_job(
     timeout = runner.timeout_seconds or _DEFAULT_TIMEOUT_S
 
     if jobs_api is None:
-        jobs_api = _make_batch_client()
+        jobs_api = make_batch_client()
     if core_api is None:
-        core_api = _make_core_client(jobs_api)
+        core_api = make_core_client(jobs_api)
 
     created = jobs_api.create_namespaced_job(namespace=namespace, body=job_spec)
 
@@ -110,7 +115,7 @@ def follow_kubernetes_job(
                 "apiVersion": "batch/v1",
                 "kind": "Job",
                 "name": job_name,
-                "uid": _read(_read(created, "metadata", {}), "uid"),
+                "uid": read_field(read_field(created, "metadata", {}), "uid"),
             }
             secret = {
                 "apiVersion": "v1",
@@ -129,7 +134,7 @@ def follow_kubernetes_job(
                 last_job = jobs_api.read_namespaced_job(name=job_name, namespace=namespace)
             except Exception as exc:
                 # one failed read says nothing about the Job: deleting it would kill a healthy run
-                if not _is_transient(exc) or time.monotonic() >= deadline:
+                if not is_transient(exc) or time.monotonic() >= deadline:
                     raise
                 _log.warning("retrying the status read of %s/%s: %s", namespace, job_name, exc)
                 time.sleep(poll_interval)
@@ -157,7 +162,7 @@ def follow_kubernetes_job(
         if not reached_final_state:
             _delete_job(jobs_api, job_name, namespace)
 
-    failure_reason = _resolve_failure_reason(status=status, job=last_job, pod_ctx=pod_ctx)
+    failure_reason = resolve_failure_reason(status=status, job=last_job, pod_ctx=pod_ctx)
     if status == STATUS_SUCCEEDED:
         exit_code = 0
     else:
@@ -192,7 +197,7 @@ def _follow_pod_events(
     pod = _outcome_pod(core_api, job_name, namespace)
     if pod is None:
         raise RuntimeError("no pod to follow yet")
-    pod_name = _read(_read(pod, "metadata", {}), "name", "")
+    pod_name = read_field(read_field(pod, "metadata", {}), "name", "")
     if pod_name in followed:
         return False
     response = core_api.read_namespaced_pod_log(
@@ -216,18 +221,6 @@ def _follow_pod_events(
         response.close()
     followed.add(pod_name)
     return True
-
-
-def _is_transient(exc: Exception) -> bool:
-    """A 429 or 5xx answer (`ApiException.status`), or a dropped connection (urllib3, under the client)."""
-    status = getattr(exc, "status", None)
-    if isinstance(status, int) and status:  # 0: the client wraps an SSL or request-body error, not an answer
-        return status == 429 or status >= 500
-    try:
-        from urllib3.exceptions import HTTPError
-    except ImportError:  # no kubernetes client installed, so no urllib3 error either
-        return isinstance(exc, ConnectionError)
-    return isinstance(exc, (ConnectionError, HTTPError))
 
 
 def _delete_job(jobs_api: Any, job_name: str, namespace: str) -> None:
@@ -388,28 +381,6 @@ def _make_job_name(entity: str) -> str:
     return f"floe-{entity.replace('_', '-').lower()[:20]}-{uuid.uuid4().hex[:8]}"
 
 
-def _make_batch_client() -> Any:
-    try:
-        from kubernetes import client as k8s_client  # type: ignore[import]
-        from kubernetes import config as k8s_config  # type: ignore[import]
-    except ImportError as exc:
-        raise ImportError("kubernetes Python package is required for kubernetes_job runner") from exc
-    try:
-        k8s_config.load_incluster_config()
-    except k8s_config.ConfigException:
-        k8s_config.load_kube_config()
-    return k8s_client.BatchV1Api()
-
-
-def _make_core_client(batch_client: Any) -> Any:
-    from kubernetes import client as k8s_client  # type: ignore[import]
-
-    api_client = getattr(batch_client, "api_client", None)
-    if api_client is not None:
-        return k8s_client.CoreV1Api(api_client)
-    return k8s_client.CoreV1Api()
-
-
 def _outcome_pod(core_api: Any, job_name: str, namespace: str) -> Any:
     """With `backoff_limit` > 0 a Job has several pods: the one that succeeded, else the latest attempt."""
     pods = core_api.list_namespaced_pod(namespace=namespace, label_selector=f"floe-job={job_name}")
@@ -418,8 +389,8 @@ def _outcome_pod(core_api: Any, job_name: str, namespace: str) -> Any:
         return None
 
     def attempt(pod: Any) -> tuple[bool, str]:
-        phase = _read(_read(pod, "status", {}), "phase", "")
-        created = _read(_read(pod, "metadata", {}), "creation_timestamp", "")
+        phase = read_field(read_field(pod, "status", {}), "phase", "")
+        created = read_field(read_field(pod, "metadata", {}), "creation_timestamp", "")
         return phase == "Succeeded", str(created)
 
     return max(items, key=attempt)
@@ -443,27 +414,27 @@ def _collect_pod_context(core_api: Any, job_name: str, namespace: str) -> dict[s
         pod = _outcome_pod(core_api, job_name, namespace)
         if pod is None:
             return {}
-        pod_name = _read(_read(pod, "metadata", {}), "name", None)
-        statuses = _read(_read(pod, "status", {}), "container_statuses", []) or []
+        pod_name = read_field(read_field(pod, "metadata", {}), "name", None)
+        statuses = read_field(read_field(pod, "status", {}), "container_statuses", []) or []
         if not statuses:
             return {"pod_name": pod_name}
 
-        state = _read(statuses[0], "state", {})
-        terminated = _read(state, "terminated", None)
-        waiting = _read(state, "waiting", None)
+        state = read_field(statuses[0], "state", {})
+        terminated = read_field(state, "terminated", None)
+        waiting = read_field(state, "waiting", None)
 
         if terminated:
             return {
                 "pod_name": pod_name,
                 "container_state": "terminated",
-                "container_reason": _read(terminated, "reason", None),
-                "container_exit_code": _read(terminated, "exit_code", None),
+                "container_reason": read_field(terminated, "reason", None),
+                "container_exit_code": read_field(terminated, "exit_code", None),
             }
         if waiting:
             return {
                 "pod_name": pod_name,
                 "container_state": "waiting",
-                "container_reason": _read(waiting, "reason", None),
+                "container_reason": read_field(waiting, "reason", None),
                 "container_exit_code": None,
             }
         return {
@@ -474,38 +445,3 @@ def _collect_pod_context(core_api: Any, job_name: str, namespace: str) -> dict[s
         }
     except Exception:
         return {}
-
-
-def _resolve_failure_reason(*, status: str, job: Any, pod_ctx: dict[str, Any]) -> str | None:
-    if status == STATUS_SUCCEEDED:
-        return None
-
-    job_reason = extract_k8s_job_failure_reason(job)
-    if status == STATUS_TIMEOUT and job_reason:
-        return job_reason
-
-    pod_reason = pod_ctx.get("container_reason")
-    if isinstance(pod_reason, str) and pod_reason:
-        if pod_reason in {"ImagePullBackOff", "ErrImagePull"}:
-            return pod_reason
-        exit_code = pod_ctx.get("container_exit_code")
-        if exit_code is not None:
-            return f"{pod_reason} (exit_code={exit_code})"
-        return pod_reason
-
-    if job_reason:
-        return job_reason
-
-    if status == STATUS_TIMEOUT:
-        return "DeadlineExceeded"
-    return "KubernetesJobFailed"
-
-
-def _read(obj: Any, key: str, default: Any = None) -> Any:
-    if hasattr(obj, key):
-        value = getattr(obj, key)
-        return default if value is None else value
-    if isinstance(obj, dict):
-        value = obj.get(key, default)
-        return default if value is None else value
-    return default
