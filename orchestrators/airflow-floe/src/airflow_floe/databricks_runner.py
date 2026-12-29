@@ -17,6 +17,7 @@ from .databricks_client import (
     resolve_oauth_token,
 )
 from .manifest import ManifestRunnerDefinition
+from .runtime import run_payload
 
 
 def run_databricks_job(
@@ -115,32 +116,20 @@ def run_databricks_job(
         run_page_url=terminal.run_page_url,
     )
 
-    payload: dict[str, Any] = {
-        "schema": "floe.airflow.run.v1",
-        "run_id": str(run_id) if run_id is not None else "",
-        "status": status,
-        "exit_code": 0 if status == "success" else 1,
-        # unknown here, not 0: the counts are in the Databricks run's own log
-        "files": None,
-        "rows": None,
-        "accepted": None,
-        "rejected": None,
-        "warnings": None,
-        "errors": None,
-        "summary_uri": None,
-        "config_uri": config_uri,
-        "floe_log_schema": "floe.log.v1",
-        "finished_at_ts_ms": int(time.time() * 1000),
-        "backend_type": "databricks",
-        "backend_run_id": run_id,
-        "backend_status": terminal.result_state or terminal.state,
-        "backend_metadata": backend_metadata,
-    }
-    if failure_reason:
-        payload["failure_reason"] = failure_reason
-    if entities and len(entities) == 1:
-        payload["entity"] = entities[0]
-    return payload
+    return run_payload(
+        {},  # the counts are in the Databricks run's own log
+        config_uri=config_uri,
+        entities=entities,
+        run_id=str(run_id),
+        status=status,
+        exit_code=0 if status == "success" else 1,
+        finished_at_ts_ms=int(time.time() * 1000),
+        backend_type="databricks",
+        backend_run_id=run_id,
+        backend_status=terminal.result_state or terminal.state,
+        backend_metadata=backend_metadata,
+        **({"failure_reason": failure_reason} if failure_reason else {}),
+    )
 
 
 def _resolve_domain(entities: list[str] | None) -> str:
@@ -202,30 +191,20 @@ def _infra_failure_payload(
         run_page_url=None,
         error_type=error_type,
     )
-    payload: dict[str, Any] = {
-        "schema": "floe.airflow.run.v1",
-        "run_id": str(run_id) if run_id is not None else "",
-        "status": status,
-        "exit_code": 1,
-        "files": None,
-        "rows": None,
-        "accepted": None,
-        "rejected": None,
-        "warnings": None,
-        "errors": None,
-        "summary_uri": None,
-        "config_uri": config_uri,
-        "floe_log_schema": "floe.log.v1",
-        "finished_at_ts_ms": int(time.time() * 1000),
-        "backend_type": "databricks",
-        "backend_run_id": run_id,
-        "backend_status": None,
-        "failure_reason": failure_reason,
-        "backend_metadata": backend_metadata,
-    }
-    if entities and len(entities) == 1:
-        payload["entity"] = entities[0]
-    return payload
+    return run_payload(
+        {},
+        config_uri=config_uri,
+        entities=entities,
+        run_id=str(run_id) if run_id is not None else "",
+        status=status,
+        exit_code=1,
+        finished_at_ts_ms=int(time.time() * 1000),
+        backend_type="databricks",
+        backend_run_id=run_id,
+        backend_status=None,
+        failure_reason=failure_reason,
+        backend_metadata=backend_metadata,
+    )
 
 
 def _map_databricks_status(*, life_cycle_state: str | None, result_state: str | None) -> str:

@@ -24,6 +24,7 @@ from .runtime import (
     build_asset_event_extra,
     load_run_summary,
     parse_run_finished,
+    run_payload,
     summary_entities_by_name,
 )
 
@@ -194,29 +195,12 @@ class FloeRunHook:
 
         run_finished = parse_run_finished(stdout_text)
         summary_uri_field = execution.result_contract.summary_uri_field if execution is not None else "summary_uri"
-        payload: dict[str, Any] = {
-            "schema": "floe.airflow.run.v1",
-            "run_id": run_finished["run_id"],
-            "status": run_finished["status"],
-            "exit_code": run_finished["exit_code"],
-            "files": run_finished["files"],
-            "rows": run_finished["rows"],
-            "accepted": run_finished["accepted"],
-            "rejected": run_finished["rejected"],
-            "warnings": run_finished["warnings"],
-            "errors": run_finished["errors"],
-            "summary_uri": run_finished.get(summary_uri_field),
-            "config_uri": config_path,
-            "floe_log_schema": "floe.log.v1",
-            "finished_at_ts_ms": run_finished["ts_ms"],
-        }
-        if entities and len(entities) == 1:
-            payload["entity"] = entities[0]
-        if "report_base" in run_finished:
-            payload["report_base"] = run_finished["report_base"]
-        if "entity_report_uris" in run_finished:
-            payload["entity_report_uris"] = run_finished["entity_report_uris"]
-        return payload
+        return run_payload(
+            run_finished,
+            config_uri=config_path,
+            entities=entities,
+            summary_uri_field=summary_uri_field,
+        )
 
 
 class FloeRunOperator(BaseOperator):  # pyright: ignore[reportGeneralTypeIssues] -- BaseOperator is unresolved above
