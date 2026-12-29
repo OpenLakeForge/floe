@@ -23,15 +23,8 @@ from .asset_checks import build_asset_check_specs
 from .entity_events import _entity_events, _has_rejected_asset
 from .events import FloeRunFinished, last_run_finished, parse_json_event_lines, parse_run_finished, render_log_event
 from .k8s_status import STATUS_SUCCEEDED
-from .manifest import (
-    DagsterManifest,
-    ManifestEntity,
-    ManifestExecution,
-    ManifestRunnerDefinition,
-    entity_table,
-    load_manifest_source,
-    resolve_entity_runner,
-)
+from .manifest import entity_table, load_manifest_source, resolve_entity_runner
+from .manifest_model import FloeManifest, ManifestEntity, ManifestExecution, ManifestRunnerDefinition
 from .reports import (
     _extract_entity_stats,
     _failure_evidence,
@@ -125,7 +118,7 @@ def build_floe_asset_defs(
 
 
 def asset_defs_from_manifest(
-    manifest: DagsterManifest,
+    manifest: FloeManifest,
     config_uri: str,
     manifest_path: str,
     *,
@@ -224,7 +217,7 @@ def asset_defs_from_manifest(
     return assets_defs, source_assets, entity_items
 
 
-def selected_manifest_entities(manifest: DagsterManifest, entities: list[str] | None = None) -> list[ManifestEntity]:
+def selected_manifest_entities(manifest: FloeManifest, entities: list[str] | None = None) -> list[ManifestEntity]:
     if not entities:
         return list(manifest.entities)
     selected = set(entities)
@@ -640,7 +633,7 @@ def _log_floe_output(context: Any, stdout: str, events: list[dict[str, Any]]) ->
         context.log.info("\n".join(lines))
 
 
-def _source_scope(manifest: DagsterManifest) -> str:
+def _source_scope(manifest: FloeManifest) -> str:
     """The project a named source belongs to, so two manifests can both name a source `crm`."""
     return manifest.manifest_name or manifest.manifest_id
 

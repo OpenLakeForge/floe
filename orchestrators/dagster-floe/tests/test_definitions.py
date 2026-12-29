@@ -160,11 +160,11 @@ def test_build_definitions_from_manifest_paths_rejects_job_name_override_for_man
 
 
 def test_build_definitions_manifest_uri_forwarded_to_runner() -> None:
-    from floe_dagster.manifest import (
+    from floe_dagster.manifest import render_execution_args
+    from floe_dagster.manifest_model import (
         ManifestExecution,
         ManifestExecutionDefaults,
         ManifestExecutionResultContract,
-        render_execution_args,
     )
 
     execution = ManifestExecution(
@@ -338,7 +338,7 @@ def test_definitions_job_config_sequential_overrides_max_concurrent(tmp_path) ->
 
 
 def _make_execution(orchestration):
-    from floe_dagster.manifest import (
+    from floe_dagster.manifest_model import (
         ManifestExecution,
         ManifestExecutionDefaults,
         ManifestExecutionResultContract,
@@ -368,28 +368,28 @@ def test_resolve_execution_config_returns_none_when_no_orchestration() -> None:
 
 
 def test_resolve_execution_config_sequential_returns_max_concurrent_1() -> None:
-    from floe_dagster.manifest import ManifestOrchestration
+    from floe_dagster.manifest_model import ManifestOrchestration
 
     execution = _make_execution(ManifestOrchestration(strategy="sequential", max_concurrent_entities=None))
     assert resolve_execution_config(execution) == {"execution": {"config": {"multiprocess": {"max_concurrent": 1}}}}
 
 
 def test_resolve_execution_config_explicit_max_concurrent() -> None:
-    from floe_dagster.manifest import ManifestOrchestration
+    from floe_dagster.manifest_model import ManifestOrchestration
 
     execution = _make_execution(ManifestOrchestration(strategy=None, max_concurrent_entities=4))
     assert resolve_execution_config(execution) == {"execution": {"config": {"multiprocess": {"max_concurrent": 4}}}}
 
 
 def test_resolve_execution_config_parallel_no_constraint_returns_none() -> None:
-    from floe_dagster.manifest import ManifestOrchestration
+    from floe_dagster.manifest_model import ManifestOrchestration
 
     execution = _make_execution(ManifestOrchestration(strategy="parallel", max_concurrent_entities=None))
     assert resolve_execution_config(execution) is None
 
 
 def test_resolve_execution_config_sequential_overrides_explicit_max_concurrent() -> None:
-    from floe_dagster.manifest import ManifestOrchestration
+    from floe_dagster.manifest_model import ManifestOrchestration
 
     execution = _make_execution(ManifestOrchestration(strategy="sequential", max_concurrent_entities=5))
     assert resolve_execution_config(execution) == {"execution": {"config": {"multiprocess": {"max_concurrent": 1}}}}

@@ -5,7 +5,7 @@ import pytest
 from floe_dagster.databricks_client import DatabricksRunResult
 from floe_dagster.databricks_runner import run_databricks_job
 from floe_dagster.k8s_status import STATUS_CANCELED, STATUS_FAILED, STATUS_SUCCEEDED, STATUS_TIMEOUT
-from floe_dagster.manifest import ManifestRunnerDefinition
+from floe_dagster.manifest_model import ManifestRunnerDefinition
 
 
 class FakeDatabricksClient:

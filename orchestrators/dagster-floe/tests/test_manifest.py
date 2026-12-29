@@ -5,13 +5,13 @@ from pathlib import Path
 import pytest
 
 from floe_dagster.manifest import (
-    DagsterManifest,
     entity_table,
     load_manifest,
     render_execution_args,
     resolve_config_uri,
     resolve_entity_runner,
 )
+from floe_dagster.manifest_model import FloeManifest
 
 
 @pytest.mark.parametrize("spec_version", ["0.2", "0.11", "1.9", "2.0"])
@@ -120,7 +120,7 @@ def test_manifest_rejects_non_json_log_format():
     payload["execution"]["log_format"] = "text"
 
     with pytest.raises(ValueError, match="execution.log_format"):
-        DagsterManifest.from_dict(payload)
+        FloeManifest.from_dict(payload)
 
 
 def test_manifest_schema_rejects_unknown_top_level_key(tmp_path: Path):
@@ -206,7 +206,7 @@ def test_entity_policy_severity_defaults_to_none_when_absent():
     payload = json.loads(fixture.read_text(encoding="utf-8"))
     del payload["entities"][0]["policy_severity"]
 
-    manifest = DagsterManifest.from_dict(payload)
+    manifest = FloeManifest.from_dict(payload)
     assert manifest.entities[0].policy_severity is None
 
 
@@ -215,7 +215,7 @@ def test_entity_table_expands_the_domain_token_of_a_glue_database():
     payload = json.loads(fixture.read_text(encoding="utf-8"))
     glue = {"name": "glue", "type_config": {"type": "glue", "region": "eu-west-1", "database": "dev_{domain}_silver"}}
     payload["catalogs"] = {"default": "glue", "definitions": [glue]}
-    manifest = DagsterManifest.from_dict(payload)
+    manifest = FloeManifest.from_dict(payload)
     entity = manifest.entities[0]
 
     def table(domain: str | None, namespace: str | None) -> str | None:
@@ -232,7 +232,7 @@ def test_entity_source_resource_parsed_and_defaults_to_none():
     payload["entities"][0]["source"].update({"ref": "crm", "resource": "orders"})
     payload["entities"][1]["source"].pop("resource", None)
 
-    entities = DagsterManifest.from_dict(payload).entities
+    entities = FloeManifest.from_dict(payload).entities
     assert (entities[0].source_ref, entities[0].source_resource) == ("crm", "orders")
     assert entities[1].source_resource is None
 
@@ -389,7 +389,7 @@ def _base_execution_dict(**kwargs):
 
 
 def test_manifest_orchestration_absent_when_not_in_execution():
-    from floe_dagster.manifest import ManifestExecution
+    from floe_dagster.manifest_model import ManifestExecution
 
     data = _base_execution_dict()
     execution = ManifestExecution.from_dict(data)
@@ -397,7 +397,7 @@ def test_manifest_orchestration_absent_when_not_in_execution():
 
 
 def test_manifest_orchestration_parsed_strategy_sequential():
-    from floe_dagster.manifest import ManifestExecution
+    from floe_dagster.manifest_model import ManifestExecution
 
     data = _base_execution_dict(orchestration={"strategy": "sequential"})
     execution = ManifestExecution.from_dict(data)
@@ -407,7 +407,7 @@ def test_manifest_orchestration_parsed_strategy_sequential():
 
 
 def test_manifest_orchestration_parsed_max_concurrent():
-    from floe_dagster.manifest import ManifestExecution
+    from floe_dagster.manifest_model import ManifestExecution
 
     data = _base_execution_dict(orchestration={"max_concurrent_entities": 2})
     execution = ManifestExecution.from_dict(data)
@@ -417,7 +417,7 @@ def test_manifest_orchestration_parsed_max_concurrent():
 
 
 def test_manifest_orchestration_parsed_both_fields():
-    from floe_dagster.manifest import ManifestExecution
+    from floe_dagster.manifest_model import ManifestExecution
 
     data = _base_execution_dict(orchestration={"max_concurrent_entities": 1, "strategy": "sequential"})
     execution = ManifestExecution.from_dict(data)
@@ -427,7 +427,7 @@ def test_manifest_orchestration_parsed_both_fields():
 
 
 def test_manifest_orchestration_null_value_treated_as_absent():
-    from floe_dagster.manifest import ManifestExecution
+    from floe_dagster.manifest_model import ManifestExecution
 
     data = _base_execution_dict(orchestration=None)
     execution = ManifestExecution.from_dict(data)

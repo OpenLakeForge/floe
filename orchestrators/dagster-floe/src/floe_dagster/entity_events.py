@@ -9,7 +9,7 @@ from dagster import AssetCheckKey, AssetKey, Failure, MetadataValue, Output
 
 from .asset_checks import build_asset_check_results, policy_metadata
 from .events import FloeRunFinished
-from .manifest import ManifestEntity
+from .manifest_model import ManifestEntity
 from .reports import (
     _count_files_with_rejections,
     _dominant_rejection_reason,

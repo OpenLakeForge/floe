@@ -15,7 +15,8 @@ if not hasattr(floe, "run_manifest"):
 
 from floe_dagster.assets import build_floe_asset_defs
 from floe_dagster.events import parse_json_event_lines
-from floe_dagster.manifest import ManifestRunnerDefinition, load_manifest
+from floe_dagster.manifest import load_manifest
+from floe_dagster.manifest_model import ManifestRunnerDefinition
 from floe_dagster.runner import InProcessRunner, LocalRunner, RunRequest, RunResult
 
 EXAMPLE = Path(__file__).parents[3] / "example" / "standalone"

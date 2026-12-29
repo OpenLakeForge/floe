@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from floe_dagster.definitions import build_runner_from_env
-from floe_dagster.manifest import ManifestExecution, ManifestRunnerDefinition
+from floe_dagster.manifest_model import ManifestExecution, ManifestRunnerDefinition
 from floe_dagster.runner import LocalRunner, RunRequest, RunResult
 
 LOCAL = ManifestRunnerDefinition.from_dict({"type": "local_process"})

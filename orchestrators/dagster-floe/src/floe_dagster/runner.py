@@ -12,7 +12,8 @@ from pathlib import Path
 from typing import Any
 
 from .events import render_log_event
-from .manifest import ManifestExecution, ManifestRunnerDefinition, render_execution_args
+from .manifest import render_execution_args
+from .manifest_model import ManifestExecution, ManifestRunnerDefinition
 
 
 @dataclass(frozen=True)

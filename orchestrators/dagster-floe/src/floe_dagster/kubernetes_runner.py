@@ -24,7 +24,7 @@ from .k8s_status import (
     read_field,
     resolve_failure_reason,
 )
-from .manifest import ManifestRunnerDefinition
+from .manifest_model import ManifestRunnerDefinition
 from .runner import RunResult, drain
 
 _log = logging.getLogger(__name__)
