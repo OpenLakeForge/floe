@@ -13,6 +13,8 @@ from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
+from payload_schema import assert_valid_payload
+
 from airflow_floe.databricks_client import DatabricksRunResult
 from airflow_floe.hooks import FloeManifestHook
 from airflow_floe.manifest import ManifestExecution, ManifestRunnerDefinition
@@ -205,6 +207,8 @@ class HookAndOperatorTests(unittest.TestCase):
                 "warnings": 0,
                 "errors": 0,
                 "summary_uri": "local:///tmp/report/run.summary.json",
+                "report_base": "/tmp/report",
+                "entity_report_uris": {"orders": "/tmp/report/orders/run.json"},
                 "ts_ms": 1739500000000,
             }
         )
@@ -216,6 +220,7 @@ class HookAndOperatorTests(unittest.TestCase):
         with patch("subprocess.Popen", return_value=fake_process):
             payload = hook.run("/tmp/config.yml", entities=["orders"])
 
+        assert_valid_payload(payload)
         self.assertEqual(payload["schema"], "floe.airflow.run.v1")
         self.assertEqual(payload["run_id"], "run-1")
         self.assertEqual(payload["entity"], "orders")

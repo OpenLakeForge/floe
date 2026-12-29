@@ -8,6 +8,7 @@ backend_type=kubernetes.
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import time
 import uuid
@@ -24,6 +25,7 @@ from .k8s_status import (
     map_k8s_job_status,
 )
 from .manifest import ManifestRunnerDefinition
+from .runtime import parse_run_finished, run_payload
 
 _log = logging.getLogger(__name__)
 
@@ -280,12 +282,8 @@ def run_kubernetes_job(  # noqa: C901, PLR0915 -- older than the limit, see #167
     # For failure/timeout cases the event may be absent — fall back gracefully.
     run_finished: dict[str, Any] = {}
     if logs:
-        try:
-            from .runtime import parse_run_finished
-
+        with contextlib.suppress(ValueError):  # no run_finished event: warned about below
             run_finished = parse_run_finished(logs)
-        except ValueError:  # no run_finished event: warned about below
-            pass
     if reached_final_state and not run_finished:
         _log.warning(
             "no run_finished event in the log of Kubernetes Job %s/%s: its counts and summary are unknown",
@@ -293,29 +291,16 @@ def run_kubernetes_job(  # noqa: C901, PLR0915 -- older than the limit, see #167
             job_name,
         )
 
-    run_id = run_finished.get("run_id") or job_name
-    floe_status = run_finished.get("status") or current_status
-
-    payload: dict[str, Any] = {
-        "schema": "floe.airflow.run.v1",
-        "run_id": run_id,
-        "status": floe_status,
-        "exit_code": run_finished.get("exit_code"),
-        # without the event the counts are unknown, not 0
-        "files": run_finished.get("files"),
-        "rows": run_finished.get("rows"),
-        "accepted": run_finished.get("accepted"),
-        "rejected": run_finished.get("rejected"),
-        "warnings": run_finished.get("warnings"),
-        "errors": run_finished.get("errors"),
-        "summary_uri": run_finished.get("summary_uri"),
-        "config_uri": config_path,
-        "floe_log_schema": "floe.log.v1",
-        "finished_at_ts_ms": run_finished.get("ts_ms"),
-        "backend_type": "kubernetes",
-        "backend_run_id": job_name,
-        "backend_status": current_status,
-        "backend_metadata": {
+    return run_payload(
+        run_finished,
+        config_uri=config_path,
+        entities=entities,
+        run_id=run_finished.get("run_id") or job_name,
+        status=run_finished.get("status") or current_status,
+        backend_type="kubernetes",
+        backend_run_id=job_name,
+        backend_status=current_status,
+        backend_metadata={
             "namespace": namespace,
             "job_failure_reason": extract_k8s_job_failure_reason(last_job),
             "pod_name": pod_ctx.get("pod_name"),
@@ -323,20 +308,8 @@ def run_kubernetes_job(  # noqa: C901, PLR0915 -- older than the limit, see #167
             "container_reason": pod_ctx.get("container_reason"),
             "container_exit_code": pod_ctx.get("container_exit_code"),
         },
-    }
-
-    payload["failure_reason"] = _resolve_failure_reason(
-        status=current_status,
-        job=last_job,
-        pod_ctx=pod_ctx,
+        failure_reason=_resolve_failure_reason(status=current_status, job=last_job, pod_ctx=pod_ctx),
     )
-    if "report_base" in run_finished:
-        payload["report_base"] = run_finished["report_base"]
-    if "entity_report_uris" in run_finished:
-        payload["entity_report_uris"] = run_finished["entity_report_uris"]
-    if entities and len(entities) == 1:
-        payload["entity"] = entities[0]
-    return payload
 
 
 # ---------------------------------------------------------------------------

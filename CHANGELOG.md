@@ -40,6 +40,7 @@ All notable changes to Floe are documented in this file.
 - The editor schema for project configs accepts `source.resource` on an inline entity whose source names no `ref` (#1793), as Floe does.
 - Floe no longer reads incremental state files in the format `floe.state.file-ingest.v1` (#1777). Only releases before 0.8 wrote it. Such a file now fails the run with `config_invalid_value`; `floe state reset --yes` starts a new one. The next run then ingests every file still in the source again: an `append` without a unique key adds their rows a second time, and an `overwrite` replaces the table with them.
 - **airflow-floe:** when Airflow cannot be imported, `import airflow_floe` raises Airflow's own error (#1776). It used to continue with stand-in classes, so the operator was not an Airflow operator and the cause was hidden.
+- **airflow-floe:** `floe.airflow.run.v1.json`, the schema of the task payload, now describes what a task really sends (#1864). It refused every payload, because it did not know `report_base`, `entity_report_uris` and the `backend_*` keys. The payload itself is unchanged.
 
 ## v1.8.0
 

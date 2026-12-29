@@ -8,6 +8,8 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
+from payload_schema import assert_valid_payload
+
 from airflow_floe.databricks_client import DatabricksRunResult
 from airflow_floe.databricks_runner import run_databricks_job
 from airflow_floe.manifest import ManifestRunnerDefinition
@@ -62,6 +64,8 @@ class DatabricksRunnerTests(unittest.TestCase):
             )
 
         client.run_now.assert_called_once_with(job_id=123, parameters=["floe", "run", "-c", "dbfs:/floe/config.yml"])
+
+        assert_valid_payload(payload)
         self.assertEqual(payload["schema"], "floe.airflow.run.v1")
         self.assertEqual(payload["status"], "success")
         self.assertEqual(payload["backend_type"], "databricks")
@@ -94,6 +98,7 @@ class DatabricksRunnerTests(unittest.TestCase):
                 entities=None,
             )
 
+        assert_valid_payload(payload)
         self.assertEqual(payload["status"], "failed")
         self.assertEqual(payload["exit_code"], 1)
         self.assertEqual(payload["failure_reason"], "task crashed")
@@ -119,6 +124,7 @@ class DatabricksRunnerTests(unittest.TestCase):
                 entities=["orders", "customers"],
             )
 
+        assert_valid_payload(payload)
         self.assertEqual(payload["status"], "timeout")
         self.assertEqual(payload["backend_type"], "databricks")
         self.assertEqual(payload["failure_reason"], "run timed out")
@@ -144,6 +150,7 @@ class DatabricksRunnerTests(unittest.TestCase):
                 entities=None,
             )
 
+        assert_valid_payload(payload)
         self.assertEqual(payload["status"], "canceled")
         self.assertEqual(payload["backend_status"], "CANCELED")
         self.assertEqual(payload["failure_reason"], "terminated by user")
@@ -267,6 +274,7 @@ class DatabricksRunnerTests(unittest.TestCase):
                 entities=["orders"],
             )
 
+        assert_valid_payload(payload)
         self.assertEqual(payload["status"], "failed")
         self.assertEqual(payload["failure_reason"], "jobs api unavailable")
         self.assertEqual(payload["backend_metadata"]["error_type"], "RuntimeError")

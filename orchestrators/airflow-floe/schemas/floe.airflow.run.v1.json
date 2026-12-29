@@ -23,8 +23,8 @@
       "const": "floe.airflow.run.v1"
     },
     "run_id": {
-      "type": "string",
-      "minLength": 1
+      "description": "Empty when the Databricks run was never created.",
+      "type": "string"
     },
     "entity": {
       "type": "string",
@@ -37,11 +37,19 @@
         "success_with_warnings",
         "rejected",
         "aborted",
-        "failed"
-      ]
+        "failed",
+        "succeeded",
+        "timeout",
+        "canceled"
+      ],
+      "description": "Floe's own status; the backend's (succeeded, timeout, canceled) when a remote run gave no run_finished event."
     },
     "exit_code": {
-      "type": "integer"
+      "description": "Null when a remote run gave no run_finished event.",
+      "type": [
+        "integer",
+        "null"
+      ]
     },
     "files": {
       "type": [
@@ -99,8 +107,50 @@
       "const": "floe.log.v1"
     },
     "finished_at_ts_ms": {
-      "type": "integer",
+      "type": [
+        "integer",
+        "null"
+      ],
       "minimum": 0
+    },
+    "report_base": {
+      "type": "string"
+    },
+    "entity_report_uris": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "backend_type": {
+      "description": "The backend_* keys are there for remote runs only.",
+      "enum": [
+        "kubernetes",
+        "databricks"
+      ]
+    },
+    "backend_run_id": {
+      "description": "Kubernetes Job name, or Databricks run id.",
+      "type": [
+        "string",
+        "integer",
+        "null"
+      ]
+    },
+    "backend_status": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "backend_metadata": {
+      "type": "object"
+    },
+    "failure_reason": {
+      "type": [
+        "string",
+        "null"
+      ]
     }
   }
 }
