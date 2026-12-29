@@ -6,14 +6,18 @@ import json
 import sys
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, ClassVar
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from airflow_floe.kubernetes_runner import build_k8s_job_spec
-from airflow_floe.manifest import ManifestRunnerDefinition, ManifestRunnerResources, load_manifest
+from manifest_payload import complete
+
+from airflow_floe.kubernetes_runner import build_k8s_job_spec, sized_for
+from airflow_floe.manifest import load_manifest
+from airflow_floe.manifest_model import ManifestRunnerDefinition
 from airflow_floe.operators import (
     FloeRunOperator,
     build_floe_tasks,
@@ -69,11 +73,11 @@ def _manifest(
 def _context(payload: dict[str, Any]):
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "manifest.json"
-        path.write_text(json.dumps(payload), encoding="utf-8")
+        path.write_text(json.dumps(complete(payload)), encoding="utf-8")
         return build_dag_manifest_context(str(path))
 
 
-def _runner(resources: ManifestRunnerResources | None) -> ManifestRunnerDefinition:
+def _runner(resources: dict[str, Any] | None) -> ManifestRunnerDefinition:
     return ManifestRunnerDefinition(
         runner_type="kubernetes_job",
         image="floe:1",
@@ -96,20 +100,18 @@ def _resources(spec: dict[str, Any]) -> dict[str, Any]:
 
 class ResourceLimitsTests(unittest.TestCase):
     def test_limits_come_from_limit_fields_not_requests(self) -> None:
-        resources = ManifestRunnerResources.from_dict(
-            {"cpu": "500m", "memory_mb": 512, "cpu_limit": "2", "memory_limit_mb": 1024}
-        )
+        resources = {"cpu": "500m", "memory_mb": 512, "cpu_limit": "2", "memory_limit_mb": 1024}
         got = _resources(build_k8s_job_spec("j", ["floe"], _runner(resources)))
         self.assertEqual(got["requests"], {"cpu": "500m", "memory": "512Mi"})
         self.assertEqual(got["limits"], {"cpu": "2", "memory": "1024Mi"})
 
     def test_requests_alone_set_no_limits(self) -> None:
-        resources = ManifestRunnerResources.from_dict({"cpu": "500m", "memory_mb": 512})
+        resources = {"cpu": "500m", "memory_mb": 512}
         got = _resources(build_k8s_job_spec("j", ["floe"], _runner(resources)))
         self.assertNotIn("limits", got)
 
     def test_limits_alone_set_no_requests(self) -> None:
-        resources = ManifestRunnerResources.from_dict({"memory_limit_mb": 256})
+        resources = {"memory_limit_mb": 256}
         got = _resources(build_k8s_job_spec("j", ["floe"], _runner(resources)))
         self.assertEqual(got, {"limits": {"memory": "256Mi"}})
 
@@ -135,7 +137,7 @@ class DomainResourcesTests(unittest.TestCase):
         )
         self.assertEqual(
             self._spec_resources(self._op(ctx, ["a", "b"])),
-            ManifestRunnerResources(cpu="4", memory_mb=None, memory_limit_mb=2048),
+            {"cpu": "4", "memory_limit_mb": 2048},
         )
 
     def test_unlisted_domain_keeps_runner_resources(self) -> None:
@@ -148,15 +150,15 @@ class DomainResourcesTests(unittest.TestCase):
                 }
             )
         )
-        self.assertEqual(self._spec_resources(self._op(ctx, ["c"])).cpu, "1")
+        self.assertEqual(self._spec_resources(self._op(ctx, ["c"]))["cpu"], "1")
 
     def test_entity_scope_ignores_domain_resources(self) -> None:
         ctx = _context(_manifest(runner={"resources": {"cpu": "1"}, "domain_resources": {"sales": {"cpu": "4"}}}))
-        self.assertEqual(self._spec_resources(self._op(ctx, ["a"])).cpu, "1")
+        self.assertEqual(self._spec_resources(self._op(ctx, ["a"]))["cpu"], "1")
 
     def test_entity_scope_ignores_an_empty_domain_entry(self) -> None:
         ctx = _context(_manifest(runner={"resources": {"cpu": "1"}, "domain_resources": {"": {"cpu": "4"}}}))
-        self.assertEqual(self._spec_resources(self._op(ctx, ["a"])).cpu, "1")
+        self.assertEqual(self._spec_resources(self._op(ctx, ["a"]))["cpu"], "1")
 
 
 class JobResourcesTests(unittest.TestCase):
@@ -172,7 +174,7 @@ class JobResourcesTests(unittest.TestCase):
         with patch.object(FloeRunOperator, "dag_id", dag_id, create=True):  # no DAG to take it from
             _, runner = op._resolve_execution_contract()
         assert runner is not None and runner.resources is not None
-        return runner.resources.cpu
+        return runner.resources["cpu"]
 
     def test_a_listed_dag_beats_domain_resources_and_resources(self) -> None:
         self.assertEqual(self._cpu("silver_maintenance", ["a", "b"], "domain"), "4")
@@ -184,30 +186,29 @@ class JobResourcesTests(unittest.TestCase):
     def test_a_per_entity_task_is_sized_by_job_resources(self) -> None:
         self.assertEqual(self._cpu("silver_maintenance", ["a"], None), "4")
 
-    def test_job_resources_must_be_an_object(self) -> None:
-        with self.assertRaisesRegex(ValueError, "job_resources must be object or null"):
-            ManifestRunnerDefinition.from_dict({**_K8S, "job_resources": ["silver_maintenance"]})
-
 
 class ResourcesByNameTests(unittest.TestCase):
-    def _load(self, key: str, entries: dict[str, Any]) -> ManifestRunnerDefinition:
+    def _load(self, key: str, entries: Any) -> ManifestRunnerDefinition:
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "manifest.json"
-            path.write_text(json.dumps(_manifest(runner={key: entries})), encoding="utf-8")
+            path.write_text(json.dumps(complete(_manifest(runner={key: entries}))), encoding="utf-8")
             return load_manifest(path).runners.definitions["k8s"]
 
     def test_an_entry_that_is_not_an_object_is_rejected(self) -> None:
         for key in ("domain_resources", "job_resources"):
             with (
                 self.subTest(key=key),
-                self.assertRaisesRegex(ValueError, rf"runners\.definitions\.\*\.{key}\.sales must be object or null"),
+                self.assertRaisesRegex(ValueError, rf"runners\.definitions\.k8s\.{key}\.sales: '4' is not of type"),
             ):
                 self._load(key, {"sales": "4"})
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, rf"runners\.definitions\.k8s\.{key}: "):
+                self._load(key, ["sales"])
 
-    def test_a_null_entry_still_loads(self) -> None:
+    def test_a_null_entry_keeps_resources(self) -> None:
         for key in ("domain_resources", "job_resources"):
             with self.subTest(key=key):
-                self.assertIsNone(getattr(self._load(key, {"sales": None}), key))
+                runner = replace(self._load(key, {"sales": None}), resources={"cpu": "1"})
+                self.assertEqual(sized_for(runner, "sales", "sales").resources, {"cpu": "1"})
 
 
 class JobScopeTests(unittest.TestCase):

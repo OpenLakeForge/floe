@@ -13,11 +13,12 @@ from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
+from manifest_payload import complete
 from payload_schema import assert_valid_payload
 
 from airflow_floe.databricks_client import DatabricksRunResult
 from airflow_floe.hooks import FloeManifestHook
-from airflow_floe.manifest import ManifestExecution, ManifestRunnerDefinition
+from airflow_floe.manifest_model import ManifestExecution, ManifestRunnerDefinition
 from airflow_floe.operators import FloeRunHook, FloeRunOperator, _floe_run_id
 from airflow_floe.runtime import build_dag_manifest_context
 
@@ -86,7 +87,7 @@ class HookAndOperatorTests(unittest.TestCase):
             ],
         }
         payload.update(_execution_and_runners(str(config_path)))
-        manifest_path.write_text(json.dumps(payload), encoding="utf-8")
+        manifest_path.write_text(json.dumps(complete(payload)), encoding="utf-8")
         return manifest_path
 
     def test_manifest_hook_loads_context_and_assets(self) -> None:
@@ -459,6 +460,10 @@ class ManifestRoutingTests(unittest.TestCase):
     """Tests for manifest-driven execution routing in FloeRunOperator / FloeManifestHook."""
 
     def _write_manifest_with_runner_type(self, base: Path, config_path: Path, runner_type: str) -> Path:
+        databricks = {
+            **dict.fromkeys(("workspace_url", "existing_cluster_id", "config_uri", "python_file_uri"), "x"),
+            "auth": {"service_principal_oauth_ref": "env://FLOE_DATABRICKS_OAUTH_TOKEN"},
+        }
         manifest_path = base / "manifest.airflow.json"
         payload = {
             "spec_version": "0.8",
@@ -495,6 +500,7 @@ class ManifestRoutingTests(unittest.TestCase):
                 "definitions": {
                     "primary": {
                         "type": runner_type,
+                        **(databricks if runner_type == "databricks_job" else {}),
                         "image": None,
                         "namespace": None,
                         "service_account": None,
@@ -504,7 +510,7 @@ class ManifestRoutingTests(unittest.TestCase):
                 },
             },
         }
-        manifest_path.write_text(json.dumps(payload), encoding="utf-8")
+        manifest_path.write_text(json.dumps(complete(payload)), encoding="utf-8")
         return manifest_path
 
     def test_run_operator_no_manifest_defaults_to_local(self) -> None:

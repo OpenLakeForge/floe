@@ -1,4 +1,4 @@
-"""airflow-floe vendors two modules from dagster-floe (canonical); they must stay byte-identical."""
+"""airflow-floe vendors three modules of dagster-floe and the manifest schema (canonical); they must stay byte-identical."""
 
 from __future__ import annotations
 
@@ -12,13 +12,18 @@ _CANONICAL_PKG = Path(__file__).resolve().parents[2] / "dagster-floe" / "src" / 
 @unittest.skipUnless(_CANONICAL_PKG.is_dir(), "dagster-floe is not next to this package (installed sdist)")
 class VendoredCopiesTest(unittest.TestCase):
     def test_copies_match_dagster_canonical(self) -> None:
-        for name in ("databricks_client.py", "k8s_status.py"):
+        for name in ("databricks_client.py", "k8s_status.py", "manifest_model.py"):
             with self.subTest(module=name):
                 self.assertEqual(
                     (_PKG / name).read_bytes(),
                     (_CANONICAL_PKG / name).read_bytes(),
                     f"{name} differs from the dagster-floe copy; edit the dagster one and copy it here",
                 )
+
+    def test_manifest_schema_matches_canonical(self) -> None:
+        name = "floe.manifest.schema.json"
+        canonical = Path(__file__).resolve().parents[2] / "schemas" / name
+        self.assertEqual((_PKG / "schemas" / name).read_bytes(), canonical.read_bytes(), f"copy {canonical} here")
 
 
 if __name__ == "__main__":

@@ -9,7 +9,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from airflow_floe.manifest import ManifestEntity
+from manifest_payload import complete
+
+from airflow_floe.manifest_model import ManifestEntity
 from airflow_floe.runtime import (
     build_asset_event_extra,
     build_dag_manifest_context,
@@ -140,7 +142,7 @@ class RuntimeHelpersTests(unittest.TestCase):
                 ],
             }
             manifest_payload.update(_execution_and_runners(str(config_path)))
-            manifest_path.write_text(json.dumps(manifest_payload), encoding="utf-8")
+            manifest_path.write_text(json.dumps(complete(manifest_payload)), encoding="utf-8")
 
             context = build_dag_manifest_context(str(manifest_path))
             self.assertEqual(context.config_path, str(config_path))
@@ -174,7 +176,7 @@ class RuntimeHelpersTests(unittest.TestCase):
                 ],
             }
             manifest_payload.update(_execution_and_runners(f"local://{config_path}"))
-            manifest_path.write_text(json.dumps(manifest_payload), encoding="utf-8")
+            manifest_path.write_text(json.dumps(complete(manifest_payload)), encoding="utf-8")
 
             context = build_dag_manifest_context(str(manifest_path))
             self.assertEqual(context.config_path, str(config_path))
@@ -206,7 +208,7 @@ class RuntimeHelpersTests(unittest.TestCase):
                 ],
             }
             manifest_payload.update(_execution_and_runners(str(config_path)))
-            manifest_path.write_text(json.dumps(manifest_payload), encoding="utf-8")
+            manifest_path.write_text(json.dumps(complete(manifest_payload)), encoding="utf-8")
 
             context = build_dag_manifest_context(str(manifest_path), domains=["sales"])
             self.assertEqual(context.entity_names, ["sales.accounts"])

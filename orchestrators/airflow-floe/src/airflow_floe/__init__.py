@@ -1,13 +1,10 @@
 """Airflow connector package for Floe."""
 
 from .hooks import FloeManifestHook, load_manifest_context
-from .manifest import (
-    SUPPORTED_SPEC_VERSIONS,
-    AirflowManifest,
-    ManifestEntity,
-    load_manifest,
-)
+from .manifest import load_manifest
 from .manifest_discovery import ManifestDagSpec, discover_manifest_dag_specs
+from .manifest_model import SUPPORTED_SPEC_VERSIONS, ManifestEntity
+from .manifest_model import FloeManifest as AirflowManifest
 from .operators import (
     FloeRunHook,
     FloeRunOperator,

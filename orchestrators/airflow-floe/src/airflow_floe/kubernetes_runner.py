@@ -28,7 +28,7 @@ from .k8s_status import (
     read_field,
     resolve_failure_reason,
 )
-from .manifest import ManifestRunnerDefinition
+from .manifest_model import ManifestRunnerDefinition
 from .runtime import parse_run_finished, run_payload
 
 _log = logging.getLogger(__name__)
@@ -121,12 +121,12 @@ def build_k8s_job_spec(  # noqa: C901 -- older than the limit, see #1680
     res = runner.resources
     if res is not None:
         requests = {
-            **({"cpu": res.cpu} if res.cpu is not None else {}),
-            **({"memory": f"{res.memory_mb}Mi"} if res.memory_mb is not None else {}),
+            **({"cpu": res["cpu"]} if res.get("cpu") is not None else {}),
+            **({"memory": f"{res['memory_mb']}Mi"} if res.get("memory_mb") is not None else {}),
         }
         limits = {
-            **({"cpu": res.cpu_limit} if res.cpu_limit is not None else {}),
-            **({"memory": f"{res.memory_limit_mb}Mi"} if res.memory_limit_mb is not None else {}),
+            **({"cpu": res["cpu_limit"]} if res.get("cpu_limit") is not None else {}),
+            **({"memory": f"{res['memory_limit_mb']}Mi"} if res.get("memory_limit_mb") is not None else {}),
         }
         if requests or limits:
             container["resources"] = {
