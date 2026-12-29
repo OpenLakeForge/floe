@@ -13,6 +13,8 @@ from dataclasses import dataclass
 from typing import Any, Protocol
 from urllib.parse import urlencode
 
+from .k8s_status import STATUS_CANCELED, STATUS_FAILED, STATUS_SUCCEEDED, STATUS_TIMEOUT
+
 _log = logging.getLogger(__name__)
 
 # Bumped whenever floe materially changes the job-settings shape it produces.
@@ -221,6 +223,45 @@ class DatabricksJobsClient:
             url = f"{url}?{query}" if query else url
             return self._http.request(method, url, headers=self._headers)
         return self._http.request(method, url, headers=self._headers, json_body=payload)
+
+
+def run_status(run: DatabricksRunResult) -> str:
+    result_state = (run.result_state or "").upper()
+    if result_state == "SUCCESS":
+        return STATUS_SUCCEEDED
+    if result_state == "TIMEDOUT":
+        return STATUS_TIMEOUT
+    if result_state in {"CANCELED", "CANCELLED"} or (not result_state and run.state.upper() == "SKIPPED"):
+        return STATUS_CANCELED
+    return STATUS_FAILED
+
+
+def run_failure_reason(run: DatabricksRunResult) -> str | None:
+    """What Databricks says about a run that did not succeed; it can give a result state and no message."""
+    return None if run_status(run) == STATUS_SUCCEEDED else run.state_message or run.result_state
+
+
+def run_metadata(
+    *,
+    workspace_url: str,
+    job_id: int | None,
+    run_id: int | None,
+    run: DatabricksRunResult | None = None,
+    error: str | None = None,
+    error_type: str | None = None,
+) -> dict[str, Any]:
+    """The run's `backend_metadata`; without a `run`, that of an `error` met before the run ended."""
+    return {
+        "backend_type": "databricks",
+        "backend_run_id": run_id,
+        "workspace_url": workspace_url,
+        "job_id": job_id,
+        "life_cycle_state": run.state if run else None,
+        "result_state": run.result_state if run else None,
+        "state_message": run.state_message if run else error,
+        "run_page_url": run.run_page_url if run else None,
+        "error_type": error_type,
+    }
 
 
 def resolve_env_name(env_parameters: dict[str, str] | None) -> str:

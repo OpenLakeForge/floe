@@ -137,6 +137,19 @@ def test_run_databricks_job_failure_maps_to_failed(monkeypatch) -> None:
     assert result.backend_metadata["backend_run_id"] == 456
 
 
+def test_a_failed_run_without_a_message_reports_its_result_state(monkeypatch) -> None:
+    monkeypatch.setenv("DATABRICKS_TOKEN", "token")
+    client = FakeDatabricksClient(
+        terminal=DatabricksRunResult(
+            run_id=456, state="TERMINATED", result_state="FAILED", state_message=None, run_page_url=None
+        )
+    )
+
+    result = run_databricks_job(["floe", "run"], entity="orders", runner=_runner(), client=client)
+
+    assert result.failure_reason == "FAILED"
+
+
 def test_run_databricks_job_canceled_maps_to_canceled(monkeypatch) -> None:
     monkeypatch.setenv("DATABRICKS_TOKEN", "token")
     client = FakeDatabricksClient(
