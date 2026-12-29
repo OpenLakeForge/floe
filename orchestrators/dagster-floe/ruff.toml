@@ -2,7 +2,7 @@ extend = "../../pyproject.toml"
 
 [lint.per-file-ignores]
 # ValueError is the manifest/log error contract callers catch; TypeError would change it.
-"src/floe_dagster/{assets,events,manifest}.py" = ["TRY004"]
+"src/floe_dagster/{events,manifest,reports}.py" = ["TRY004"]
 # Best-effort Kubernetes cleanup and status reads must never mask the run's own error.
 "src/floe_dagster/kubernetes_runner.py" = ["BLE001"]
 # The exit code is read from returncode, not raised.
