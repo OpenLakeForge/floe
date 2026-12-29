@@ -5,8 +5,10 @@ from pathlib import Path
 import pytest
 
 from floe_dagster.definitions import build_runner_from_env
-from floe_dagster.manifest import ManifestExecution
-from floe_dagster.runner import LocalRunner, RunResult
+from floe_dagster.manifest import ManifestExecution, ManifestRunnerDefinition
+from floe_dagster.runner import LocalRunner, RunRequest, RunResult
+
+LOCAL = ManifestRunnerDefinition.from_dict({"type": "local_process"})
 
 
 def _execution(*, env: dict[str, str], workdir: str | None) -> ManifestExecution:
@@ -48,38 +50,17 @@ def test_local_runner_applies_execution_defaults(monkeypatch, tmp_path: Path) ->
     runner = LocalRunner("floe")
     execution = _execution(env={"FLOE_TEST_FLAG": "1"}, workdir="../work")
     runner.run_floe_entity(
-        config_uri=str(config_path),
-        run_id="run-123",
-        entity="customers",
-        execution=execution,
+        RunRequest(
+            config_uri=str(config_path),
+            run_id="run-123",
+            entities=["customers"],
+            execution=execution,
+            runner_definition=LOCAL,
+        )
     )
 
     assert captured["env_overrides"] == {"FLOE_TEST_FLAG": "1"}
     assert captured["cwd"] == str((config_path.parent / "../work").resolve())
-
-
-def test_local_runner_without_execution_keeps_default_process_context(monkeypatch) -> None:
-    captured: dict[str, object] = {}
-
-    def fake_run(args, cwd=None, env_overrides=None, dagster_job_name=None, timeout=None):
-        captured["args"] = args
-        captured["cwd"] = cwd
-        captured["env_overrides"] = env_overrides
-        captured["timeout"] = timeout
-        return RunResult(stdout="", stderr="", exit_code=0)
-
-    monkeypatch.setattr("floe_dagster.runner._run", fake_run)
-
-    runner = LocalRunner("floe")
-    runner.run_floe_entity(
-        config_uri="/tmp/config.yml",
-        run_id=None,
-        entity="customers",
-    )
-
-    assert captured["cwd"] is None
-    assert captured["env_overrides"] is None
-    assert captured["timeout"] is None
 
 
 def test_local_runner_passes_timeout_to_subprocess(monkeypatch) -> None:
@@ -92,7 +73,16 @@ def test_local_runner_passes_timeout_to_subprocess(monkeypatch) -> None:
     monkeypatch.setattr("floe_dagster.runner._run", fake_run)
 
     runner = LocalRunner("floe", timeout=30)
-    runner.run_floe_entity(config_uri="/tmp/config.yml", run_id=None, entity="customers")
+    execution = _execution(env={}, workdir=None)
+    runner.run_floe_entity(
+        RunRequest(
+            config_uri="/tmp/config.yml",
+            run_id=None,
+            entities=["customers"],
+            execution=execution,
+            runner_definition=LOCAL,
+        )
+    )
 
     assert captured["timeout"] == 30
 

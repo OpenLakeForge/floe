@@ -240,8 +240,8 @@ def test_a_crashed_domain_run_without_a_backend_reports_the_run_id_it_was_given(
     given: list[str | None] = []
 
     class Crashing(LocalRunner):
-        def run_floe_entities(self, config_uri, run_id, *args, **kwargs) -> RunResult:
-            given.append(run_id)
+        def run_floe_entities(self, request) -> RunResult:
+            given.append(request.run_id)
             return RunResult(stdout="", stderr="", exit_code=1)
 
         stream_floe_entities = Runner.stream_floe_entities

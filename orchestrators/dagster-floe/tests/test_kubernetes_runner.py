@@ -23,7 +23,7 @@ from floe_dagster.kubernetes_runner import (
     sized_for,
 )
 from floe_dagster.manifest import ManifestRunnerDefinition, load_manifest, resolve_entity_runner
-from floe_dagster.runner import LocalRunner, RunResult
+from floe_dagster.runner import LocalRunner, RunRequest, RunResult
 
 
 def _runner() -> ManifestRunnerDefinition:
@@ -326,12 +326,14 @@ def test_run_floe_entity_sizes_a_per_entity_job_by_job_resources() -> None:
         patch("floe_dagster.kubernetes_runner.make_core_client", return_value=core_api),
     ):
         LocalRunner().run_floe_entity(
-            config_uri="cfg.yml",
-            run_id="r1",
-            entity="orders",
-            execution=execution,
-            runner_definition=runner,
-            dagster_job_name="silver_maintenance",
+            RunRequest(
+                config_uri="cfg.yml",
+                run_id="r1",
+                entities=["orders"],
+                execution=execution,
+                runner_definition=runner,
+                dagster_job_name="silver_maintenance",
+            )
         )
 
     body = jobs_api.create_namespaced_job.call_args.kwargs["body"]
@@ -350,13 +352,15 @@ def test_run_floe_entities_creates_one_job_named_for_the_domain() -> None:
         patch("floe_dagster.kubernetes_runner.make_core_client", return_value=core_api),
     ):
         result = LocalRunner().run_floe_entities(
-            config_uri="cfg.yml",
-            run_id="r1",
-            domain="sales",
-            entities=["orders", "returns", "refunds"],
-            execution=execution,
-            runner_definition=runner,
-            manifest_uri="s3://m/manifest.json",
+            RunRequest(
+                config_uri="cfg.yml",
+                run_id="r1",
+                domain="sales",
+                entities=["orders", "returns", "refunds"],
+                execution=execution,
+                runner_definition=runner,
+                manifest_uri="s3://m/manifest.json",
+            )
         )
 
     assert result.exit_code == 0
@@ -380,14 +384,16 @@ def test_run_floe_entities_job_carries_the_dagster_run_for_lineage() -> None:
         patch("floe_dagster.kubernetes_runner.make_core_client", return_value=core_api),
     ):
         LocalRunner().run_floe_entities(
-            config_uri="cfg.yml",
-            run_id="run-1_floe_sales",
-            domain="sales",
-            entities=["orders"],
-            execution=execution,
-            runner_definition=runner,
-            dagster_run_id="run-1",
-            dagster_job_name="daily",
+            RunRequest(
+                config_uri="cfg.yml",
+                run_id="run-1_floe_sales",
+                domain="sales",
+                entities=["orders"],
+                execution=execution,
+                runner_definition=runner,
+                dagster_run_id="run-1",
+                dagster_job_name="daily",
+            )
         )
 
     body = jobs_api.create_namespaced_job.call_args.kwargs["body"]
@@ -409,13 +415,15 @@ def test_run_floe_entity_job_carries_the_dagster_run_for_lineage() -> None:
         patch("floe_dagster.kubernetes_runner.make_core_client", return_value=core_api),
     ):
         LocalRunner().run_floe_entity(
-            config_uri="cfg.yml",
-            run_id="run-1_0123456789abcdef",
-            entity="orders",
-            execution=execution,
-            runner_definition=_runner(),
-            dagster_run_id="run-1",
-            dagster_job_name="daily",
+            RunRequest(
+                config_uri="cfg.yml",
+                run_id="run-1_0123456789abcdef",
+                entities=["orders"],
+                execution=execution,
+                runner_definition=_runner(),
+                dagster_run_id="run-1",
+                dagster_job_name="daily",
+            )
         )
 
     body = jobs_api.create_namespaced_job.call_args.kwargs["body"]

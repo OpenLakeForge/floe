@@ -11,25 +11,11 @@ from floe_dagster.assets import build_floe_asset_defs, load_floe_assets
 from floe_dagster.definitions import build_definitions, build_definitions_from_manifest_paths
 from floe_dagster.manifest import ManifestRunnerDefinition, load_manifest
 from floe_dagster.reports import _count_files_with_rejections, _dominant_rejection_reason
-from floe_dagster.runner import LocalRunner, Runner, RunResult
+from floe_dagster.runner import LocalRunner, Runner, RunRequest, RunResult
 
 
 class _NoopRunner(Runner):
-    def run_floe_entity(
-        self,
-        config_uri: str,
-        run_id: str | None,
-        entity: str,
-        log_format: str = "json",
-        execution=None,
-        runner_definition=None,
-        manifest_uri: str | None = None,
-        dagster_run_id: str | None = None,
-        dagster_job_name: str | None = None,
-        log=None,
-    ) -> RunResult:
-        del config_uri, run_id, entity, log_format, execution, runner_definition, manifest_uri, dagster_job_name, log
-        del dagster_run_id
+    def run_floe_entity(self, request, log=None) -> RunResult:
         return RunResult(stdout="", stderr="", exit_code=0)
 
 
@@ -73,9 +59,9 @@ def _recorded_run_ids(manifest_path: str) -> tuple[str, dict[str, str | None]]:
     calls: dict[str, str | None] = {}
 
     class _Recording(_NoopRunner):
-        def run_floe_entity(self, config_uri, run_id, entity, *args, **kwargs) -> RunResult:
-            calls[entity] = run_id
-            return super().run_floe_entity(config_uri, run_id, entity, *args, **kwargs)
+        def run_floe_entity(self, request, log=None) -> RunResult:
+            calls[request.entities[0]] = request.run_id
+            return super().run_floe_entity(request, log)
 
     assets, sources, _ = build_floe_asset_defs(manifest_path=manifest_path, runner=_Recording())
     return materialize([*assets, *sources], raise_on_error=False).run_id, calls
@@ -93,9 +79,9 @@ def test_1078_each_entity_asset_passes_the_unsuffixed_dagster_run_id() -> None:
     parents: dict[str, str | None] = {}
 
     class _Recording(_NoopRunner):
-        def run_floe_entity(self, config_uri, run_id, entity, *args, **kwargs) -> RunResult:
-            parents[entity] = kwargs.get("dagster_run_id")
-            return super().run_floe_entity(config_uri, run_id, entity, *args, **kwargs)
+        def run_floe_entity(self, request, log=None) -> RunResult:
+            parents[request.entities[0]] = request.dagster_run_id
+            return super().run_floe_entity(request, log)
 
     assets, sources, _ = build_floe_asset_defs(manifest_path=str(FIXTURE), runner=_Recording())
     run_id = materialize([*assets, *sources], raise_on_error=False).run_id
@@ -145,13 +131,15 @@ def test_1078_local_runner_passes_the_dagster_run_to_a_databricks_job() -> None:
     )
     with patch("floe_dagster.databricks_runner.run_databricks_job") as run_job:
         LocalRunner().run_floe_entity(
-            config_uri="cfg.yml",
-            run_id="run-1_0123456789abcdef",
-            entity="orders",
-            execution=execution,
-            runner_definition=definition,
-            dagster_run_id="run-1",
-            dagster_job_name="daily",
+            RunRequest(
+                config_uri="cfg.yml",
+                run_id="run-1_0123456789abcdef",
+                entities=["orders"],
+                execution=execution,
+                runner_definition=definition,
+                dagster_run_id="run-1",
+                dagster_job_name="daily",
+            )
         )
     kwargs = run_job.call_args.kwargs
     assert (kwargs["dagster_run_id"], kwargs["dagster_job_name"]) == ("run-1", "daily")
@@ -214,10 +202,13 @@ def test_local_runner_accepts_local_process_definition() -> None:
     fake_result = subprocess.CompletedProcess(args=[], returncode=0, stdout="", stderr="")
     with patch("subprocess.run", return_value=fake_result):
         result = runner.run_floe_entity(
-            config_uri="local:///tmp/config.yml",
-            run_id=None,
-            entity="employees",
-            runner_definition=definition,
+            RunRequest(
+                config_uri="local:///tmp/config.yml",
+                run_id=None,
+                entities=["employees"],
+                runner_definition=definition,
+                execution=load_manifest(FIXTURE).execution,
+            )
         )
     assert result.exit_code == 0
 
@@ -240,10 +231,13 @@ def test_local_runner_raises_not_implemented_for_unknown_runner() -> None:
     )
     with pytest.raises(NotImplementedError) as exc_info:
         runner.run_floe_entity(
-            config_uri="local:///tmp/config.yml",
-            run_id=None,
-            entity="orders",
-            runner_definition=definition,
+            RunRequest(
+                config_uri="local:///tmp/config.yml",
+                run_id=None,
+                entities=["orders"],
+                runner_definition=definition,
+                execution=load_manifest(FIXTURE).execution,
+            )
         )
     assert "docker" in str(exc_info.value).lower()
 

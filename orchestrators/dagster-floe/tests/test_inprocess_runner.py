@@ -15,11 +15,12 @@ if not hasattr(floe, "run_manifest"):
 
 from floe_dagster.assets import build_floe_asset_defs
 from floe_dagster.events import parse_json_event_lines
-from floe_dagster.manifest import load_manifest
-from floe_dagster.runner import InProcessRunner, LocalRunner, RunResult
+from floe_dagster.manifest import ManifestRunnerDefinition, load_manifest
+from floe_dagster.runner import InProcessRunner, LocalRunner, RunRequest, RunResult
 
 EXAMPLE = Path(__file__).parents[3] / "example" / "standalone"
 FLOE = f"{sys.executable} -m floe"
+LOCAL = ManifestRunnerDefinition.from_dict({"type": "local_process"})
 
 
 def _example(work: Path, extra_config: str = "") -> Path:
@@ -76,11 +77,16 @@ def test_in_process_materialization_matches_the_local_runner(tmp_path, monkeypat
 def test_a_floe_error_is_a_failed_run_result(tmp_path, monkeypatch) -> None:
     monkeypatch.chdir(_example(tmp_path / "w"))
     execution = load_manifest("m.json").execution
-    kwargs = dict(
-        config_uri="config.yml", run_id="r", entity="sales.orders", execution=execution, manifest_uri="nope.json"
+    request = RunRequest(
+        config_uri="config.yml",
+        run_id="r",
+        entities=["sales.orders"],
+        execution=execution,
+        runner_definition=LOCAL,
+        manifest_uri="nope.json",
     )
-    local = LocalRunner(FLOE).run_floe_entity(**kwargs)
-    result = InProcessRunner(FLOE).run_floe_entity(**kwargs)
+    local = LocalRunner(FLOE).run_floe_entity(request)
+    result = InProcessRunner(FLOE).run_floe_entity(request)
     assert (result.exit_code, local.exit_code) == (1, 1)
     assert result.stderr and result.stderr in local.stderr  # the CLI's message
 
@@ -92,11 +98,14 @@ def test_concurrent_runs_keep_their_own_events(tmp_path) -> None:
         work = _example(tmp_path / name)
         execution = load_manifest(str(work / "m.json")).execution
         results[name] = InProcessRunner("false").run_floe_entity(  # `false`: no subprocess fallback
-            config_uri=str(work / "config.yml"),
-            run_id=name,
-            entity="sales.orders",
-            execution=execution,
-            manifest_uri=str(work / "m.json"),
+            RunRequest(
+                config_uri=str(work / "config.yml"),
+                run_id=name,
+                entities=["sales.orders"],
+                execution=execution,
+                manifest_uri=str(work / "m.json"),
+                runner_definition=LOCAL,
+            )
         )
 
     threads = [threading.Thread(target=run, args=(name,)) for name in ("a", "b")]
@@ -132,11 +141,14 @@ def test_an_in_process_run_posts_the_same_lineage_as_the_subprocess(tmp_path, mo
         work = _example(tmp_path / name, lineage)
         execution = load_manifest(str(work / "m.json")).execution
         result = cls(FLOE).run_floe_entity(
-            config_uri=str(work / "config.yml"),
-            run_id="r",
-            entity="sales.orders",
-            execution=execution,
-            manifest_uri=str(work / "m.json"),
+            RunRequest(
+                config_uri=str(work / "config.yml"),
+                run_id="r",
+                entities=["sales.orders"],
+                execution=execution,
+                manifest_uri=str(work / "m.json"),
+                runner_definition=LOCAL,
+            )
         )
         assert result.exit_code == 0
         events = [
@@ -172,11 +184,14 @@ def test_an_execution_without_the_entity_selector_runs_what_the_cli_runs(tmp_pat
         manifest["execution"]["per_entity_args"] = ["--quiet"]  # no `--entities`: the CLI runs every entity
         (work / "m.json").write_text(json.dumps(manifest))
         result = cls(FLOE).run_floe_entity(
-            config_uri=str(work / "config.yml"),
-            run_id="r",
-            entity="sales.orders",
-            execution=load_manifest(str(work / "m.json")).execution,
-            manifest_uri=str(work / "m.json"),
+            RunRequest(
+                config_uri=str(work / "config.yml"),
+                run_id="r",
+                entities=["sales.orders"],
+                execution=load_manifest(str(work / "m.json")).execution,
+                manifest_uri=str(work / "m.json"),
+                runner_definition=LOCAL,
+            )
         )
         return [e["name"] for e in parse_json_event_lines(result.stdout) if e["event"] == "entity_started"]
 

@@ -39,7 +39,7 @@ from .reports import (
     _load_entity_report_json,
     _load_summary_json,
 )
-from .runner import Runner, RunResult
+from .runner import Runner, RunRequest, RunResult
 
 # Advisory Dagster tag: entities writing one Iceberg table share its value, so a
 # `tag_concurrency_limits` entry on this key keeps their runs apart.
@@ -271,7 +271,6 @@ def _make_entity_multi_asset(
 
     asset_name = _op_name(entity)
     group_name = entity.group_name
-    entity_name = entity.name
 
     outs: dict[str, AssetOut] = {
         "accepted": AssetOut(key=AssetKey(accepted_key), is_required=True, metadata=_out_metadata(entity, "accepted")),
@@ -300,18 +299,17 @@ def _make_entity_multi_asset(
         # Entities of one Dagster run must not share a Floe run id: it names the run directory and its summary.
         # A digest, not the op name, keeps that path component short.
         floe_run_id = f"{run_id}_{hashlib.sha1(context.op_def.name.encode()).hexdigest()[:16]}" if run_id else run_id
-        result = runner.run_floe_entity(
+        request = RunRequest(
             config_uri=config_uri,
             manifest_uri=manifest_uri or manifest_path,
             run_id=floe_run_id,
-            entity=entity_name,
-            log_format=execution.log_format,
+            entities=[entity.name],
             execution=_for_run(execution, run),
             runner_definition=runner_definition,
             dagster_run_id=run_id,
             dagster_job_name=dagster_job_name,
-            log=context.log.info,
         )
+        result = runner.run_floe_entity(request, log=context.log.info)
 
         finished = _parse_finished(context, result, execution, floe_run_id)
         summary = _load_run_summary(context, finished, config_uri)
@@ -551,7 +549,7 @@ def _make_domain_multi_asset(
         )
         by_name = {entity.name: entity for entity in chosen}
         streamed: set[str] = set()
-        stream = runner.stream_floe_entities(
+        request = RunRequest(
             config_uri=config_uri,
             manifest_uri=manifest_uri or manifest_path,
             run_id=floe_run_id,
@@ -564,6 +562,7 @@ def _make_domain_multi_asset(
             dagster_run_id=run_id,
             dagster_job_name=dagster_job_name,
         )
+        stream = runner.stream_floe_entities(request)
         with contextlib.closing(stream):
             try:
                 while True:
