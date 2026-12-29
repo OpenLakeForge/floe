@@ -32,6 +32,19 @@ class _NoopRunner(Runner):
         return RunResult(stdout="", stderr="", exit_code=0)
 
 
+def test_build_definitions_loads_each_manifest_once(monkeypatch) -> None:
+    from floe_dagster import manifest as module
+
+    loaded = []
+    load = module.load_manifest
+    monkeypatch.setattr(module, "load_manifest", lambda path: loaded.append(path) or load(path))
+    fixture = str(Path(__file__).parent / "fixtures" / "manifest.json")
+
+    build_definitions(manifest_path=fixture, runner=_NoopRunner())
+
+    assert loaded == [fixture]
+
+
 def test_build_definitions_from_manifest_path() -> None:
     fixture = Path(__file__).parent / "fixtures" / "manifest.json"
     defs = build_definitions(

@@ -106,8 +106,33 @@ def build_floe_asset_defs(
     if runner is None:
         raise TypeError("runner is required")
     manifest, config_uri = load_manifest_source(manifest_path, config_path, profile_path, manifest_name)
-    # in config mode it names the source in errors; no `{manifest_uri}` token is left to render
-    manifest_path = manifest_path or config_path or ""
+    return asset_defs_from_manifest(
+        manifest,
+        config_uri,
+        # in config mode it names the source in errors; no `{manifest_uri}` token is left to render
+        manifest_path or config_path or "",
+        runner=runner,
+        entities=entities,
+        register_source_assets=register_source_assets,
+        manifest_uri=manifest_uri,
+        domains=domains,
+        source_key_fn=source_key_fn,
+    )
+
+
+def asset_defs_from_manifest(
+    manifest: DagsterManifest,
+    config_uri: str,
+    manifest_path: str,
+    *,
+    runner: Runner,
+    entities: list[str] | None = None,
+    register_source_assets: bool = True,
+    manifest_uri: str | None = None,
+    domains: list[str] | None = None,
+    source_key_fn: SourceKeyFn | None = None,
+) -> tuple[list[Any], list[SourceAsset], list[ManifestEntity]]:
+    """`build_floe_asset_defs` for a manifest already loaded."""
     entity_items = selected_manifest_entities(manifest, entities)
     if domains is not None:
         unknown = sorted(set(domains) - {e.domain for e in manifest.entities})

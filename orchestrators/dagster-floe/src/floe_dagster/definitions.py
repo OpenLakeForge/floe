@@ -8,7 +8,7 @@ from typing import Any, TypedDict
 
 from dagster import AssetSelection, Definitions, define_asset_job
 
-from .assets import SourceKeyFn, _has_rejected_asset, _rejected_key, build_floe_asset_defs
+from .assets import SourceKeyFn, _has_rejected_asset, _rejected_key, asset_defs_from_manifest
 from .manifest import ManifestExecution, load_manifest_source
 from .runner import InProcessRunner, LocalRunner, Runner
 
@@ -148,11 +148,13 @@ def _build_definitions(
     seen_job_names: set[str] = set()
 
     for source in sources:
-        manifest, _ = load_manifest_source(**source)
+        manifest, config_uri = load_manifest_source(**source)
         manifest_path = source.get("manifest_path") or source.get("config_path") or ""  # names the job
         selected_entities = None if entities is None else list(entities)
-        manifest_assets, manifest_source_assets, manifest_entities = build_floe_asset_defs(
-            **source,
+        manifest_assets, manifest_source_assets, manifest_entities = asset_defs_from_manifest(
+            manifest,
+            config_uri,
+            manifest_path,
             manifest_uri=manifest_uri,
             runner=runner_impl,
             entities=selected_entities,
