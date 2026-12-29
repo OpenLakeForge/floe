@@ -200,10 +200,11 @@ def _cloud_refs(
                 code="run_invalid_input",
             ) from e
     lowered = tuple(s.lower() for s in suffixes)
+    folder = key if not key or key.endswith("/") else f"{key}/"  # an empty key is the bucket root
     refs = [
         r
         for r in client.list(prefix, after)
-        if (matcher is None or matcher.matches_with(r.key, _CLOUD))
+        if (matcher.matches_with(r.key, _CLOUD) if matcher else r.key == key or r.key.startswith(folder))
         and not (r.key.startswith(".floe/") or "/.floe/" in r.key)
         and not (exclude and r.uri.startswith(f"{exclude}/"))
         and r.uri.lower().endswith(lowered)
