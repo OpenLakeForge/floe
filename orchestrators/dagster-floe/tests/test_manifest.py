@@ -14,7 +14,7 @@ from floe_dagster.manifest import (
 from floe_dagster.manifest_model import FloeManifest
 
 
-@pytest.mark.parametrize("spec_version", ["0.2", "0.11", "1.9", "2.0"])
+@pytest.mark.parametrize("spec_version", ["0.2", "0.11", "1.10", "2.0"])
 def test_manifest_rejects_unsupported_spec_version(tmp_path: Path, spec_version: str):
     fixture = Path(__file__).parent / "fixtures" / "manifest.json"
     payload = json.loads(fixture.read_text(encoding="utf-8"))
@@ -27,7 +27,7 @@ def test_manifest_rejects_unsupported_spec_version(tmp_path: Path, spec_version:
 
 
 @pytest.mark.parametrize(
-    "spec_version", ["0.8", "0.9", "0.10", "1.0", "1.1", "1.2", "1.3", "1.4", "1.5", "1.6", "1.7", "1.8"]
+    "spec_version", ["0.8", "0.9", "0.10", "1.0", "1.1", "1.2", "1.3", "1.4", "1.5", "1.6", "1.7", "1.8", "1.9"]
 )
 def test_manifest_accepts_floe_0_8_to_1_0(tmp_path: Path, spec_version: str):
     fixture = Path(__file__).parent / "fixtures" / "manifest.json"
