@@ -18,6 +18,8 @@ from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
+from payload_schema import assert_valid_payload
+
 from airflow_floe.k8s_status import STATUS_RUNNING
 from airflow_floe.kubernetes_runner import (
     STATUS_FAILED,
@@ -356,6 +358,7 @@ class RunKubernetesJobTests(unittest.TestCase):
                 core_api=core_api,
             )
 
+        assert_valid_payload(payload)
         self.assertEqual(payload["schema"], "floe.airflow.run.v1")
         self.assertEqual(payload["run_id"], "run-k8s-1")
         self.assertEqual(payload["status"], "success")
@@ -387,6 +390,7 @@ class RunKubernetesJobTests(unittest.TestCase):
                 core_api=core_api,
             )
 
+        assert_valid_payload(payload)
         self.assertEqual(payload["schema"], "floe.airflow.run.v1")
         self.assertEqual(payload["status"], STATUS_FAILED)
         self.assertEqual(payload["backend_type"], "kubernetes")
@@ -413,6 +417,7 @@ class RunKubernetesJobTests(unittest.TestCase):
                 core_api=core_api,
             )
 
+        assert_valid_payload(payload)
         self.assertEqual(payload["status"], STATUS_TIMEOUT)
         self.assertEqual(payload["backend_type"], "kubernetes")
         self.assertEqual(payload["backend_status"], STATUS_TIMEOUT)
@@ -604,6 +609,7 @@ class RunKubernetesJobTests(unittest.TestCase):
                 core_api=core_api,
             )
 
+        assert_valid_payload(payload)
         self.assertEqual(payload["status"], STATUS_SUCCEEDED)
         self.assertNotIn("entity", payload)  # entities=None
         self.assertIn("no run_finished event", "\n".join(logged.output))
@@ -660,6 +666,7 @@ class RunKubernetesJobTests(unittest.TestCase):
                 core_api=core_api,
             )
 
+        assert_valid_payload(payload)
         self.assertEqual(payload["report_base"], "s3://bucket/reports")
         self.assertIn("orders", payload["entity_report_uris"])
 

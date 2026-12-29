@@ -163,6 +163,36 @@ def parse_run_finished(stdout: str) -> dict[str, Any]:
     return run_finished
 
 
+def run_payload(
+    event: dict[str, Any],
+    *,
+    config_uri: str,
+    entities: list[str] | None,
+    summary_uri_field: str = "summary_uri",
+    **fields: Any,
+) -> dict[str, Any]:
+    """The XCom payload of a task, `schemas/floe.airflow.run.v1.json`.
+
+    `event` is Floe's `run_finished` event; what it lacks is null (unknown), not 0. `fields` add to it or replace it.
+    """
+    payload: dict[str, Any] = {
+        "schema": "floe.airflow.run.v1",
+        "run_id": event.get("run_id"),
+        "status": event.get("status"),
+        "exit_code": event.get("exit_code"),
+        **{key: event.get(key) for key in ("files", "rows", "accepted", "rejected", "warnings", "errors")},
+        "summary_uri": event.get(summary_uri_field),
+        "config_uri": config_uri,
+        "floe_log_schema": "floe.log.v1",
+        "finished_at_ts_ms": event.get("ts_ms"),
+        **{key: event[key] for key in ("report_base", "entity_report_uris") if key in event},
+        **fields,
+    }
+    if entities and len(entities) == 1:
+        payload["entity"] = entities[0]
+    return payload
+
+
 def _resolve_summary_path(summary_uri: str, config_path: str) -> Path | None:
     if summary_uri.startswith("file://"):
         parsed = urlparse(summary_uri)
