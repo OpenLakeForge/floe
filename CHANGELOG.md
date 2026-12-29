@@ -2,7 +2,10 @@
 
 All notable changes to Floe are documented in this file.
 
-## v1.8.1 (unreleased)
+## v1.9.0
+
+Floe 1.9 accepts configs with `version:` up to `"1.9"` and generates manifests with `spec_version: "1.9"`; use
+dagster-floe 0.16 or airflow-floe 0.14 with it. The connector changes below are in those two releases.
 
 - `floe run --manifest` now fails with `config_invalid_value` on a malformed `options`, `merge`, `iceberg`, `normalize_columns`, `mismatch` or `schema_evolution` block (#1685). It used to drop the block and run with the defaults. A manifest written by `floe manifest generate` is not affected.
 - A run on a table with many columns is much faster (#1720): a CSV of 2,000 columns with `min` and `max` on each takes 1.6 s instead of 10 s. The time grew with the square of the number of columns.
