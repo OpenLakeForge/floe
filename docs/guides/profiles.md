@@ -287,7 +287,7 @@ Per-run env vars and `existing_cluster_id`:
 ### kubernetes.yml (pod options)
 
 A `kubernetes_job` runner can shape the Job's pod. Every option is optional and is carried into the
-manifest runner definition only when set; dagster-floe applies them (airflow-floe ignores them).
+manifest runner definition only when set; dagster-floe and airflow-floe apply them.
 
 ```yaml
 execution:
@@ -312,7 +312,7 @@ and `security_context`, `tolerations` and `env_from` are copied as written: Kube
 
 The options above are the only pod options a `kubernetes_job` runner accepts. Floe copies their values into
 the manifest as written and rejects only values JSON cannot carry: a mapping key that is not a string, or
-`.inf` and `.nan`. When dagster-floe loads the manifest, it rejects an option with the wrong type
+`.inf` and `.nan`. When a connector loads the manifest, it rejects an option with the wrong type
 (`backoff_limit: two`). Any other key, such as a typo (`node_selectr`) or the Kubernetes spelling
 (`securityContext`), fails `floe validate` with `unknown field profile.execution.runner.<key>`: no orchestrator
 would apply it, so the pod would silently run without it.
@@ -320,7 +320,7 @@ would apply it, so the pod would silently run without it.
 A `local` or `databricks_job` runner still accepts the options above and leaves them out of the manifest,
 so a profile copied from a `kubernetes_job` keeps loading. It rejects any other unknown key.
 
-`poll_interval_seconds` is an integer of at least 1 (default 10): dagster-floe reads the Job's status that
+`poll_interval_seconds` is an integer of at least 1 (default 10): the connector reads the Job's status that
 often, so a Job that finishes early is only noticed at the next poll. A lower value such as `2` shortens
 short Jobs at the cost of more Kubernetes API reads.
 

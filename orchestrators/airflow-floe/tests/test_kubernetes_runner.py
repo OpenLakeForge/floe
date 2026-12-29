@@ -12,7 +12,9 @@ from __future__ import annotations
 import json
 import sys
 import unittest
+from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock, patch
 
@@ -21,12 +23,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from manifest_payload import complete
 from payload_schema import assert_valid_payload
 
+from airflow_floe.k8s_job_spec import job_manifest
 from airflow_floe.k8s_status import STATUS_RUNNING, STATUS_SUBMITTED
 from airflow_floe.kubernetes_runner import (
     STATUS_FAILED,
     STATUS_SUCCEEDED,
     STATUS_TIMEOUT,
-    build_k8s_job_spec,
     map_k8s_job_status,
     run_kubernetes_job,
 )
@@ -57,6 +59,10 @@ def _minimal_runner(
         poll_interval_seconds=None,
         secrets=None,
     )
+
+
+def _job_manifest(job_name: str, cmd_args: list[str], runner: ManifestRunnerDefinition) -> dict[str, Any]:
+    return job_manifest(job_name, cmd_args, runner, labels={}, env=[])
 
 
 def _full_runner() -> ManifestRunnerDefinition:
@@ -146,7 +152,7 @@ def _run_finished_line(**overrides: Any) -> str:
 class BuildJobSpecTests(unittest.TestCase):
     def test_minimal_spec(self) -> None:
         runner = _minimal_runner()
-        spec = build_k8s_job_spec("floe-orders-abc123", ["floe", "run", "-c", "/cfg.yml"], runner)
+        spec = _job_manifest("floe-orders-abc123", ["floe", "run", "-c", "/cfg.yml"], runner)
 
         self.assertEqual(spec["apiVersion"], "batch/v1")
         self.assertEqual(spec["kind"], "Job")
@@ -164,7 +170,7 @@ class BuildJobSpecTests(unittest.TestCase):
 
     def test_timeout_sets_active_deadline(self) -> None:
         runner = _minimal_runner(timeout_seconds=600)
-        spec = build_k8s_job_spec("floe-run-test", ["floe"], runner)
+        spec = _job_manifest("floe-run-test", ["floe"], runner)
         self.assertEqual(spec["spec"]["activeDeadlineSeconds"], 600)
 
     def test_no_timeout_omits_active_deadline(self) -> None:
@@ -182,12 +188,12 @@ class BuildJobSpecTests(unittest.TestCase):
             poll_interval_seconds=None,
             secrets=None,
         )
-        spec = build_k8s_job_spec("floe-run-test", ["floe"], runner)
+        spec = _job_manifest("floe-run-test", ["floe"], runner)
         self.assertNotIn("activeDeadlineSeconds", spec["spec"])
 
     def test_full_spec_with_all_optional_fields(self) -> None:
         runner = _full_runner()
-        spec = build_k8s_job_spec("floe-full-abc", ["floe", "run", "--entities", "orders"], runner)
+        spec = _job_manifest("floe-full-abc", ["floe", "run", "--entities", "orders"], runner)
 
         container = spec["spec"]["template"]["spec"]["containers"][0]
 
@@ -218,36 +224,36 @@ class BuildJobSpecTests(unittest.TestCase):
         self.assertEqual(spec["spec"]["ttlSecondsAfterFinished"], 120)
 
     def test_backoff_limit_is_zero(self) -> None:
-        spec = build_k8s_job_spec("floe-x", ["floe"], _minimal_runner())
+        spec = _job_manifest("floe-x", ["floe"], _minimal_runner())
         self.assertEqual(spec["spec"]["backoffLimit"], 0)
 
     def test_pod_restart_policy_is_never(self) -> None:
-        spec = build_k8s_job_spec("floe-x", ["floe"], _minimal_runner())
+        spec = _job_manifest("floe-x", ["floe"], _minimal_runner())
         self.assertEqual(spec["spec"]["template"]["spec"]["restartPolicy"], "Never")
 
     def test_pod_label_includes_job_name(self) -> None:
-        spec = build_k8s_job_spec("floe-orders-xyz", ["floe"], _minimal_runner())
+        spec = _job_manifest("floe-orders-xyz", ["floe"], _minimal_runner())
         labels = spec["spec"]["template"]["metadata"]["labels"]
         self.assertEqual(labels["floe-job"], "floe-orders-xyz")
 
     def test_missing_image_raises(self) -> None:
         runner = _minimal_runner(image="")
         with self.assertRaises(ValueError, msg="should require image"):
-            build_k8s_job_spec("floe-x", ["floe"], runner)
+            _job_manifest("floe-x", ["floe"], runner)
 
     def test_missing_namespace_raises(self) -> None:
         runner = _minimal_runner(namespace="")
         with self.assertRaises(ValueError, msg="should require namespace"):
-            build_k8s_job_spec("floe-x", ["floe"], runner)
+            _job_manifest("floe-x", ["floe"], runner)
 
     def test_empty_cmd_args_produces_no_command(self) -> None:
-        spec = build_k8s_job_spec("floe-x", [], _minimal_runner())
+        spec = _job_manifest("floe-x", [], _minimal_runner())
         container = spec["spec"]["template"]["spec"]["containers"][0]
         self.assertNotIn("command", container)
         self.assertNotIn("args", container)
 
     def test_single_cmd_arg_is_command_only(self) -> None:
-        spec = build_k8s_job_spec("floe-x", ["floe"], _minimal_runner())
+        spec = _job_manifest("floe-x", ["floe"], _minimal_runner())
         container = spec["spec"]["template"]["spec"]["containers"][0]
         self.assertEqual(container["command"], ["floe"])
         self.assertNotIn("args", container)
@@ -316,6 +322,60 @@ class _ApiError(Exception):
 
 
 class RunKubernetesJobTests(unittest.TestCase):
+    def test_the_job_has_the_pod_options_of_the_runner(self) -> None:
+        tolerations = [{"key": "batch", "operator": "Exists", "effect": "NoSchedule"}]
+        runner = replace(
+            _minimal_runner(),
+            labels={"olf.io/flow": "ingest", "floe-job": "hijacked"},
+            annotations={"team": "data"},
+            image_pull_policy="IfNotPresent",
+            security_context={"runAsNonRoot": True},
+            node_selector={"pool": "batch"},
+            tolerations=tolerations,
+            backoff_limit=2,
+            env_from=[{"secretRef": {"name": "floe-env"}}],
+        )
+        jobs_api = _make_mock_jobs_api(poll_responses=[_make_job_status(succeeded=1)])
+        core_api = _make_mock_core_api(logs=_run_finished_line())
+        run_kubernetes_job(
+            ["floe", "run"], "/cfg.yml", ["orders"], runner=runner, jobs_api=jobs_api, core_api=core_api, task_key="k"
+        )
+
+        body = jobs_api.create_namespaced_job.call_args.kwargs["body"]
+        template = body["spec"]["template"]
+        [container] = template["spec"]["containers"]
+        self.assertEqual(body["metadata"]["labels"], {"app": "floe-runner", "floe-task": "k"})
+        self.assertEqual(body["spec"]["backoffLimit"], 2)
+        self.assertEqual(template["metadata"]["labels"]["olf.io/flow"], "ingest")
+        self.assertEqual(template["metadata"]["labels"]["floe-job"], body["metadata"]["name"])
+        self.assertEqual(template["metadata"]["annotations"], {"team": "data"})
+        self.assertEqual(template["spec"]["nodeSelector"], {"pool": "batch"})
+        self.assertEqual(template["spec"]["tolerations"], tolerations)
+        self.assertEqual(container["imagePullPolicy"], "IfNotPresent")
+        self.assertEqual(container["securityContext"], {"runAsNonRoot": True})
+        self.assertEqual(container["envFrom"], [{"secretRef": {"name": "floe-env"}}])
+
+    def test_the_counts_come_from_the_pod_that_succeeded(self) -> None:
+        def pod(name: str, phase: str, exit_code: int) -> dict[str, Any]:
+            state = {"terminated": {"reason": phase, "exit_code": exit_code}}
+            return {"metadata": {"name": name}, "status": {"phase": phase, "container_statuses": [{"state": state}]}}
+
+        core_api = MagicMock()
+        pods = [pod("first", "Failed", 1), pod("retry", "Succeeded", 0)]
+        core_api.list_namespaced_pod.return_value = SimpleNamespace(items=pods)
+        logs = {"first": "killed", "retry": _run_finished_line(accepted=95)}
+        core_api.read_namespaced_pod_log.side_effect = lambda name, **_: logs[name]
+        payload = run_kubernetes_job(
+            ["floe", "run"],
+            "/cfg.yml",
+            ["orders"],
+            runner=replace(_minimal_runner(), backoff_limit=1),
+            jobs_api=_make_mock_jobs_api(poll_responses=[_make_job_status(succeeded=1, failed=1)]),
+            core_api=core_api,
+        )
+        self.assertEqual(payload["accepted"], 95)
+        self.assertEqual(payload["backend_metadata"]["pod_name"], "retry")
+
     def _runner(self, *, timeout_seconds: int = 300, poll_interval_seconds: int = 1) -> ManifestRunnerDefinition:
         return ManifestRunnerDefinition(
             runner_type="kubernetes_job",

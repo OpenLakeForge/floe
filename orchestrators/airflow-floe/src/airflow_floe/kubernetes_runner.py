@@ -13,9 +13,9 @@ import logging
 import time
 import uuid
 from collections.abc import Callable
-from dataclasses import replace
 from typing import Any
 
+from .k8s_job_spec import job_manifest
 from .k8s_status import (
     STATUS_FAILED,
     STATUS_SUCCEEDED,
@@ -25,6 +25,7 @@ from .k8s_status import (
     make_batch_client,
     make_core_client,
     map_k8s_job_status,
+    outcome_pod,
     read_field,
     resolve_failure_reason,
 )
@@ -45,132 +46,6 @@ _TASK_LABEL = "floe-task"
 # runner field if that ever bites.
 _ORPHAN_WAIT_TIMEOUT_S = 120
 _ORPHAN_POLL_INTERVAL_S = 2
-
-
-def build_k8s_job_spec(  # noqa: C901 -- older than the limit, see #1680
-    job_name: str,
-    cmd_args: list[str],
-    runner: ManifestRunnerDefinition,
-    task_key: str | None = None,
-) -> dict[str, Any]:
-    """Build a Kubernetes Job manifest dict from manifest runner config.
-
-    Args:
-        job_name: Unique job name (used as metadata.name and pod label).
-        cmd_args: Full command list built from execution contract rendering.
-            Split as: cmd_args[0] = binary (container command),
-            cmd_args[1:] = arguments (container args).
-        runner: Runner definition supplying image, namespace, and optional
-            service_account, resources, env, secrets, command/args overrides,
-            timeout_seconds, and ttl_seconds_after_finished.
-        task_key: Label value identifying the Airflow task instance, so a retry can find the
-            Job an earlier try left behind.
-
-    Returns:
-        A dict representing the Kubernetes Job resource (batch/v1).
-
-    Raises:
-        ValueError: If required fields (image, namespace) are missing.
-    """
-    if not runner.image:
-        raise ValueError("kubernetes_job runner requires a non-empty 'image' field")
-    if not runner.namespace:
-        raise ValueError("kubernetes_job runner requires a non-empty 'namespace' field")
-
-    # Derive container command / args from execution contract, allowing
-    # per-runner overrides from the manifest definition.
-    container_cmd: list[str] = [cmd_args[0]] if cmd_args else []
-    container_args: list[str] = list(cmd_args[1:]) if len(cmd_args) > 1 else []
-
-    if runner.command is not None:
-        container_cmd = runner.command
-    if runner.args is not None:  # a prefix: replacing the list would drop the entity selection
-        container_args = runner.args + container_args
-
-    # Env vars: regular key/value first, then secret refs.
-    env_vars: list[dict[str, Any]] = []
-    if runner.env:
-        for k, v in runner.env.items():
-            env_vars.append({"name": k, "value": v})
-    if runner.secrets:
-        for secret_ref in runner.secrets:
-            env_vars.append(
-                {
-                    "name": secret_ref["name"],
-                    "valueFrom": {
-                        "secretKeyRef": {
-                            "name": secret_ref["secret_name"],
-                            "key": secret_ref["key"],
-                        }
-                    },
-                }
-            )
-
-    container: dict[str, Any] = {
-        "name": "floe-runner",
-        "image": runner.image,
-    }
-    if container_cmd:
-        container["command"] = container_cmd
-    if container_args:
-        container["args"] = container_args
-    if env_vars:
-        container["env"] = env_vars
-
-    # Requests come from cpu/memory_mb, limits only from cpu_limit/memory_limit_mb.
-    res = runner.resources
-    if res is not None:
-        requests = {
-            **({"cpu": res["cpu"]} if res.get("cpu") is not None else {}),
-            **({"memory": f"{res['memory_mb']}Mi"} if res.get("memory_mb") is not None else {}),
-        }
-        limits = {
-            **({"cpu": res["cpu_limit"]} if res.get("cpu_limit") is not None else {}),
-            **({"memory": f"{res['memory_limit_mb']}Mi"} if res.get("memory_limit_mb") is not None else {}),
-        }
-        if requests or limits:
-            container["resources"] = {
-                **({"requests": requests} if requests else {}),
-                **({"limits": limits} if limits else {}),
-            }
-
-    pod_spec: dict[str, Any] = {
-        "containers": [container],
-        "restartPolicy": "Never",
-    }
-    if runner.service_account:
-        pod_spec["serviceAccountName"] = runner.service_account
-
-    job_spec: dict[str, Any] = {
-        "template": {
-            "metadata": {"labels": {"app": "floe-runner", "floe-job": job_name}},
-            "spec": pod_spec,
-        },
-        "backoffLimit": 0,
-    }
-    if runner.ttl_seconds_after_finished is not None:
-        job_spec["ttlSecondsAfterFinished"] = runner.ttl_seconds_after_finished
-    if runner.timeout_seconds is not None:
-        job_spec["activeDeadlineSeconds"] = runner.timeout_seconds
-
-    return {
-        "apiVersion": "batch/v1",
-        "kind": "Job",
-        "metadata": {
-            "name": job_name,
-            "namespace": runner.namespace,
-            "labels": {"app": "floe-runner", **({_TASK_LABEL: task_key} if task_key else {})},
-        },
-        "spec": job_spec,
-    }
-
-
-def sized_for(runner: ManifestRunnerDefinition, job_name: str | None, domain: str | None) -> ManifestRunnerDefinition:
-    """`job_resources[job_name]`, else `domain_resources[domain]`, replaces `resources` wholesale."""
-    sized = (runner.job_resources or {}).get(job_name) if job_name else None
-    if sized is None and domain:  # no domain applies to an entity Job, not even a "" entry
-        sized = (runner.domain_resources or {}).get(domain)
-    return replace(runner, resources=sized) if sized is not None else runner
 
 
 def run_kubernetes_job(
@@ -208,7 +83,9 @@ def run_kubernetes_job(
         raise ValueError("kubernetes_job runner requires a non-empty 'namespace' field")
 
     job_name = _make_job_name(entities)
-    job_spec = build_k8s_job_spec(job_name, cmd_args, runner, task_key)
+    # the label lets a retry find the Job that an earlier try left behind
+    labels = {_TASK_LABEL: task_key} if task_key else {}
+    job_spec = job_manifest(job_name, cmd_args, runner, labels=labels, env=[])
 
     poll_interval = runner.poll_interval_seconds or _DEFAULT_POLL_INTERVAL_S
     timeout = runner.timeout_seconds or _DEFAULT_TIMEOUT_S
@@ -421,17 +298,11 @@ def _collect_job_logs(
     timeout: float | None = None,
     tail_lines: int | None = None,
 ) -> str:
-    """Collect stdout logs from the first pod of the completed job."""
+    """Collect stdout logs from the pod that decided the job's outcome."""
     try:
-        pods = core_api.list_namespaced_pod(
-            namespace=namespace,
-            label_selector=f"floe-job={job_name}",
-            _request_timeout=timeout,
-        )
-        items = getattr(pods, "items", None) or pods.get("items", [])
-        if not items:
+        pod = outcome_pod(core_api, job_name, namespace, _request_timeout=timeout)
+        if pod is None:
             return ""
-        pod = items[0]
         pod_name = pod.metadata.name if hasattr(pod, "metadata") else pod.get("metadata", {}).get("name", "")
         if not pod_name:
             return ""
@@ -445,13 +316,9 @@ def _collect_job_logs(
 
 def _collect_pod_context(core_api: Any, job_name: str, namespace: str, timeout: float | None = None) -> dict[str, Any]:
     try:
-        pods = core_api.list_namespaced_pod(
-            namespace=namespace, label_selector=f"floe-job={job_name}", _request_timeout=timeout
-        )
-        items = getattr(pods, "items", None) or pods.get("items", [])
-        if not items:
+        pod = outcome_pod(core_api, job_name, namespace, _request_timeout=timeout)
+        if pod is None:
             return {}
-        pod = items[0]
         pod_name = read_field(read_field(pod, "metadata", {}), "name", None)
         statuses = read_field(read_field(pod, "status", {}), "container_statuses", []) or []
         if not statuses:
