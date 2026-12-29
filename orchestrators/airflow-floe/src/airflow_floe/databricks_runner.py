@@ -15,7 +15,11 @@ from .databricks_client import (
     render_job_name,
     resolve_env_name,
     resolve_oauth_token,
+    run_failure_reason,
+    run_metadata,
+    run_status,
 )
+from .k8s_status import STATUS_SUCCEEDED
 from .manifest import ManifestRunnerDefinition
 
 
@@ -95,25 +99,10 @@ def run_databricks_job(
             error_type=exc.__class__.__name__,
             entities=entities,
         )
-    status = _map_databricks_status(
-        life_cycle_state=terminal.state,
-        result_state=terminal.result_state,
-    )
-    failure_reason = _resolve_failure_reason(
-        status=status,
-        result_state=terminal.result_state,
-        state_message=terminal.state_message,
-    )
-
-    backend_metadata = _backend_metadata(
-        workspace_url=workspace_url,
-        run_id=run_id,
-        job_id=job_id,
-        life_cycle_state=terminal.state,
-        result_state=terminal.result_state,
-        state_message=terminal.state_message,
-        run_page_url=terminal.run_page_url,
-    )
+    status = run_status(terminal)
+    status = "success" if status == STATUS_SUCCEEDED else status  # the word of the task payload
+    failure_reason = run_failure_reason(terminal)
+    backend_metadata = run_metadata(workspace_url=workspace_url, job_id=job_id, run_id=run_id, run=terminal)
 
     payload: dict[str, Any] = {
         "schema": "floe.airflow.run.v1",
@@ -157,30 +146,6 @@ def _resolve_domain(entities: list[str] | None) -> str:
     return next(iter(domains), "default")
 
 
-def _backend_metadata(
-    *,
-    workspace_url: str,
-    run_id: int | None,
-    job_id: int | None,
-    life_cycle_state: str | None,
-    result_state: str | None,
-    state_message: str | None,
-    run_page_url: str | None,
-    error_type: str | None = None,
-) -> dict[str, Any]:
-    return {
-        "backend_type": "databricks",
-        "backend_run_id": run_id,
-        "workspace_url": workspace_url,
-        "job_id": job_id,
-        "life_cycle_state": life_cycle_state,
-        "result_state": result_state,
-        "state_message": state_message,
-        "run_page_url": run_page_url,
-        "error_type": error_type,
-    }
-
-
 def _infra_failure_payload(
     *,
     status: str,
@@ -192,15 +157,8 @@ def _infra_failure_payload(
     error_type: str,
     entities: list[str] | None,
 ) -> dict[str, Any]:
-    backend_metadata = _backend_metadata(
-        workspace_url=workspace_url,
-        run_id=run_id,
-        job_id=job_id,
-        life_cycle_state=None,
-        result_state=None,
-        state_message=failure_reason,
-        run_page_url=None,
-        error_type=error_type,
+    backend_metadata = run_metadata(
+        workspace_url=workspace_url, job_id=job_id, run_id=run_id, error=failure_reason, error_type=error_type
     )
     payload: dict[str, Any] = {
         "schema": "floe.airflow.run.v1",
@@ -226,31 +184,3 @@ def _infra_failure_payload(
     if entities and len(entities) == 1:
         payload["entity"] = entities[0]
     return payload
-
-
-def _map_databricks_status(*, life_cycle_state: str | None, result_state: str | None) -> str:
-    normalized_result = (result_state or "").strip().upper()
-    normalized_lifecycle = (life_cycle_state or "").strip().upper()
-
-    if normalized_result == "SUCCESS":
-        return "success"
-    if normalized_result == "TIMEDOUT":
-        return "timeout"
-    if normalized_result in {"CANCELED", "CANCELLED"}:
-        return "canceled"
-    if normalized_result:
-        return "failed"
-
-    if normalized_lifecycle == "SKIPPED":
-        return "canceled"
-    return "failed"
-
-
-def _resolve_failure_reason(*, status: str, result_state: str | None, state_message: str | None) -> str | None:
-    if status == "success":
-        return None
-    if state_message:
-        return state_message
-    if result_state:
-        return str(result_state)
-    return None

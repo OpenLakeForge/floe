@@ -2,19 +2,19 @@
 
 from __future__ import annotations
 
-from typing import Any
-
 from .databricks_client import (
     DatabricksJobsClient,
     DatabricksJobSpec,
-    DatabricksRunResult,
     RequestsHttpClient,
     extract_oauth_ref,
     render_job_name,
     resolve_env_name,
     resolve_oauth_token,
+    run_failure_reason,
+    run_metadata,
+    run_status,
 )
-from .k8s_status import STATUS_CANCELED, STATUS_FAILED, STATUS_SUCCEEDED, STATUS_TIMEOUT
+from .k8s_status import STATUS_FAILED, STATUS_SUCCEEDED, STATUS_TIMEOUT
 from .manifest import ManifestRunnerDefinition
 from .runner import RunResult
 
@@ -92,12 +92,8 @@ def run_databricks_job(
             error_type=exc.__class__.__name__,
         )
 
-    status = _map_status(terminal)
-    backend_metadata = _backend_metadata(
-        workspace_url=workspace_url,
-        terminal=terminal,
-        job_id=job_id,
-    )
+    status = run_status(terminal)
+    backend_metadata = run_metadata(workspace_url=workspace_url, job_id=job_id, run_id=run_id, run=terminal)
 
     if status != STATUS_SUCCEEDED:
         return RunResult(
@@ -105,7 +101,7 @@ def run_databricks_job(
             stderr=terminal.state_message or "Databricks run failed",
             exit_code=1,
             status=status,
-            failure_reason=terminal.state_message,
+            failure_reason=run_failure_reason(terminal),
             backend_metadata=backend_metadata,
         )
 
@@ -125,47 +121,10 @@ def _parent_env_args(dagster_run_id: str | None, dagster_job_name: str | None) -
     return [arg for key, value in pairs.items() if value for arg in ("--env", f"{key}={value}")]
 
 
-def _map_status(terminal: DatabricksRunResult) -> str:
-    result_state = (terminal.result_state or "").upper()
-    life_cycle_state = (terminal.state or "").upper()
-
-    if result_state == "SUCCESS":
-        return STATUS_SUCCEEDED
-    if result_state in {"CANCELED", "CANCELLED"}:
-        return STATUS_CANCELED
-    if result_state == "TIMEDOUT":
-        return STATUS_TIMEOUT
-    if result_state:
-        return STATUS_FAILED
-
-    if life_cycle_state == "SKIPPED":
-        return STATUS_CANCELED
-    return STATUS_FAILED
-
-
 def _resolve_domain(entity: str) -> str:
     if not entity or "." not in entity:
         return "default"
     return entity.split(".", 1)[0]
-
-
-def _backend_metadata(
-    *,
-    workspace_url: str,
-    terminal: DatabricksRunResult,
-    job_id: int | None,
-) -> dict[str, Any]:
-    return {
-        "backend_type": "databricks",
-        "backend_run_id": terminal.run_id,
-        "workspace_url": workspace_url,
-        "job_id": job_id,
-        "life_cycle_state": terminal.state,
-        "result_state": terminal.result_state,
-        "state_message": terminal.state_message,
-        "run_page_url": terminal.run_page_url,
-        "error_type": None,
-    }
 
 
 def _infra_failure_result(
@@ -178,17 +137,9 @@ def _infra_failure_result(
     run_id: int | None,
     error_type: str,
 ) -> RunResult:
-    backend_metadata: dict[str, Any] = {
-        "backend_type": "databricks",
-        "backend_run_id": run_id,
-        "workspace_url": workspace_url,
-        "job_id": job_id,
-        "life_cycle_state": None,
-        "result_state": None,
-        "state_message": failure_reason,
-        "run_page_url": None,
-        "error_type": error_type,
-    }
+    backend_metadata = run_metadata(
+        workspace_url=workspace_url, job_id=job_id, run_id=run_id, error=failure_reason, error_type=error_type
+    )
     return RunResult(
         stdout="",
         stderr=stderr,
