@@ -6,7 +6,8 @@ from pathlib import Path
 import pytest
 
 from floe_dagster.events import last_run_finished, parse_json_event_lines
-from floe_dagster.manifest import ManifestRunnerDefinition, load_manifest
+from floe_dagster.manifest import load_manifest
+from floe_dagster.manifest_model import ManifestRunnerDefinition
 from floe_dagster.runner import LocalRunner, RunRequest
 
 

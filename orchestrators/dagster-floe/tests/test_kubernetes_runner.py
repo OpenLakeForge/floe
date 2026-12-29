@@ -22,7 +22,8 @@ from floe_dagster.kubernetes_runner import (
     run_kubernetes_job,
     sized_for,
 )
-from floe_dagster.manifest import ManifestRunnerDefinition, load_manifest, resolve_entity_runner
+from floe_dagster.manifest import load_manifest, resolve_entity_runner
+from floe_dagster.manifest_model import ManifestRunnerDefinition
 from floe_dagster.runner import LocalRunner, RunRequest, RunResult
 
 

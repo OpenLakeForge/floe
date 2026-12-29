@@ -9,7 +9,8 @@ from dagster import AssetKey, AssetOut, DagsterInstance, Definitions, materializ
 
 from floe_dagster.assets import build_floe_asset_defs, load_floe_assets
 from floe_dagster.definitions import build_definitions, build_definitions_from_manifest_paths
-from floe_dagster.manifest import ManifestRunnerDefinition, load_manifest
+from floe_dagster.manifest import load_manifest
+from floe_dagster.manifest_model import ManifestRunnerDefinition
 from floe_dagster.reports import _count_files_with_rejections, _dominant_rejection_reason
 from floe_dagster.runner import LocalRunner, Runner, RunRequest, RunResult
 

@@ -15,7 +15,7 @@ from .databricks_client import (
     run_status,
 )
 from .k8s_status import STATUS_FAILED, STATUS_SUCCEEDED, STATUS_TIMEOUT
-from .manifest import ManifestRunnerDefinition
+from .manifest_model import ManifestRunnerDefinition
 from .runner import RunResult
 
 

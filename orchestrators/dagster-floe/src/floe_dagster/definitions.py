@@ -10,7 +10,8 @@ from dagster import AssetSelection, Definitions, define_asset_job
 
 from .assets import SourceKeyFn, _rejected_key, asset_defs_from_manifest
 from .entity_events import _has_rejected_asset
-from .manifest import ManifestExecution, load_manifest_source
+from .manifest import load_manifest_source
+from .manifest_model import ManifestExecution
 from .runner import InProcessRunner, LocalRunner, Runner
 
 
