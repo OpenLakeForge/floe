@@ -26,6 +26,29 @@ class RunResult:
     logged: bool = False  # each event already went to the `log` callback, as it happened
 
 
+@dataclass(frozen=True)
+class RunRequest:
+    config_uri: str
+    run_id: str | None
+    entities: list[str]  # several only with `job_scope: domain`
+    execution: ManifestExecution
+    runner_definition: ManifestRunnerDefinition
+    domain: str | None = None  # set with `job_scope: domain`
+    manifest_uri: str | None = None
+    dagster_run_id: str | None = None
+    dagster_job_name: str | None = None
+
+    def floe_args(self) -> list[str]:
+        """`--entities {entity_name}` takes a comma list, so the entity token renders them all."""
+        return render_execution_args(
+            self.execution,
+            config_uri=self.config_uri,
+            entity_name=",".join(self.entities),
+            run_id=self.run_id,
+            manifest_uri=self.manifest_uri,
+        )
+
+
 def drain(gen: Generator[Any, None, RunResult]) -> RunResult:
     """Run a generator to its end and return its `return` value."""
     while True:
@@ -36,60 +59,16 @@ def drain(gen: Generator[Any, None, RunResult]) -> RunResult:
 
 
 class Runner:
-    def stream_floe_entities(
-        self,
-        config_uri: str,
-        run_id: str | None,
-        domain: str,
-        entities: list[str],
-        execution: ManifestExecution,
-        runner_definition: ManifestRunnerDefinition,
-        manifest_uri: str | None = None,
-        dagster_run_id: str | None = None,
-        dagster_job_name: str | None = None,
-    ) -> Generator[dict[str, Any], None, RunResult]:
+    def stream_floe_entities(self, request: RunRequest) -> Generator[dict[str, Any], None, RunResult]:
         """`run_floe_entities` that may also yield each Floe event while the run is in progress (default: none)."""
         yield from ()
-        return self.run_floe_entities(
-            config_uri,
-            run_id,
-            domain,
-            entities,
-            execution,
-            runner_definition,
-            manifest_uri,
-            dagster_run_id,
-            dagster_job_name,
-        )
+        return self.run_floe_entities(request)
 
-    def run_floe_entities(
-        self,
-        config_uri: str,
-        run_id: str | None,
-        domain: str,
-        entities: list[str],
-        execution: ManifestExecution,
-        runner_definition: ManifestRunnerDefinition,
-        manifest_uri: str | None = None,
-        dagster_run_id: str | None = None,
-        dagster_job_name: str | None = None,
-    ) -> RunResult:
+    def run_floe_entities(self, request: RunRequest) -> RunResult:
         """One run for several entities of `domain`, one after another (`job_scope: domain`)."""
         raise NotImplementedError
 
-    def run_floe_entity(
-        self,
-        config_uri: str,
-        run_id: str | None,
-        entity: str,
-        log_format: str = "json",
-        execution: ManifestExecution | None = None,
-        runner_definition: ManifestRunnerDefinition | None = None,
-        manifest_uri: str | None = None,
-        dagster_run_id: str | None = None,
-        dagster_job_name: str | None = None,
-        log: Callable[[str], None] | None = None,
-    ) -> RunResult:
+    def run_floe_entity(self, request: RunRequest, log: Callable[[str], None] | None = None) -> RunResult:
         """`log`, when given, may receive each event's log line while the run is in progress (then `logged` is set)."""
         raise NotImplementedError
 
@@ -99,164 +78,63 @@ class LocalRunner(Runner):
         self._floe_cmd = shlex.split(floe_bin)
         self._timeout = timeout
 
-    def run_floe_entities(
-        self,
-        config_uri: str,
-        run_id: str | None,
-        domain: str,
-        entities: list[str],
-        execution: ManifestExecution,
-        runner_definition: ManifestRunnerDefinition,
-        manifest_uri: str | None = None,
-        dagster_run_id: str | None = None,
-        dagster_job_name: str | None = None,
-    ) -> RunResult:
-        return drain(
-            self.stream_floe_entities(
-                config_uri,
-                run_id,
-                domain,
-                entities,
-                execution,
-                runner_definition,
-                manifest_uri,
-                dagster_run_id,
-                dagster_job_name,
-            )
-        )
+    def run_floe_entities(self, request: RunRequest) -> RunResult:
+        return drain(self.stream_floe_entities(request))
 
-    def stream_floe_entities(
-        self,
-        config_uri: str,
-        run_id: str | None,
-        domain: str,
-        entities: list[str],
-        execution: ManifestExecution,
-        runner_definition: ManifestRunnerDefinition,
-        manifest_uri: str | None = None,
-        dagster_run_id: str | None = None,
-        dagster_job_name: str | None = None,
-    ) -> Generator[dict[str, Any], None, RunResult]:
-        if runner_definition.runner_type != "kubernetes_job":
+    def stream_floe_entities(self, request: RunRequest) -> Generator[dict[str, Any], None, RunResult]:
+        if request.runner_definition.runner_type != "kubernetes_job" or not request.domain:
             raise NotImplementedError("job_scope: domain needs a kubernetes_job runner")
-        # `--entities {entity_name}` takes a comma list, so the entity token renders them all
-        args = [
-            *self._floe_cmd,
-            *render_execution_args(
-                execution,
-                config_uri=config_uri,
-                entity_name=",".join(entities),
-                run_id=run_id,
-                manifest_uri=manifest_uri,
-            ),
-        ]
         from .kubernetes_runner import follow_kubernetes_job, sized_for
 
         return (
             yield from follow_kubernetes_job(
-                args,
-                entity=domain,
-                runner=sized_for(runner_definition, dagster_job_name, domain),
-                dagster_run_id=dagster_run_id,
-                dagster_job_name=dagster_job_name,
+                [*self._floe_cmd, *request.floe_args()],
+                entity=request.domain,
+                runner=sized_for(request.runner_definition, request.dagster_job_name, request.domain),
+                dagster_run_id=request.dagster_run_id,
+                dagster_job_name=request.dagster_job_name,
             )
         )
 
-    def run_floe_entity(
-        self,
-        config_uri: str,
-        run_id: str | None,
-        entity: str,
-        log_format: str = "json",
-        execution: ManifestExecution | None = None,
-        runner_definition: ManifestRunnerDefinition | None = None,
-        manifest_uri: str | None = None,
-        dagster_run_id: str | None = None,
-        dagster_job_name: str | None = None,
-        log: Callable[[str], None] | None = None,
-    ) -> RunResult:
-        if runner_definition is not None and runner_definition.runner_type == "kubernetes_job":
-            if execution is None:
-                raise ValueError("execution contract is required for kubernetes_job runner")
-            args = [*self._floe_cmd]
-            args.extend(
-                render_execution_args(
-                    execution,
-                    config_uri=config_uri,
-                    entity_name=entity,
-                    run_id=run_id,
-                    manifest_uri=manifest_uri,
-                )
-            )
+    def run_floe_entity(self, request: RunRequest, log: Callable[[str], None] | None = None) -> RunResult:
+        args = [*self._floe_cmd, *request.floe_args()]
+        [entity] = request.entities
+        runner_type = request.runner_definition.runner_type
+        if runner_type == "kubernetes_job":
             from .kubernetes_runner import run_kubernetes_job, sized_for
 
             return run_kubernetes_job(
                 args,
                 entity=entity,
-                runner=sized_for(runner_definition, dagster_job_name, None),
-                dagster_run_id=dagster_run_id,
-                dagster_job_name=dagster_job_name,
+                runner=sized_for(request.runner_definition, request.dagster_job_name, None),
+                dagster_run_id=request.dagster_run_id,
+                dagster_job_name=request.dagster_job_name,
             )
 
-        if runner_definition is not None and runner_definition.runner_type == "databricks_job":
-            if execution is None:
-                raise ValueError("execution contract is required for databricks_job runner")
-            args = [*self._floe_cmd]
-            args.extend(
-                render_execution_args(
-                    execution,
-                    config_uri=config_uri,
-                    entity_name=entity,
-                    run_id=run_id,
-                    manifest_uri=manifest_uri,
-                )
-            )
+        if runner_type == "databricks_job":
             from .databricks_runner import run_databricks_job
 
             return run_databricks_job(
                 args,
                 entity=entity,
-                runner=runner_definition,
-                dagster_run_id=dagster_run_id,
-                dagster_job_name=dagster_job_name,
+                runner=request.runner_definition,
+                dagster_run_id=request.dagster_run_id,
+                dagster_job_name=request.dagster_job_name,
             )
 
-        if runner_definition is not None and runner_definition.runner_type != "local_process":
-            raise NotImplementedError(
-                f"unsupported runner type for dagster-floe LocalRunner: {runner_definition.runner_type!r}"
-            )
+        if runner_type != "local_process":
+            raise NotImplementedError(f"unsupported runner type for dagster-floe LocalRunner: {runner_type!r}")
 
-        if execution is not None:
-            if execution.log_format != "json":
-                raise ValueError(f"unsupported execution.log_format for LocalRunner: {execution.log_format}")
-            if not execution.result_contract.run_finished_event:
-                raise ValueError("execution.result_contract.run_finished_event must be true")
-            args = [*self._floe_cmd]
-            args.extend(
-                render_execution_args(
-                    execution,
-                    config_uri=config_uri,
-                    entity_name=entity,
-                    run_id=run_id,
-                    manifest_uri=manifest_uri,
-                )
-            )
-            if run_id and not _contains_run_id_placeholder(execution):
-                args.extend(["--run-id", run_id])
-            cwd = _resolve_workdir(config_uri=config_uri, workdir=execution.defaults.workdir)
-            env_overrides = execution.defaults.env
-        else:
-            args = [*self._floe_cmd, "run", "-c", config_uri, "--entities", entity]
-            if run_id:
-                args.extend(["--run-id", run_id])
-            args.extend(["--log-format", log_format])
-            cwd = None
-            env_overrides = None
+        execution = request.execution
+        if not execution.result_contract.run_finished_event:
+            raise ValueError("execution.result_contract.run_finished_event must be true")
+        if request.run_id and not _contains_run_id_placeholder(execution):
+            args.extend(["--run-id", request.run_id])
         return _run(
             args,
-            cwd=cwd,
-            env_overrides=env_overrides,
-            dagster_job_name=dagster_job_name,
+            cwd=_resolve_workdir(config_uri=request.config_uri, workdir=execution.defaults.workdir),
+            env_overrides=execution.defaults.env,
+            dagster_job_name=request.dagster_job_name,
             timeout=self._timeout,
         )
 
@@ -281,30 +159,9 @@ def _scoped_environ(extra: Mapping[str, str]) -> Iterator[None]:
 class InProcessRunner(LocalRunner):
     """Runs a local `floe run --manifest` (or `-c [-p]`) through the `floe` Python API; anything else as LocalRunner."""
 
-    def run_floe_entity(
-        self,
-        config_uri: str,
-        run_id: str | None,
-        entity: str,
-        log_format: str = "json",
-        execution: ManifestExecution | None = None,
-        runner_definition: ManifestRunnerDefinition | None = None,
-        manifest_uri: str | None = None,
-        dagster_run_id: str | None = None,
-        dagster_job_name: str | None = None,
-        log: Callable[[str], None] | None = None,
-    ) -> RunResult:
-        args = (
-            render_execution_args(
-                execution,
-                config_uri=config_uri,
-                entity_name=entity,
-                run_id=run_id,
-                manifest_uri=manifest_uri,
-            )
-            if execution is not None
-            else []
-        )
+    def run_floe_entity(self, request: RunRequest, log: Callable[[str], None] | None = None) -> RunResult:
+        args = request.floe_args()
+        [entity], run_id = request.entities, request.run_id
         # ponytail: a timeout, env, workdir or other flags fall back to the CLI subprocess (it can be
         # killed, gets its own env); an in-process cancel/timeout lifts the timeout case.
         known = {"--log-format", "json", "--quiet", "--entities", entity, "--full-refresh"}
@@ -314,31 +171,20 @@ class InProcessRunner(LocalRunner):
         head = 5 if profile else 3
         if (
             self._timeout is not None
-            or execution is None
-            or execution.defaults.env
-            or execution.defaults.workdir
-            or (runner_definition is not None and runner_definition.runner_type != "local_process")
+            or request.execution.defaults.env
+            or request.execution.defaults.workdir
+            or request.runner_definition.runner_type != "local_process"
             or args[:2] not in (["run", "--manifest"], ["run", "-c"])
             or len(args) < head
             or not set(args[head:]) <= known
             or args.count("--entities") != 1
             or args[args.index("--entities") + 1 :][:1] != [entity]  # it selects only `entity`
         ):
-            return super().run_floe_entity(
-                config_uri,
-                run_id,
-                entity,
-                log_format,
-                execution,
-                runner_definition,
-                manifest_uri,
-                dagster_run_id,
-                dagster_job_name,
-            )
+            return super().run_floe_entity(request)
         import floe
 
         events: list[Mapping[str, object]] = []
-        job = {"DAGSTER_JOB_NAME": dagster_job_name} if dagster_job_name else {}
+        job = {"DAGSTER_JOB_NAME": request.dagster_job_name} if request.dagster_job_name else {}
         # the env the subprocess gets, for the lineage parent run; restored on exit
         with _IN_PROCESS_LOCK, _scoped_environ(job):
 

@@ -17,21 +17,7 @@ class _StaticRunner(Runner):
     def __init__(self, stdout: str, *, exit_code: int = 0, stderr: str = "") -> None:
         self._result = RunResult(stdout=stdout, stderr=stderr, exit_code=exit_code)
 
-    def run_floe_entity(
-        self,
-        config_uri: str,
-        run_id: str | None,
-        entity: str,
-        log_format: str = "json",
-        execution=None,
-        runner_definition=None,
-        manifest_uri: str | None = None,
-        dagster_run_id: str | None = None,
-        dagster_job_name: str | None = None,
-        log=None,
-    ) -> RunResult:
-        del config_uri, run_id, entity, log_format, execution, runner_definition, manifest_uri, dagster_job_name, log
-        del dagster_run_id
+    def run_floe_entity(self, request, log=None) -> RunResult:
         return self._result
 
 

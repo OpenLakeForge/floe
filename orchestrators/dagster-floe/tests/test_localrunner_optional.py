@@ -1,11 +1,13 @@
 import os
 import shutil
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
 from floe_dagster.events import last_run_finished, parse_json_event_lines
-from floe_dagster.runner import LocalRunner
+from floe_dagster.manifest import ManifestRunnerDefinition, load_manifest
+from floe_dagster.runner import LocalRunner, RunRequest
 
 
 def _write(path: Path, content: str) -> None:
@@ -48,6 +50,16 @@ def test_localrunner_runs_example_entity_json_logs(tmp_path):
     _write(in_dir / "demo.csv", "id\n1\n2\n")
 
     runner = LocalRunner("floe")
-    result = runner.run_floe_entity(config_uri=str(config_path), run_id=None, entity="demo", log_format="json")
+    manifest = load_manifest(Path(__file__).parent / "fixtures" / "manifest.json")
+    execution = replace(manifest.execution, base_args=["run", "-c", "{config_uri}", "--log-format", "json"])
+    result = runner.run_floe_entity(
+        RunRequest(
+            config_uri=str(config_path),
+            run_id=None,
+            entities=["demo"],
+            execution=execution,
+            runner_definition=ManifestRunnerDefinition.from_dict({"type": "local_process"}),
+        )
+    )
     events = parse_json_event_lines(result.stdout)
     assert last_run_finished(events)["event"] == "run_finished"
