@@ -90,9 +90,9 @@ uses `https://<account>.blob.core.windows.net`.
 
 ## Prefix matching
 
-A source path is a prefix, as on S3. A literal prefix without a trailing `/` matches by string
-prefix, so `data/inbox` also matches `data/inbox/a.csv` and `data/inbox_old/b.csv`; add the `/` to
-match the directory only. A glob in the path needs a non-empty literal prefix before the first
+A source path without a glob is one file or one folder, as on S3, with or without a trailing `/`:
+`data/inbox` reads `data/inbox/a.csv`, not `data/inbox_old/b.csv`. To read both folders, use a glob
+such as `data/inbox*/**`. A glob in the path needs a non-empty literal prefix before the first
 wildcard. Listing is recursive and sorted by key.
 
 ## Limitations

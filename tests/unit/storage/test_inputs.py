@@ -162,6 +162,26 @@ def test_s3_invalid_glob_is_rejected_before_listing(path: str, reason: str) -> N
     assert client.prefixes == []
 
 
+SIBLINGS = ["shop/orders/a.csv", "shop/orders/2026/b.csv", "shop/orders_items/c.csv", "shop/orders.csv"]
+
+
+@pytest.mark.parametrize("path", ["shop/orders", "shop/orders/"])
+def test_1847_a_cloud_folder_path_skips_a_sibling_with_the_same_prefix(path: str) -> None:
+    client, _, listed = s3(path, SIBLINGS)
+    assert client.prefixes == [path]
+    assert listed == ["s3://bucket/shop/orders/2026/b.csv", "s3://bucket/shop/orders/a.csv"]
+
+
+def test_1847_a_cloud_file_path_lists_only_that_file() -> None:
+    _, _, listed = s3("shop/orders.csv", [*SIBLINGS, "shop/orders.csv.old.csv"])
+    assert listed == ["s3://bucket/shop/orders.csv"]
+
+
+def test_1847_a_bucket_root_lists_every_key() -> None:
+    _, _, listed = s3("", SIBLINGS)
+    assert listed == sorted(f"s3://bucket/{k}" for k in SIBLINGS)
+
+
 def test_s3_skips_floe_state_keys() -> None:
     _, _, listed = s3("data", [".floe/s.csv", "data/.floe/s.csv", "data/a.csv"])
     assert listed == ["s3://bucket/data/a.csv"]
