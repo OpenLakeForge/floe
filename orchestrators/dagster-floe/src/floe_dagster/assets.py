@@ -15,13 +15,12 @@ from dagster import (
     Definitions,
     Failure,
     MetadataValue,
-    Output,
     SourceAsset,
     multi_asset,
 )
 
-from .asset_checks import build_asset_check_results, build_asset_check_specs
-from .entity_events import _accepted_metadata, _rejected_metadata
+from .asset_checks import build_asset_check_specs
+from .entity_events import _entity_events, _has_rejected_asset
 from .events import FloeRunFinished, last_run_finished, parse_json_event_lines, parse_run_finished, render_log_event
 from .k8s_status import STATUS_SUCCEEDED
 from .manifest import (
@@ -36,7 +35,6 @@ from .manifest import (
 from .reports import (
     _extract_entity_stats,
     _failure_evidence,
-    _load_entity_report_json,
     _load_summary_json,
 )
 from .runner import Runner, RunResult
@@ -241,13 +239,6 @@ def _op_name(entity: ManifestEntity) -> str:
     return re.sub(r"[^A-Za-z0-9_]", "_", "__".join(entity.asset_key))
 
 
-def _has_rejected_asset(entity: ManifestEntity) -> bool:
-    if entity.policy_severity is not None:
-        return entity.policy_severity in ("reject", "abort")
-    # Backward compat: old manifests without policy_severity
-    return entity.rejected_sink_uri is not None
-
-
 def _out_metadata(entity: ManifestEntity, output: str) -> dict[str, str]:
     """Lets callers tell accepted from rejected outputs without parsing dagster-floe's output names."""
     return {"floe/entity": entity.name, "floe/output": output}
@@ -380,76 +371,6 @@ def _load_run_summary(context: Any, finished: FloeRunFinished, config_uri: str) 
     except Exception as exc:  # noqa: BLE001
         context.log.warning(f"failed to load run summary/entity report: {exc}")
         return None
-
-
-def _entity_events(
-    context: Any,
-    *,
-    entity: ManifestEntity,
-    config_uri: str,
-    finished: FloeRunFinished,
-    result: RunResult | None,
-    summary: dict[str, Any] | None,
-    failed: bool,
-    out_prefix: str = "",
-    accepted_selected: bool = True,
-    rejected_selected: bool = True,
-    check_status: str | None = None,
-    selected_checks: set[AssetCheckKey] | None = None,
-):
-    """Yield one entity's checks and outputs from a finished run; return its `Failure` (not raised).
-
-    Without a `result` (streamed at its `entity_finished`) the run-level keys are left out.
-    """
-    accepted_key = list(entity.asset_key)
-    entity_name = entity.name
-    summary_uri = finished.summary_uri
-    entity_stats: dict[str, Any] = {}
-    entity_report_json: dict[str, Any] | None = None
-
-    # Prefer entity_report_uris from the event (richer contract); fall back to the
-    # entity_report_file in the run summary.
-    entity_report_uri = finished.entity_report_uris.get(entity_name)
-    if summary is not None:
-        entity_stats = _extract_entity_stats(summary, entity_name)
-        if not entity_report_uri:
-            entity_report_uri = _as_optional_str(entity_stats.get("entity_report_file"))
-        if entity_report_uri:
-            try:
-                entity_report_json = _load_entity_report_json(entity_report_uri, config_uri)
-            except Exception as exc:  # noqa: BLE001
-                context.log.warning(f"failed to load run summary/entity report: {exc}")
-
-    metadata = _accepted_metadata(finished, result, entity_stats, entity_report_json, entity_report_uri)
-    check_results = build_asset_check_results(
-        asset_key=accepted_key,
-        entity_name=entity_name,
-        finished=replace(finished, status=check_status) if check_status else finished,
-        entity_report=entity_report_json,
-        entity_stats=entity_stats,
-        summary_uri=summary_uri,
-        entity_report_uri=entity_report_uri,
-    )
-    for check_result in check_results:
-        if (
-            selected_checks is None
-            or AssetCheckKey(AssetKey(accepted_key), check_result.check_name or "") in selected_checks
-        ):
-            yield check_result
-
-    if failed and result is not None:
-        metadata.update(_failure_evidence(context, result.stdout, config_uri))
-        return Failure(description=f"floe run failed for entity {entity_name}", metadata=metadata)
-
-    if not accepted_selected:
-        return None
-    yield Output(value=None, output_name=f"{out_prefix}accepted", metadata=metadata)
-    if _has_rejected_asset(entity) and rejected_selected:
-        rejected_metadata = _rejected_metadata(
-            entity, finished, result, entity_stats, entity_report_json, entity_report_uri
-        )
-        yield Output(value=None, output_name=f"{out_prefix}rejected", metadata=rejected_metadata)
-    return None
 
 
 def _rejected_key(entity: ManifestEntity) -> list[str]:
@@ -718,14 +639,6 @@ def _log_floe_output(context: Any, stdout: str, events: list[dict[str, Any]]) ->
         lines.append(rendered or f"floe stdout | {stripped}")
     if lines:
         context.log.info("\n".join(lines))
-
-
-def _as_optional_str(value: Any) -> str | None:
-    if value is None:
-        return None
-    if isinstance(value, str):
-        return value
-    return str(value)
 
 
 def _source_scope(manifest: DagsterManifest) -> str:
