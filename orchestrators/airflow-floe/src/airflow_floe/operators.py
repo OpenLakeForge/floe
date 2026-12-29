@@ -18,7 +18,7 @@ from airflow.sdk import BaseOperator
 
 from .databricks_runner import run_databricks_job
 from .kubernetes_runner import run_kubernetes_job, sized_for
-from .manifest import ManifestExecution, ManifestRunnerDefinition
+from .manifest_model import ManifestExecution, ManifestRunnerDefinition
 from .runtime import (
     DagManifestContext,
     build_asset_event_extra,

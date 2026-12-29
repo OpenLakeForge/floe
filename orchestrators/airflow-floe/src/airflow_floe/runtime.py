@@ -11,7 +11,8 @@ from urllib.parse import unquote, urlparse
 
 from airflow.sdk import Asset
 
-from .manifest import AirflowManifest, ManifestEntity, load_manifest
+from .manifest import load_manifest
+from .manifest_model import FloeManifest, ManifestEntity
 
 _log = logging.getLogger(__name__)
 
@@ -19,7 +20,7 @@ _log = logging.getLogger(__name__)
 @dataclass(frozen=True)
 class DagManifestContext:
     manifest_path: str
-    manifest: AirflowManifest | None
+    manifest: FloeManifest | None
     config_path: str
     assets_by_entity: dict[str, Asset]
     entities_by_name: dict[str, ManifestEntity]
@@ -137,7 +138,7 @@ def _resolve_target_uri(manifest_path: str, target_uri: str) -> str:
     return target_path.as_uri()
 
 
-def build_entity_assets(manifest: AirflowManifest, manifest_path: str) -> dict[str, Asset]:
+def build_entity_assets(manifest: FloeManifest, manifest_path: str) -> dict[str, Asset]:
     assets: dict[str, Asset] = {}
     for entity in manifest.entities:
         name = "floe." + ".".join(entity.asset_key)

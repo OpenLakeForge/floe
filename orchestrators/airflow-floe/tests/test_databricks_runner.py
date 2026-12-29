@@ -12,7 +12,7 @@ from payload_schema import assert_valid_payload
 
 from airflow_floe.databricks_client import DatabricksRunResult
 from airflow_floe.databricks_runner import run_databricks_job
-from airflow_floe.manifest import ManifestRunnerDefinition
+from airflow_floe.manifest_model import ManifestRunnerDefinition
 
 
 class DatabricksRunnerTests(unittest.TestCase):

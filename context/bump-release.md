@@ -84,8 +84,8 @@ or when a Floe minor release changes what it must accept. Each gets its own PR
 (`chore(dagster-floe): release X.Y.Z`):
 
 1. Set `version` in `orchestrators/<connector>/pyproject.toml`.
-2. For a new Floe minor, add the new `spec_version` to `SUPPORTED_SPEC_VERSIONS` in the
-   connector's `manifest.py`. A connector keeps accepting every earlier 1.x `spec_version`: only append. Also update `dagster-floe`'s `floe` extra pin (`floe-python>=X.Y,<X.Y+1`)
+2. For a new Floe minor, append the new `spec_version` to `SUPPORTED_SPEC_VERSIONS` in dagster-floe's
+   `manifest_model.py` and copy the file to airflow-floe, in one PR (a test compares the copies). A connector keeps accepting every earlier 1.x `spec_version`: only append. Also update `dagster-floe`'s `floe` extra pin (`floe-python>=X.Y,<X.Y+1`)
    and its compatibility table in the README.
 3. If the manifest schema changed, edit the canonical `orchestrators/schemas/floe.manifest.schema.json`,
    copy it into the connectors, and run the dagster-floe tests (`test_vendored_schema.py` checks the copy).

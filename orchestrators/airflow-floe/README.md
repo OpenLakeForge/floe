@@ -41,6 +41,7 @@ python -m unittest discover -s orchestrators/airflow-floe/tests -p "test_*.py"
 
 - `schemas/`: JSON Schemas for XCom payloads
 - `src/airflow_floe/manifest.py`: manifest loader
+- `src/airflow_floe/manifest_model.py`, `src/airflow_floe/schemas/`: the manifest classes and schema, copied from dagster-floe and `orchestrators/schemas/`
 - `src/airflow_floe/runtime.py`: shared runtime helpers (manifest context, run event parsing, summary loading)
 - `src/airflow_floe/hooks.py`: reusable manifest hook (`FloeManifestHook`)
 - `src/airflow_floe/operators.py`: reusable run hook/operator (`FloeRunHook`, `FloeRunOperator`)

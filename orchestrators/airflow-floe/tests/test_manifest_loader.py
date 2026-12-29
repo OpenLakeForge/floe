@@ -8,10 +8,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from airflow_floe.manifest import (
-    AirflowManifest,
-    load_manifest,
-)
+from manifest_payload import complete
+
+from airflow_floe.manifest import load_manifest
+from airflow_floe.manifest_model import FloeManifest
 from airflow_floe.runtime import build_dag_manifest_context
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
@@ -89,10 +89,10 @@ class ManifestLoaderTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             target = Path(tmp) / "manifest.json"
-            target.write_text(json.dumps(payload), encoding="utf-8")
+            target.write_text(json.dumps(complete(payload)), encoding="utf-8")
 
             loaded = load_manifest(target)
-            self.assertIsInstance(loaded, AirflowManifest)
+            self.assertIsInstance(loaded, FloeManifest)
             self.assertEqual(loaded.spec_version, "0.8")
             self.assertEqual(loaded.config_uri, "./example/config.yml")
             self.assertEqual(len(loaded.entities), 2)
@@ -123,7 +123,7 @@ class ManifestLoaderTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             target = Path(tmp) / "manifest-0.9.json"
-            target.write_text(json.dumps(payload), encoding="utf-8")
+            target.write_text(json.dumps(complete(payload)), encoding="utf-8")
 
             self.assertEqual(load_manifest(target).spec_version, "0.9")
 
@@ -133,11 +133,11 @@ class ManifestLoaderTests(unittest.TestCase):
             target = Path(tmp) / "manifest.json"
             payload = self._manifest_payload()
             payload["spec_version"] = "0.10"
-            target.write_text(json.dumps(payload), encoding="utf-8")
+            target.write_text(json.dumps(complete(payload)), encoding="utf-8")
             self.assertEqual(load_manifest(target).spec_version, "0.10")
 
             payload["spec_version"] = "0.11"
-            target.write_text(json.dumps(payload), encoding="utf-8")
+            target.write_text(json.dumps(complete(payload)), encoding="utf-8")
             with self.assertRaisesRegex(ValueError, r"spec_version 0\.11 is not supported"):
                 load_manifest(target)
 
@@ -147,12 +147,19 @@ class ManifestLoaderTests(unittest.TestCase):
             payload = self._manifest_payload()
             for accepted in ("1.0", "1.1", "1.2", "1.3", "1.4", "1.5", "1.6", "1.7", "1.8"):
                 payload["spec_version"] = accepted
-                target.write_text(json.dumps(payload), encoding="utf-8")
+                target.write_text(json.dumps(complete(payload)), encoding="utf-8")
                 self.assertEqual(load_manifest(target).spec_version, accepted)
 
             payload["spec_version"] = "1.9"
-            target.write_text(json.dumps(payload), encoding="utf-8")
+            target.write_text(json.dumps(complete(payload)), encoding="utf-8")
             with self.assertRaisesRegex(ValueError, r"spec_version 1\.9 is not supported"):
+                load_manifest(target)
+
+    def test_a_manifest_the_schema_rejects_does_not_load(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "manifest.json"
+            target.write_text(json.dumps({**complete(self._manifest_payload()), "surprise": 1}), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "schema validation failed at .*'surprise' was unexpected"):
                 load_manifest(target)
 
     def test_load_manifest_rejects_unsupported_spec_version(self) -> None:
@@ -161,7 +168,7 @@ class ManifestLoaderTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             target = Path(tmp) / "manifest-0.7.json"
-            target.write_text(json.dumps(payload), encoding="utf-8")
+            target.write_text(json.dumps(complete(payload)), encoding="utf-8")
 
             with self.assertRaisesRegex(
                 ValueError,
@@ -193,7 +200,7 @@ class ManifestLoaderTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             target = Path(tmp) / "manifest.dbx.json"
-            target.write_text(json.dumps(payload), encoding="utf-8")
+            target.write_text(json.dumps(complete(payload)), encoding="utf-8")
 
             loaded = load_manifest(target)
             runner = loaded.runners.definitions["dbx"]

@@ -18,6 +18,7 @@ from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
+from manifest_payload import complete
 from payload_schema import assert_valid_payload
 
 from airflow_floe.k8s_status import STATUS_RUNNING, STATUS_SUBMITTED
@@ -29,10 +30,7 @@ from airflow_floe.kubernetes_runner import (
     map_k8s_job_status,
     run_kubernetes_job,
 )
-from airflow_floe.manifest import (
-    ManifestRunnerDefinition,
-    ManifestRunnerResources,
-)
+from airflow_floe.manifest_model import ManifestRunnerDefinition
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -67,7 +65,7 @@ def _full_runner() -> ManifestRunnerDefinition:
         image="floe-runner:1.2.3",
         namespace="production",
         service_account="floe-sa",
-        resources=ManifestRunnerResources(cpu="500m", memory_mb=1024),
+        resources={"cpu": "500m", "memory_mb": 1024},
         env={"LOG_LEVEL": "INFO", "REGION": "us-east-1"},
         command=["python"],
         args=["-m", "floe"],
@@ -798,7 +796,7 @@ class OperatorKubernetesRoutingTests(unittest.TestCase):
                 },
             },
         }
-        manifest_path.write_text(json.dumps(payload), encoding="utf-8")
+        manifest_path.write_text(json.dumps(complete(payload)), encoding="utf-8")
         return manifest_path
 
     def test_kubernetes_job_runner_delegates_to_k8s_adapter(self) -> None:
@@ -1136,7 +1134,7 @@ class OperatorKubernetesRoutingTests(unittest.TestCase):
                     },
                 },
             }
-            manifest_path.write_text(json.dumps(payload), encoding="utf-8")
+            manifest_path.write_text(json.dumps(complete(payload)), encoding="utf-8")
             manifest_context = build_dag_manifest_context(str(manifest_path))
 
             operator = FloeRunOperator(
