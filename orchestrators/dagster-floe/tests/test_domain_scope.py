@@ -134,8 +134,8 @@ def _run(
 
     core_api.read_namespaced_pod_log.side_effect = pod_log
     with (
-        patch("floe_dagster.kubernetes_runner._make_batch_client", return_value=jobs_api),
-        patch("floe_dagster.kubernetes_runner._make_core_client", return_value=core_api),
+        patch("floe_dagster.kubernetes_runner.make_batch_client", return_value=jobs_api),
+        patch("floe_dagster.kubernetes_runner.make_core_client", return_value=core_api),
     ):
         assets, sources, _ = build_floe_asset_defs(manifest_path=str(manifest), runner=LocalRunner())
         result = materialize([*assets, *sources], selection=selection, raise_on_error=False, instance=instance)

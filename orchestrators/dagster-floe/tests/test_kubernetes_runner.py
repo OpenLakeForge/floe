@@ -322,8 +322,8 @@ def test_run_floe_entity_sizes_a_per_entity_job_by_job_resources() -> None:
     core_api.list_namespaced_pod.return_value.items = []
 
     with (
-        patch("floe_dagster.kubernetes_runner._make_batch_client", return_value=jobs_api),
-        patch("floe_dagster.kubernetes_runner._make_core_client", return_value=core_api),
+        patch("floe_dagster.kubernetes_runner.make_batch_client", return_value=jobs_api),
+        patch("floe_dagster.kubernetes_runner.make_core_client", return_value=core_api),
     ):
         LocalRunner().run_floe_entity(
             config_uri="cfg.yml",
@@ -346,8 +346,8 @@ def test_run_floe_entities_creates_one_job_named_for_the_domain() -> None:
     core_api.list_namespaced_pod.return_value.items = []
 
     with (
-        patch("floe_dagster.kubernetes_runner._make_batch_client", return_value=jobs_api),
-        patch("floe_dagster.kubernetes_runner._make_core_client", return_value=core_api),
+        patch("floe_dagster.kubernetes_runner.make_batch_client", return_value=jobs_api),
+        patch("floe_dagster.kubernetes_runner.make_core_client", return_value=core_api),
     ):
         result = LocalRunner().run_floe_entities(
             config_uri="cfg.yml",
@@ -376,8 +376,8 @@ def test_run_floe_entities_job_carries_the_dagster_run_for_lineage() -> None:
     runner = replace(_runner(), labels={"dagster/run-id": "hijacked"})
 
     with (
-        patch("floe_dagster.kubernetes_runner._make_batch_client", return_value=jobs_api),
-        patch("floe_dagster.kubernetes_runner._make_core_client", return_value=core_api),
+        patch("floe_dagster.kubernetes_runner.make_batch_client", return_value=jobs_api),
+        patch("floe_dagster.kubernetes_runner.make_core_client", return_value=core_api),
     ):
         LocalRunner().run_floe_entities(
             config_uri="cfg.yml",
@@ -405,8 +405,8 @@ def test_run_floe_entity_job_carries_the_dagster_run_for_lineage() -> None:
     core_api.list_namespaced_pod.return_value.items = []
 
     with (
-        patch("floe_dagster.kubernetes_runner._make_batch_client", return_value=jobs_api),
-        patch("floe_dagster.kubernetes_runner._make_core_client", return_value=core_api),
+        patch("floe_dagster.kubernetes_runner.make_batch_client", return_value=jobs_api),
+        patch("floe_dagster.kubernetes_runner.make_core_client", return_value=core_api),
     ):
         LocalRunner().run_floe_entity(
             config_uri="cfg.yml",
