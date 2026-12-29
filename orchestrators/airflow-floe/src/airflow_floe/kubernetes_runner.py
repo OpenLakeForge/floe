@@ -18,7 +18,6 @@ from typing import Any
 
 from .k8s_status import (
     STATUS_FAILED,
-    STATUS_SUBMITTED,
     STATUS_SUCCEEDED,
     STATUS_TIMEOUT,
     extract_k8s_job_failure_reason,
@@ -174,7 +173,7 @@ def sized_for(runner: ManifestRunnerDefinition, job_name: str | None, domain: st
     return replace(runner, resources=sized) if sized is not None else runner
 
 
-def run_kubernetes_job(  # noqa: C901, PLR0915 -- older than the limit, see #1680
+def run_kubernetes_job(
     cmd_args: list[str],
     config_path: str,
     entities: list[str] | None,
@@ -241,31 +240,11 @@ def run_kubernetes_job(  # noqa: C901, PLR0915 -- older than the limit, see #168
         on_created(delete_unless_final)
 
     deadline = time.monotonic() + timeout
-    current_status = STATUS_SUBMITTED
-    last_job: Any = None
 
     try:
-        while True:
-            try:
-                last_job = jobs_api.read_namespaced_job(name=job_name, namespace=namespace)
-            except Exception as exc:
-                # one failed read says nothing about the Job: deleting it would kill a healthy run
-                if not is_transient(exc) or time.monotonic() >= deadline:
-                    raise
-                _log.warning("retrying the status read of %s/%s: %s", namespace, job_name, exc)
-                time.sleep(poll_interval)
-                continue
-            current_status = map_k8s_job_status(last_job)
-
-            if current_status in (STATUS_SUCCEEDED, STATUS_FAILED, STATUS_TIMEOUT):
-                reached_final_state = True
-                break
-
-            if time.monotonic() >= deadline:
-                current_status = STATUS_TIMEOUT
-                break
-
-            time.sleep(poll_interval)
+        last_job, final_status = _poll_job(jobs_api, job_name, namespace, deadline, poll_interval)
+        reached_final_state = final_status is not None
+        current_status = final_status or STATUS_TIMEOUT
 
         # before any deletion: with background propagation the pod would be gone. A Job still
         # running (poll timeout) is about to be deleted, so its reads are bounded too.
@@ -328,6 +307,28 @@ def _make_job_name(entities: list[str] | None) -> str:
         safe = entities[0].replace("_", "-").lower()[:20]
         return f"floe-{safe}-{suffix}"
     return f"floe-run-{suffix}"
+
+
+def _poll_job(
+    jobs_api: Any, job_name: str, namespace: str, deadline: float, poll_interval: int
+) -> tuple[Any, str | None]:
+    """The Job as last read and its final status, or None when it still ran at the deadline."""
+    while True:
+        try:
+            job = jobs_api.read_namespaced_job(name=job_name, namespace=namespace)
+        except Exception as exc:
+            # one failed read says nothing about the Job: deleting it would kill a healthy run
+            if not is_transient(exc) or time.monotonic() >= deadline:
+                raise
+            _log.warning("retrying the status read of %s/%s: %s", namespace, job_name, exc)
+            time.sleep(poll_interval)
+            continue
+        status = map_k8s_job_status(job)
+        if status in (STATUS_SUCCEEDED, STATUS_FAILED, STATUS_TIMEOUT):
+            return job, status
+        if time.monotonic() >= deadline:
+            return job, None
+        time.sleep(poll_interval)
 
 
 def _delete_job(jobs_api: Any, job_name: str, namespace: str) -> None:

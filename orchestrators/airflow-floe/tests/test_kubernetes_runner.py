@@ -20,10 +20,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from payload_schema import assert_valid_payload
 
-from airflow_floe.k8s_status import STATUS_RUNNING
+from airflow_floe.k8s_status import STATUS_RUNNING, STATUS_SUBMITTED
 from airflow_floe.kubernetes_runner import (
     STATUS_FAILED,
-    STATUS_SUBMITTED,
     STATUS_SUCCEEDED,
     STATUS_TIMEOUT,
     build_k8s_job_spec,
