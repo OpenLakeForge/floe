@@ -20,7 +20,8 @@ from dagster import (
     multi_asset,
 )
 
-from .asset_checks import build_asset_check_results, build_asset_check_specs, policy_metadata
+from .asset_checks import build_asset_check_results, build_asset_check_specs
+from .entity_events import _accepted_metadata, _rejected_metadata
 from .events import FloeRunFinished, last_run_finished, parse_json_event_lines, parse_run_finished, render_log_event
 from .k8s_status import STATUS_SUCCEEDED
 from .manifest import (
@@ -32,7 +33,12 @@ from .manifest import (
     load_manifest_source,
     resolve_entity_runner,
 )
-from .reports import _extract_entity_stats, _failure_evidence, _load_entity_report_json, _load_summary_json
+from .reports import (
+    _extract_entity_stats,
+    _failure_evidence,
+    _load_entity_report_json,
+    _load_summary_json,
+)
 from .runner import Runner, RunResult
 
 # Advisory Dagster tag: entities writing one Iceberg table share its value, so a
@@ -222,46 +228,6 @@ def _out_metadata(entity: ManifestEntity, output: str) -> dict[str, str]:
     return {"floe/entity": entity.name, "floe/output": output}
 
 
-def _safe_int(val: Any, default: int = 0) -> int:
-    try:
-        return int(val)
-    except (TypeError, ValueError):
-        return default
-
-
-def _count_files_with_rejections(report: dict[str, Any]) -> int:
-    files = report.get("files")
-    if not isinstance(files, list):
-        return 0
-    return sum(1 for f in files if isinstance(f, dict) and _safe_int(f.get("rejected_count")) > 0)
-
-
-def _dominant_rejection_reason(report: dict[str, Any]) -> str | None:
-    files = report.get("files")
-    if not isinstance(files, list):
-        return None
-    counts: dict[str, int] = {}
-    for f in files:
-        if not isinstance(f, dict):
-            continue
-        validation = f.get("validation")
-        rules = validation.get("rules") if isinstance(validation, dict) else None
-        if not isinstance(rules, list):
-            continue
-        for rule in rules:
-            if not isinstance(rule, dict):
-                continue
-            name = rule.get("rule") or ""
-            if not isinstance(name, str) or not name:
-                continue
-            violations = _safe_int(rule.get("violations"))
-            if violations > 0:
-                counts[name] = counts.get(name, 0) + violations
-    if not counts:
-        return None
-    return max(counts, key=lambda k: counts[k])
-
-
 def _make_entity_multi_asset(
     *,
     entity: ManifestEntity,
@@ -391,7 +357,7 @@ def _load_run_summary(context: Any, finished: FloeRunFinished, config_uri: str) 
         return None
 
 
-def _entity_events(  # noqa: C901 -- older than the limit, see #1680
+def _entity_events(
     context: Any,
     *,
     entity: ManifestEntity,
@@ -429,28 +395,7 @@ def _entity_events(  # noqa: C901 -- older than the limit, see #1680
             except Exception as exc:  # noqa: BLE001
                 context.log.warning(f"failed to load run summary/entity report: {exc}")
 
-    metadata: dict[str, Any] = {
-        "run_id": finished.run_id,
-    }
-    if result is not None:
-        metadata["status"] = finished.status
-        metadata["exit_code"] = finished.exit_code
-    if summary_uri:
-        metadata["summary_uri"] = summary_uri
-
-    metadata.update(entity_stats)
-    if entity_report_uri:
-        metadata["entity_report_uri"] = entity_report_uri
-    metadata.update(_timing_metadata(entity_report_json))
-    metadata.update(policy_metadata((entity_report_json or {}).get("policy")))
-    if result is not None:
-        if result.failure_reason:
-            metadata["failure_reason"] = result.failure_reason
-        if result.status:
-            metadata["backend_status"] = result.status
-        if result.backend_metadata:
-            metadata["backend_metadata"] = result.backend_metadata
-
+    metadata = _accepted_metadata(finished, result, entity_stats, entity_report_json, entity_report_uri)
     check_results = build_asset_check_results(
         asset_key=accepted_key,
         entity_name=entity_name,
@@ -475,55 +420,11 @@ def _entity_events(  # noqa: C901 -- older than the limit, see #1680
         return None
     yield Output(value=None, output_name=f"{out_prefix}accepted", metadata=metadata)
     if _has_rejected_asset(entity) and rejected_selected:
-        rows = entity_stats.get("rows") or 0
-        rejected_count = entity_stats.get("rejected") or 0
-        rejection_rate = rejected_count / rows if rows > 0 else 0.0
-        rejected_metadata: dict[str, Any] = {
-            "run_id": finished.run_id,
-            "rejected": MetadataValue.int(rejected_count),
-            "rejection_rate": MetadataValue.float(rejection_rate),
-        }
-        if result is not None:
-            rejected_metadata["status"] = finished.status
-        if entity.rejected_sink_uri:
-            rejected_metadata["dagster/uri"] = MetadataValue.url(entity.rejected_sink_uri)
-        if entity_report_uri:
-            rejected_metadata["entity_report_uri"] = entity_report_uri
-        rejected_metadata.update(_rejected_sink_metadata(entity_report_json, entity.rejected_sink_uri))
-        if entity_report_json:
-            files_with_rejections = _count_files_with_rejections(entity_report_json)
-            dominant = _dominant_rejection_reason(entity_report_json)
-            rejected_metadata["files_with_rejections"] = MetadataValue.int(files_with_rejections)
-            if dominant:
-                rejected_metadata["dominant_rejection_reason"] = dominant
+        rejected_metadata = _rejected_metadata(
+            entity, finished, result, entity_stats, entity_report_json, entity_report_uri
+        )
         yield Output(value=None, output_name=f"{out_prefix}rejected", metadata=rejected_metadata)
     return None
-
-
-def _timing_metadata(report: dict[str, Any] | None) -> dict[str, Any]:
-    """`floe/timings/<phase>_ms` for each phase that ran; a report without `timings_ms` adds nothing."""
-    timings = report.get("timings_ms") if report else None
-    if not isinstance(timings, dict):
-        return {}
-    return {
-        f"floe/timings/{key}": MetadataValue.int(value)
-        for key, value in timings.items()
-        if isinstance(value, int) and not isinstance(value, bool)
-    }
-
-
-def _rejected_sink_metadata(report: dict[str, Any] | None, configured_uri: str | None) -> dict[str, Any]:
-    """The rejected output's format (csv, parquet, ...) and URI as the entity report recorded them."""
-    sink = (report or {}).get("sink")
-    rejected = sink.get("rejected") if isinstance(sink, dict) else None
-    if not isinstance(rejected, dict):
-        return {}
-    metadata: dict[str, Any] = {}
-    if isinstance(rejected.get("format"), str):
-        metadata["floe/rejected_format"] = rejected["format"]
-    if uri := rejected.get("path") or configured_uri:
-        metadata["floe/rejected_uri"] = str(uri)
-    return metadata
 
 
 def _rejected_key(entity: ManifestEntity) -> list[str]:
