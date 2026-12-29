@@ -9,7 +9,7 @@ Both packages live under `orchestrators/` and are published as independent Pytho
 ### Shared modules
 
 A few modules are deliberately kept **byte-identical** between the two packages
-(`databricks_client.py`, `k8s_status.py`, `manifest_model.py`). Because the packages publish to PyPI
+(`databricks_client.py`, `k8s_job_spec.py`, `k8s_status.py`, `manifest_model.py`). Because the packages publish to PyPI
 independently with no shared runtime dependency, these copies can silently
 diverge — and historically did (issue #394). Ordinary tests in the connector suites fail
 the build if a copy differs: `airflow-floe/tests/test_vendored_copies.py` (airflow copies vs the
@@ -20,7 +20,7 @@ the identical change to both copies.
 
 `kubernetes_runner.py` and `databricks_runner.py` are separate copies that have drifted, not
 framework code: none of them imports Dagster or Airflow. When you fix one, check the other connector for the
-same bug. Sharing them is planned in #1680.
+same bug.
 
 ---
 

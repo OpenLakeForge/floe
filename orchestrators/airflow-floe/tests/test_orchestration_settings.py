@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from manifest_payload import complete
 
-from airflow_floe.kubernetes_runner import build_k8s_job_spec, sized_for
+from airflow_floe.k8s_job_spec import job_manifest, sized_for
 from airflow_floe.manifest import load_manifest
 from airflow_floe.manifest_model import ManifestRunnerDefinition
 from airflow_floe.operators import (
@@ -101,18 +101,18 @@ def _resources(spec: dict[str, Any]) -> dict[str, Any]:
 class ResourceLimitsTests(unittest.TestCase):
     def test_limits_come_from_limit_fields_not_requests(self) -> None:
         resources = {"cpu": "500m", "memory_mb": 512, "cpu_limit": "2", "memory_limit_mb": 1024}
-        got = _resources(build_k8s_job_spec("j", ["floe"], _runner(resources)))
+        got = _resources(job_manifest("j", ["floe"], _runner(resources), labels={}, env=[]))
         self.assertEqual(got["requests"], {"cpu": "500m", "memory": "512Mi"})
         self.assertEqual(got["limits"], {"cpu": "2", "memory": "1024Mi"})
 
     def test_requests_alone_set_no_limits(self) -> None:
         resources = {"cpu": "500m", "memory_mb": 512}
-        got = _resources(build_k8s_job_spec("j", ["floe"], _runner(resources)))
+        got = _resources(job_manifest("j", ["floe"], _runner(resources), labels={}, env=[]))
         self.assertNotIn("limits", got)
 
     def test_limits_alone_set_no_requests(self) -> None:
         resources = {"memory_limit_mb": 256}
-        got = _resources(build_k8s_job_spec("j", ["floe"], _runner(resources)))
+        got = _resources(job_manifest("j", ["floe"], _runner(resources), labels={}, env=[]))
         self.assertEqual(got, {"limits": {"memory": "256Mi"}})
 
 

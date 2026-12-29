@@ -80,6 +80,7 @@ The example DAG calls `build_floe_tasks(context)` and passes `orchestration_max_
 | `runners.definitions.*.domain_resources` | A domain-scoped task is sized from `domain_resources[<domain>]`, which replaces `resources` wholesale; a domain not listed keeps `resources`. |
 | `runners.definitions.*.job_resources` | Every task of a DAG listed in `job_resources[<dag_id>]`, per-entity or domain-scoped, is sized from it instead of `domain_resources` and `resources` (wholesale); a DAG not listed is sized as above. |
 | `resources.cpu_limit`, `resources.memory_limit_mb` | The pod's limits. `cpu` and `memory_mb` are only the requests: a pod with no limit fields has no limits. |
+| `labels`, `annotations`, `image_pull_policy`, `security_context`, `node_selector`, `tolerations`, `backoff_limit`, `env_from` | Set on the Job's pod as written; `backoff_limit` is the Job's `backoffLimit` (default 0). The connector's own labels (`app`, `floe-job`, `floe-task`) win on a clash. |
 
 ## Lineage parent run
 
