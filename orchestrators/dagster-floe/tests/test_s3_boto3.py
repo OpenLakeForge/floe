@@ -9,8 +9,8 @@ import types
 from pathlib import Path
 from unittest.mock import MagicMock
 
-from floe_dagster.assets import _load_json_document, _read_json_text
 from floe_dagster.manifest import load_manifest
+from floe_dagster.reports import _load_json_document, _read_json_text
 
 
 def _install_fake_boto3(monkeypatch, body: str | bytes, calls: dict) -> None:

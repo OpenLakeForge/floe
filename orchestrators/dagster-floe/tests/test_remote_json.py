@@ -8,7 +8,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from floe_dagster.assets import _load_json_document, _read_json_text
+from floe_dagster.reports import _load_json_document, _read_json_text
 
 # ── local plain path ──────────────────────────────────────────────────────────
 
