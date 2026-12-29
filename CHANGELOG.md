@@ -943,6 +943,17 @@ Use it with Floe 1.1; it still loads 0.8, 0.9, 0.10 and 1.0 manifests.
 - **Accepts Floe 1.1 manifests.** `spec_version` `0.8`, `0.9`, `0.10`, `1.0` and `1.1` load. The manifest schema is
   unchanged from 1.0: a manifest generated from a `floe contract import` project loads like any other.
 
+## airflow-floe v0.14.0
+
+Use it with Floe 1.9; it still loads the manifests of Floe 0.8 to 1.8.
+
+- **Accepts Floe 1.9 manifests.** `spec_version` `0.8` to `1.9` load. The manifest schema is unchanged from 1.8.
+- The changes marked **airflow-floe** in [v1.9.0](#v190). Check these before you upgrade:
+  - the pod options of a `kubernetes_job` runner now reach the Job (#1855);
+  - a manifest that cannot be loaded or that the schema rejects gives a DAG import error (#1743, #1852);
+  - counts that are not known are null instead of 0 (#1688, #1696).
+- The package now requires `jsonschema`, which Airflow already installs.
+
 ## airflow-floe v0.13.0
 
 Use it with Floe 1.8; it still loads 0.8, 0.9, 0.10, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6 and 1.7 manifests.

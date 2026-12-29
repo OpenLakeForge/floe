@@ -22,6 +22,7 @@ python -m unittest discover -s orchestrators/airflow-floe/tests -p "test_*.py"
 
 | airflow-floe | Floe |
 | --- | --- |
+| 0.14.x | 0.8, 0.9, 0.10, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8 or 1.9 (`pip install floe-python`, or the `ghcr.io/openlakeforge/floe` image) |
 | 0.13.x | 0.8, 0.9, 0.10, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7 or 1.8 (`pip install floe-python`, or the `ghcr.io/openlakeforge/floe` image) |
 | 0.12.x | 0.8, 0.9, 0.10, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6 or 1.7 (`pip install floe-python`, or the `ghcr.io/openlakeforge/floe` image) |
 | 0.11.x | 0.8, 0.9, 0.10, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5 or 1.6 (`pip install floe-python`, or the `ghcr.io/openlakeforge/floe` image) |
