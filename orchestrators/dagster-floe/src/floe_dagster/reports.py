@@ -109,3 +109,43 @@ def _extract_entity_stats(summary_json: dict[str, Any], entity_name: str) -> dic
             "entity_report_file": item.get("report_file"),
         }
     return {}
+
+
+def _safe_int(val: Any, default: int = 0) -> int:
+    try:
+        return int(val)
+    except (TypeError, ValueError):
+        return default
+
+
+def _count_files_with_rejections(report: dict[str, Any]) -> int:
+    files = report.get("files")
+    if not isinstance(files, list):
+        return 0
+    return sum(1 for f in files if isinstance(f, dict) and _safe_int(f.get("rejected_count")) > 0)
+
+
+def _dominant_rejection_reason(report: dict[str, Any]) -> str | None:
+    files = report.get("files")
+    if not isinstance(files, list):
+        return None
+    counts: dict[str, int] = {}
+    for f in files:
+        if not isinstance(f, dict):
+            continue
+        validation = f.get("validation")
+        rules = validation.get("rules") if isinstance(validation, dict) else None
+        if not isinstance(rules, list):
+            continue
+        for rule in rules:
+            if not isinstance(rule, dict):
+                continue
+            name = rule.get("rule") or ""
+            if not isinstance(name, str) or not name:
+                continue
+            violations = _safe_int(rule.get("violations"))
+            if violations > 0:
+                counts[name] = counts.get(name, 0) + violations
+    if not counts:
+        return None
+    return max(counts, key=lambda k: counts[k])
