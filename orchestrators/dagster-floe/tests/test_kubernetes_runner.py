@@ -10,6 +10,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 from dagster._core.errors import DagsterExecutionInterruptedError
 
+from floe_dagster.k8s_job_spec import sized_for
 from floe_dagster.kubernetes_runner import (
     STATUS_FAILED,
     STATUS_RUNNING,
@@ -20,7 +21,6 @@ from floe_dagster.kubernetes_runner import (
     follow_kubernetes_job,
     map_k8s_job_status,
     run_kubernetes_job,
-    sized_for,
 )
 from floe_dagster.manifest import load_manifest, resolve_entity_runner
 from floe_dagster.manifest_model import ManifestRunnerDefinition

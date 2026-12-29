@@ -85,7 +85,8 @@ class LocalRunner(Runner):
     def stream_floe_entities(self, request: RunRequest) -> Generator[dict[str, Any], None, RunResult]:
         if request.runner_definition.runner_type != "kubernetes_job" or not request.domain:
             raise NotImplementedError("job_scope: domain needs a kubernetes_job runner")
-        from .kubernetes_runner import follow_kubernetes_job, sized_for
+        from .k8s_job_spec import sized_for
+        from .kubernetes_runner import follow_kubernetes_job
 
         return (
             yield from follow_kubernetes_job(
@@ -102,7 +103,8 @@ class LocalRunner(Runner):
         [entity] = request.entities
         runner_type = request.runner_definition.runner_type
         if runner_type == "kubernetes_job":
-            from .kubernetes_runner import run_kubernetes_job, sized_for
+            from .k8s_job_spec import sized_for
+            from .kubernetes_runner import run_kubernetes_job
 
             return run_kubernetes_job(
                 args,

@@ -6,10 +6,10 @@ import re
 import time
 import uuid
 from collections.abc import Generator
-from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
+from .k8s_job_spec import job_manifest
 from .k8s_status import (
     STATUS_FAILED,
     STATUS_RUNNING,
@@ -21,6 +21,7 @@ from .k8s_status import (
     make_batch_client,
     make_core_client,
     map_k8s_job_status,
+    outcome_pod,
     read_field,
     resolve_failure_reason,
 )
@@ -194,7 +195,7 @@ def _follow_pod_events(
     core_api: Any, job_name: str, namespace: str, deadline: float, followed: set[str]
 ) -> Generator[dict[str, Any], None, bool]:
     """Yield the events of the Job's latest pod unless already followed; True once its log ended cleanly."""
-    pod = _outcome_pod(core_api, job_name, namespace)
+    pod = outcome_pod(core_api, job_name, namespace)
     if pod is None:
         raise RuntimeError("no pod to follow yet")
     pod_name = read_field(read_field(pod, "metadata", {}), "name", "")
@@ -231,7 +232,7 @@ def _delete_job(jobs_api: Any, job_name: str, namespace: str) -> None:
         _log.warning("could not delete Kubernetes Job %s/%s", namespace, job_name, exc_info=True)
 
 
-def build_k8s_job_spec(  # noqa: C901 -- older than the limit, see #1680
+def build_k8s_job_spec(
     job_name: str,
     cmd_args: list[str],
     runner: ManifestRunnerDefinition,
@@ -240,102 +241,24 @@ def build_k8s_job_spec(  # noqa: C901 -- older than the limit, see #1680
     dagster_job_name: str | None = None,
     profile_text: str | None = None,
 ) -> dict[str, Any]:
-    if not runner.image:
-        raise ValueError("kubernetes_job runner requires a non-empty 'image' field")
-    if not runner.namespace:
-        raise ValueError("kubernetes_job runner requires a non-empty 'namespace' field")
-
-    container_cmd: list[str] = [cmd_args[0]] if cmd_args else []
-    container_args: list[str] = list(cmd_args[1:]) if len(cmd_args) > 1 else []
-    if runner.command is not None:
-        container_cmd = runner.command
     if profile_text is None:  # else the caller already inlined the profile and holds its text
-        container_args, profile_text = _inline_profile(container_args)
-    if runner.args is not None:  # a prefix: replacing the list would drop the entity selection
-        container_args = runner.args + container_args
-
-    env_vars: list[dict[str, Any]] = []
-    if runner.env:
-        for k, v in runner.env.items():
-            env_vars.append({"name": k, "value": v})
-    if runner.secrets:
-        for secret_ref in runner.secrets:
-            env_vars.append(
-                {
-                    "name": secret_ref["name"],
-                    "valueFrom": {
-                        "secretKeyRef": {
-                            "name": secret_ref["secret_name"],
-                            "key": secret_ref["key"],
-                        }
-                    },
-                }
-            )
+        args, profile_text = _inline_profile(cmd_args[1:])
+        cmd_args = cmd_args[:1] + args
 
     # the lineage parent run (`floe.lineage.events.parent`): the Job has no Dagster process env
+    env: list[dict[str, Any]] = []
     if dagster_run_id:
-        env_vars.append({"name": "DAGSTER_RUN_ID", "value": dagster_run_id})
+        env.append({"name": "DAGSTER_RUN_ID", "value": dagster_run_id})
     if dagster_job_name:
-        env_vars.append({"name": "DAGSTER_JOB_NAME", "value": dagster_job_name})
+        env.append({"name": "DAGSTER_JOB_NAME", "value": dagster_job_name})
 
     # anyone who can `get jobs` reads the spec: the profile text, literal values included, stays in the Job's Secret
     if profile_text is not None:
         secret_ref = {"name": f"{job_name}-profile", "key": _PROFILE_KEY}
-        env_vars.append({"name": _PROFILE_ENV, "valueFrom": {"secretKeyRef": secret_ref}})
+        env.append({"name": _PROFILE_ENV, "valueFrom": {"secretKeyRef": secret_ref}})
 
-    container: dict[str, Any] = {"name": "floe-runner", "image": runner.image}
-    if container_cmd:
-        container["command"] = container_cmd
-    if container_args:
-        container["args"] = container_args
-    if env_vars:
-        container["env"] = env_vars
-    if runner.image_pull_policy:
-        container["imagePullPolicy"] = runner.image_pull_policy
-    if runner.security_context:
-        container["securityContext"] = runner.security_context
-    if runner.env_from:
-        container["envFrom"] = runner.env_from
-    requests, limits = _resource_requests(runner.resources), _resource_limits(runner.resources)
-    if requests or limits:
-        container["resources"] = {
-            **({"requests": requests} if requests else {}),
-            **({"limits": limits} if limits else {}),
-        }
-
-    pod_spec: dict[str, Any] = {"containers": [container], "restartPolicy": "Never"}
-    if runner.service_account:
-        pod_spec["serviceAccountName"] = runner.service_account
-    if runner.node_selector:
-        pod_spec["nodeSelector"] = runner.node_selector
-    if runner.tolerations:
-        pod_spec["tolerations"] = runner.tolerations
-
-    # the defaults win: `floe-job` is how the runner finds the pod again
     run_label = {_RUN_ID_LABEL: dagster_run_id} if dagster_run_id and _LABEL_VALUE.fullmatch(dagster_run_id) else {}
-    job_labels = {"app": "floe-runner", **run_label}
-    pod_metadata: dict[str, Any] = {"labels": {**(runner.labels or {}), **job_labels, "floe-job": job_name}}
-    if runner.annotations:
-        pod_metadata["annotations"] = runner.annotations
-
-    job_spec: dict[str, Any] = {
-        "template": {
-            "metadata": pod_metadata,
-            "spec": pod_spec,
-        },
-        "backoffLimit": runner.backoff_limit or 0,
-    }
-    if runner.ttl_seconds_after_finished is not None:
-        job_spec["ttlSecondsAfterFinished"] = runner.ttl_seconds_after_finished
-    if runner.timeout_seconds is not None:
-        job_spec["activeDeadlineSeconds"] = runner.timeout_seconds
-
-    return {
-        "apiVersion": "batch/v1",
-        "kind": "Job",
-        "metadata": {"name": job_name, "namespace": runner.namespace, "labels": job_labels},
-        "spec": job_spec,
-    }
+    return job_manifest(job_name, cmd_args, runner, labels=run_label, env=env)
 
 
 def _inline_profile(args: list[str]) -> tuple[list[str], str | None]:
@@ -349,56 +272,13 @@ def _inline_profile(args: list[str]) -> tuple[list[str], str | None]:
     return args, None
 
 
-def _resource_requests(resources: dict[str, Any] | None) -> dict[str, str]:
-    requests: dict[str, str] = {}
-    if resources:
-        if resources.get("cpu"):
-            requests["cpu"] = str(resources["cpu"])
-        if resources.get("memory_mb") is not None:
-            requests["memory"] = f"{resources['memory_mb']}Mi"
-    return requests
-
-
-def _resource_limits(resources: dict[str, Any] | None) -> dict[str, str]:
-    limits: dict[str, str] = {}
-    if resources:
-        if resources.get("cpu_limit"):
-            limits["cpu"] = str(resources["cpu_limit"])
-        if resources.get("memory_limit_mb") is not None:
-            limits["memory"] = f"{resources['memory_limit_mb']}Mi"
-    return limits
-
-
-def sized_for(runner: ManifestRunnerDefinition, job_name: str | None, domain: str | None) -> ManifestRunnerDefinition:
-    """`job_resources[job_name]`, else `domain_resources[domain]`, replaces `resources` wholesale; else they stay."""
-    sized = (runner.job_resources or {}).get(job_name) if job_name else None
-    if sized is None and domain:  # no domain applies to an entity Job, not even a "" entry
-        sized = (runner.domain_resources or {}).get(domain)
-    return replace(runner, resources=sized) if sized is not None else runner
-
-
 def _make_job_name(entity: str) -> str:
     return f"floe-{entity.replace('_', '-').lower()[:20]}-{uuid.uuid4().hex[:8]}"
 
 
-def _outcome_pod(core_api: Any, job_name: str, namespace: str) -> Any:
-    """With `backoff_limit` > 0 a Job has several pods: the one that succeeded, else the latest attempt."""
-    pods = core_api.list_namespaced_pod(namespace=namespace, label_selector=f"floe-job={job_name}")
-    items = getattr(pods, "items", None) or pods.get("items", [])
-    if not items:
-        return None
-
-    def attempt(pod: Any) -> tuple[bool, str]:
-        phase = read_field(read_field(pod, "status", {}), "phase", "")
-        created = read_field(read_field(pod, "metadata", {}), "creation_timestamp", "")
-        return phase == "Succeeded", str(created)
-
-    return max(items, key=attempt)
-
-
 def _collect_job_logs(core_api: Any, job_name: str, namespace: str) -> str:
     try:
-        pod = _outcome_pod(core_api, job_name, namespace)
+        pod = outcome_pod(core_api, job_name, namespace)
         if pod is None:
             return ""
         pod_name = pod.metadata.name if hasattr(pod, "metadata") else pod.get("metadata", {}).get("name", "")
@@ -411,7 +291,7 @@ def _collect_job_logs(core_api: Any, job_name: str, namespace: str) -> str:
 
 def _collect_pod_context(core_api: Any, job_name: str, namespace: str) -> dict[str, Any]:
     try:
-        pod = _outcome_pod(core_api, job_name, namespace)
+        pod = outcome_pod(core_api, job_name, namespace)
         if pod is None:
             return {}
         pod_name = read_field(read_field(pod, "metadata", {}), "name", None)
