@@ -443,7 +443,7 @@ class _Parser(argparse.ArgumentParser):
         self.exit(EX_USAGE, f"{self.prog}: error: {message}\n")
 
 
-def _parser() -> argparse.ArgumentParser:  # noqa: PLR0915 -- older than the limit, see #1679
+def _parser() -> argparse.ArgumentParser:  # noqa: PLR0915 -- a flat list of flags
     parser = _Parser(prog="floe")
     parser.add_argument("--version", action="version", version=f"floe {__version__}")
     commands = parser.add_subparsers(dest="command", required=True)
