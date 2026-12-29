@@ -36,28 +36,23 @@ class ManifestEntity:
 
     @staticmethod
     def from_dict(data: dict[str, Any]) -> ManifestEntity:
-        asset_key = _required_string_list(data, "asset_key")
-        if not asset_key:
-            raise ValueError("entities[].asset_key must contain at least one part")
-        source = data.get("source") or {}
-        accepted = (data.get("sinks") or {}).get("accepted") or {}
-        iceberg = (accepted.get("iceberg") or {}) if accepted.get("format") == "iceberg" else None
-        source_uri = _optional_str(source, "uri") if isinstance(source, dict) else None
+        source, accepted = data["source"], data["sinks"]["accepted"]
+        iceberg = (accepted.get("iceberg") or {}) if accepted["format"] == "iceberg" else None
         return ManifestEntity(
-            name=_required_str(data, "name"),
-            domain=_optional_str(data, "domain"),
-            group_name=_required_str(data, "group_name"),
-            source_format=_required_str(data, "source_format"),
-            accepted_sink_uri=_required_str(data, "accepted_sink_uri"),
-            rejected_sink_uri=_optional_str(data, "rejected_sink_uri"),
-            asset_key=asset_key,
-            runner=_optional_str(data, "runner"),
-            source_uri=source_uri,
-            policy_severity=_optional_str(data, "policy_severity"),
-            write_mode=_optional_str(data, "write_mode"),
-            incremental_mode=_optional_str(data, "incremental_mode"),
-            source_ref=_optional_str(source, "ref") if isinstance(source, dict) else None,
-            source_resource=_optional_str(source, "resource") if isinstance(source, dict) else None,
+            name=data["name"],
+            domain=data.get("domain"),
+            group_name=data["group_name"],
+            source_format=data["source_format"],
+            accepted_sink_uri=data["accepted_sink_uri"],
+            rejected_sink_uri=data.get("rejected_sink_uri"),
+            asset_key=data["asset_key"],
+            runner=data.get("runner"),
+            source_uri=source["uri"],
+            policy_severity=data.get("policy_severity"),
+            write_mode=data.get("write_mode"),
+            incremental_mode=data.get("incremental_mode"),
+            source_ref=source.get("ref"),
+            source_resource=source.get("resource"),
             iceberg=iceberg,
         )
 
@@ -70,8 +65,8 @@ class ManifestOrchestration:
     @staticmethod
     def from_dict(data: dict[str, Any]) -> ManifestOrchestration:
         return ManifestOrchestration(
-            max_concurrent_entities=_optional_int(data, "max_concurrent_entities"),
-            strategy=_optional_str(data, "strategy"),
+            max_concurrent_entities=data.get("max_concurrent_entities"),
+            strategy=data.get("strategy"),
         )
 
 
@@ -83,13 +78,10 @@ class ManifestExecutionResultContract:
 
     @staticmethod
     def from_dict(data: dict[str, Any]) -> ManifestExecutionResultContract:
-        run_finished_event = data.get("run_finished_event")
-        if not isinstance(run_finished_event, bool):
-            raise ValueError("execution.result_contract.run_finished_event must be boolean")
         return ManifestExecutionResultContract(
-            run_finished_event=run_finished_event,
-            summary_uri_field=_required_str(data, "summary_uri_field"),
-            exit_codes=_required_string_map(data, "exit_codes"),
+            run_finished_event=data["run_finished_event"],
+            summary_uri_field=data["summary_uri_field"],
+            exit_codes=data["exit_codes"],
         )
 
 
@@ -101,8 +93,8 @@ class ManifestExecutionDefaults:
     @staticmethod
     def from_dict(data: dict[str, Any]) -> ManifestExecutionDefaults:
         return ManifestExecutionDefaults(
-            env=_required_string_map(data, "env"),
-            workdir=_optional_str(data, "workdir"),
+            env=data["env"],
+            workdir=data.get("workdir"),
         )
 
 
@@ -118,21 +110,18 @@ class ManifestExecution:
 
     @staticmethod
     def from_dict(data: dict[str, Any]) -> ManifestExecution:
-        log_format = _required_str(data, "log_format")
+        log_format = data["log_format"]
         if log_format != "json":
             raise ValueError("execution.log_format must be 'json' for dagster-floe")
-        orchestration_raw = data.get("orchestration")
-        orchestration = (
-            ManifestOrchestration.from_dict(orchestration_raw) if isinstance(orchestration_raw, dict) else None
-        )
+        orchestration = data.get("orchestration")
         return ManifestExecution(
-            entrypoint=_required_str(data, "entrypoint"),
-            base_args=_required_string_list(data, "base_args"),
-            per_entity_args=_required_string_list(data, "per_entity_args"),
+            entrypoint=data["entrypoint"],
+            base_args=data["base_args"],
+            per_entity_args=data["per_entity_args"],
             log_format=log_format,
-            result_contract=ManifestExecutionResultContract.from_dict(_required_object(data, "result_contract")),
-            defaults=ManifestExecutionDefaults.from_dict(_required_object(data, "defaults")),
-            orchestration=orchestration,
+            result_contract=ManifestExecutionResultContract.from_dict(data["result_contract"]),
+            defaults=ManifestExecutionDefaults.from_dict(data["defaults"]),
+            orchestration=None if orchestration is None else ManifestOrchestration.from_dict(orchestration),
         )
 
 
@@ -171,46 +160,37 @@ class ManifestRunnerDefinition:
 
     @staticmethod
     def from_dict(data: dict[str, Any]) -> ManifestRunnerDefinition:
-        env = _optional_string_map(data, "env")
-        command = _optional_command(data, "command")
-        args = _optional_string_list(data, "args")
-        timeout_seconds = _optional_int(data, "timeout_seconds")
-        ttl_seconds_after_finished = _optional_int(data, "ttl_seconds_after_finished")
-        poll_interval_seconds = _optional_int(data, "poll_interval_seconds")
-        secrets = _optional_object_list(data, "secrets")
-        auth = _optional_string_map(data, "auth")
-        env_parameters = _optional_string_map(data, "env_parameters")
         return ManifestRunnerDefinition(
-            runner_type=_required_str(data, "type"),
-            image=_optional_str(data, "image"),
-            namespace=_optional_str(data, "namespace"),
-            service_account=_optional_str(data, "service_account"),
-            env=env,
-            command=command,
-            args=args,
-            timeout_seconds=timeout_seconds,
-            ttl_seconds_after_finished=ttl_seconds_after_finished,
-            poll_interval_seconds=poll_interval_seconds,
-            secrets=secrets,
-            workspace_url=_optional_str(data, "workspace_url"),
-            existing_cluster_id=_optional_str(data, "existing_cluster_id"),
-            config_uri=_optional_str(data, "config_uri"),
-            python_file_uri=_optional_str(data, "python_file_uri"),
-            job_name=_optional_str(data, "job_name"),
-            auth=auth,
-            env_parameters=env_parameters,
+            runner_type=data["type"],
+            image=data.get("image"),
+            namespace=data.get("namespace"),
+            service_account=data.get("service_account"),
+            env=data.get("env"),
+            command=[command] if isinstance(command := data.get("command"), str) else command,
+            args=data.get("args"),
+            timeout_seconds=data.get("timeout_seconds"),
+            ttl_seconds_after_finished=data.get("ttl_seconds_after_finished"),
+            poll_interval_seconds=data.get("poll_interval_seconds"),
+            secrets=data.get("secrets"),
+            workspace_url=data.get("workspace_url"),
+            existing_cluster_id=data.get("existing_cluster_id"),
+            config_uri=data.get("config_uri"),
+            python_file_uri=data.get("python_file_uri"),
+            job_name=data.get("job_name"),
+            auth=data.get("auth"),
+            env_parameters=data.get("env_parameters"),
             resources=data.get("resources"),
-            job_scope=_optional_str(data, "job_scope"),
+            job_scope=data.get("job_scope"),
             domain_resources=data.get("domain_resources"),
             job_resources=data.get("job_resources"),
-            labels=_optional_string_map(data, "labels"),
-            annotations=_optional_string_map(data, "annotations"),
-            image_pull_policy=_optional_str(data, "image_pull_policy"),
+            labels=data.get("labels"),
+            annotations=data.get("annotations"),
+            image_pull_policy=data.get("image_pull_policy"),
             security_context=data.get("security_context"),
-            node_selector=_optional_string_map(data, "node_selector"),
-            tolerations=_optional_object_list(data, "tolerations"),
-            backoff_limit=_optional_int(data, "backoff_limit"),
-            env_from=_optional_object_list(data, "env_from"),
+            node_selector=data.get("node_selector"),
+            tolerations=data.get("tolerations"),
+            backoff_limit=data.get("backoff_limit"),
+            env_from=data.get("env_from"),
         )
 
 
@@ -221,12 +201,8 @@ class ManifestRunners:
 
     @staticmethod
     def from_dict(data: dict[str, Any]) -> ManifestRunners:
-        default = _required_str(data, "default")
-        definitions_raw = _required_object(data, "definitions")
-        definitions = {
-            key: ManifestRunnerDefinition.from_dict(value)
-            for key, value in _required_object_map(definitions_raw, "definitions").items()
-        }
+        default = data["default"]
+        definitions = {key: ManifestRunnerDefinition.from_dict(value) for key, value in data["definitions"].items()}
         if default not in definitions:
             raise ValueError(f"runners.default '{default}' not found in runners.definitions")
         return ManifestRunners(default=default, definitions=definitions)
@@ -255,34 +231,25 @@ class DagsterManifest:
 
     @staticmethod
     def from_dict(data: dict[str, Any]) -> DagsterManifest:
-        generated_at = data.get("generated_at_ts_ms")
-        if not isinstance(generated_at, int) or generated_at < 0:
-            raise ValueError("generated_at_ts_ms must be a non-negative integer")
-        entities_raw = data.get("entities")
-        if not isinstance(entities_raw, list):
-            raise ValueError("entities must be a list")
-        entities = [ManifestEntity.from_dict(item) for item in entities_raw]
-        storages = data.get("storages")
-        catalogs = data.get("catalogs")
-        lineage = data.get("lineage")
+        """From a payload that `parse_manifest` has checked against the schema: nothing is checked twice."""
         return DagsterManifest(
-            generated_at_ts_ms=generated_at,
-            floe_version=_required_str(data, "floe_version"),
-            spec_version=_required_str(data, "spec_version"),
-            manifest_id=_required_str(data, "manifest_id"),
-            config_uri=_required_str(data, "config_uri"),
-            config_checksum=_optional_str(data, "config_checksum"),
-            report_base_uri=_required_str(data, "report_base_uri"),
-            execution=ManifestExecution.from_dict(_required_object(data, "execution")),
-            runners=ManifestRunners.from_dict(_required_object(data, "runners")),
-            entities=entities,
-            storages=storages if isinstance(storages, dict) else None,
-            catalogs=catalogs if isinstance(catalogs, dict) else None,
-            lineage=lineage if isinstance(lineage, dict) else None,
-            manifest_name=_optional_str(data, "manifest_name"),
-            manifest_revision=_optional_str(data, "manifest_revision"),
-            profile_uri=_optional_str(data, "profile_uri"),
-            profile_checksum=_optional_str(data, "profile_checksum"),
+            generated_at_ts_ms=data["generated_at_ts_ms"],
+            floe_version=data["floe_version"],
+            spec_version=data["spec_version"],
+            manifest_id=data["manifest_id"],
+            config_uri=data["config_uri"],
+            config_checksum=data.get("config_checksum"),
+            report_base_uri=data["report_base_uri"],
+            execution=ManifestExecution.from_dict(data["execution"]),
+            runners=ManifestRunners.from_dict(data["runners"]),
+            entities=[ManifestEntity.from_dict(item) for item in data["entities"]],
+            storages=data.get("storages"),
+            catalogs=data.get("catalogs"),
+            lineage=data.get("lineage"),
+            manifest_name=data.get("manifest_name"),
+            manifest_revision=data.get("manifest_revision"),
+            profile_uri=data.get("profile_uri"),
+            profile_checksum=data.get("profile_checksum"),
             sources={s["name"]: s for s in data.get("sources") or []},
         )
 
@@ -512,102 +479,6 @@ def _local_uri_to_path(local_uri: str, manifest_path: str | Path | None = None) 
         base = Path(manifest_path).resolve().parent
         return str((base / local_path).resolve())
     return str(local_path.resolve())
-
-
-def _required_str(data: dict[str, Any], key: str) -> str:
-    value = data.get(key)
-    if not isinstance(value, str) or not value:
-        raise ValueError(f"{key} must be a non-empty string")
-    return value
-
-
-def _optional_str(data: dict[str, Any], key: str) -> str | None:
-    value = data.get(key)
-    if value is None:
-        return None
-    if not isinstance(value, str):
-        raise ValueError(f"{key} must be a string when provided")
-    return value
-
-
-def _required_object(data: dict[str, Any], key: str) -> dict[str, Any]:
-    value = data.get(key)
-    if not isinstance(value, dict):
-        raise ValueError(f"{key} must be an object")
-    return value
-
-
-def _required_object_map(data: dict[str, Any], key: str) -> dict[str, dict[str, Any]]:
-    if not isinstance(data, dict):
-        raise ValueError(f"{key} must be an object")
-    if not all(isinstance(name, str) and isinstance(value, dict) for name, value in data.items()):
-        raise ValueError(f"{key} must be a map<string, object>")
-    return data
-
-
-def _required_string_list(data: dict[str, Any], key: str) -> list[str]:
-    value = data.get(key)
-    if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
-        raise ValueError(f"{key} must be an array of strings")
-    return value
-
-
-def _required_string_map(data: dict[str, Any], key: str) -> dict[str, str]:
-    value = data.get(key)
-    if not isinstance(value, dict) or not all(
-        isinstance(item_key, str) and isinstance(item_value, str) for item_key, item_value in value.items()
-    ):
-        raise ValueError(f"{key} must be a map<string,string>")
-    return value
-
-
-def _optional_string_map(data: dict[str, Any], key: str) -> dict[str, str] | None:
-    value = data.get(key)
-    if value is None:
-        return None
-    if not isinstance(value, dict) or not all(
-        isinstance(item_key, str) and isinstance(item_value, str) for item_key, item_value in value.items()
-    ):
-        raise ValueError(f"{key} must be a map<string,string> when provided")
-    return value
-
-
-def _optional_string_list(data: dict[str, Any], key: str) -> list[str] | None:
-    value = data.get(key)
-    if value is None:
-        return None
-    if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
-        raise ValueError(f"{key} must be an array of strings when provided")
-    return value
-
-
-def _optional_command(data: dict[str, Any], key: str) -> list[str] | None:
-    value = data.get(key)
-    if value is None:
-        return None
-    if isinstance(value, str):
-        return [value]
-    if isinstance(value, list) and all(isinstance(item, str) for item in value):
-        return value
-    raise ValueError(f"{key} must be string|list[str] when provided")
-
-
-def _optional_int(data: dict[str, Any], key: str) -> int | None:
-    value = data.get(key)
-    if value is None:
-        return None
-    if not isinstance(value, int):
-        raise ValueError(f"{key} must be an integer when provided")
-    return value
-
-
-def _optional_object_list(data: dict[str, Any], key: str) -> list[dict[str, Any]] | None:
-    value = data.get(key)
-    if value is None:
-        return None
-    if not isinstance(value, list) or not all(isinstance(item, dict) for item in value):
-        raise ValueError(f"{key} must be a list of objects when provided")
-    return value
 
 
 def _validate_manifest_payload(payload: dict[str, Any]) -> None:

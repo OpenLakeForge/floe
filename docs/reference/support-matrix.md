@@ -254,8 +254,8 @@ Notes:
 - Storage paths resolve to canonical URIs: `s3://<bucket>/<prefix>/<path>`,
   `abfss://<container>@<account>.dfs.core.windows.net/<prefix>/<path>` and
   `gs://<bucket>/<prefix>/<path>`.
-- Prefix listing is stable and lexicographically sorted, and a literal prefix matches by string
-  prefix on all three.
+- Prefix listing is stable and lexicographically sorted. On all three, a source path without a glob
+  reads that file or that folder only, not a sibling folder whose name starts the same.
 - S3-compatible stores (MinIO, SeaweedFS, …) work through `AWS_ENDPOINT_URL_S3` /
   `AWS_ENDPOINT_URL`; see [storages/s3.md](../storages/s3.md).
 - ADLS and GCS (the `adls` and `gcs` extras) cover sources, accepted Parquet, rejected output,

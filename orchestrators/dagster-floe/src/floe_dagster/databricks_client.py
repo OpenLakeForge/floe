@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import time
 from dataclasses import dataclass
 from typing import Any, Protocol
@@ -220,3 +221,67 @@ class DatabricksJobsClient:
             url = f"{url}?{query}" if query else url
             return self._http.request(method, url, headers=self._headers)
         return self._http.request(method, url, headers=self._headers, json_body=payload)
+
+
+def resolve_env_name(env_parameters: dict[str, str] | None) -> str:
+    if env_parameters and env_parameters.get("FLOE_ENV"):
+        return env_parameters["FLOE_ENV"]
+    return os.environ.get("FLOE_ENV") or "default"
+
+
+def render_job_name(template: str, *, domain: str, env: str) -> str:
+    return template.replace("{domain}", domain).replace("{env}", env)
+
+
+def extract_oauth_ref(auth: dict[str, str] | None) -> str | None:
+    return (auth or {}).get("service_principal_oauth_ref")
+
+
+def resolve_oauth_token(auth_ref: str | None) -> str:
+    # Prefer a declared `env://VAR` reference over the bare-fallback env so
+    # that misconfiguration (declared ref pointing at a missing var) is loud
+    # instead of silently masked by FLOE_DATABRICKS_OAUTH_TOKEN.
+    if auth_ref:
+        if auth_ref.startswith("env://"):
+            env_var = auth_ref[len("env://") :]
+            resolved = os.environ.get(env_var)
+            if resolved:
+                return resolved
+            raise ValueError(
+                f"databricks oauth token env var '{env_var}' (from auth.service_principal_oauth_ref) not found"
+            )
+        raise ValueError(
+            "databricks oauth reference is not directly resolvable; "
+            "use auth.service_principal_oauth_ref=env://<VAR> or set "
+            "FLOE_DATABRICKS_OAUTH_TOKEN with no auth.service_principal_oauth_ref"
+        )
+    fallback = os.environ.get("FLOE_DATABRICKS_OAUTH_TOKEN")
+    if fallback:
+        return fallback
+    raise ValueError(
+        "databricks_job runner requires auth.service_principal_oauth_ref "
+        "(env://<VAR>) or FLOE_DATABRICKS_OAUTH_TOKEN fallback"
+    )
+
+
+class RequestsHttpClient:
+    def request(
+        self,
+        method: str,
+        url: str,
+        *,
+        headers: dict[str, str] | None = None,
+        json_body: dict[str, Any] | None = None,
+        timeout_seconds: int | None = None,
+    ) -> dict[str, Any]:
+        import requests
+
+        response = requests.request(
+            method,
+            url,
+            headers=headers,
+            json=json_body,
+            timeout=timeout_seconds or 30,
+        )
+        response.raise_for_status()
+        return response.json() if response.text else {}

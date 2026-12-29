@@ -43,7 +43,7 @@ _ORPHAN_WAIT_TIMEOUT_S = 120
 _ORPHAN_POLL_INTERVAL_S = 2
 
 
-def build_k8s_job_spec(  # noqa: C901 -- older than the limit, see #1679
+def build_k8s_job_spec(  # noqa: C901 -- older than the limit, see #1680
     job_name: str,
     cmd_args: list[str],
     runner: ManifestRunnerDefinition,
@@ -169,7 +169,7 @@ def sized_for(runner: ManifestRunnerDefinition, job_name: str | None, domain: st
     return replace(runner, resources=sized) if sized is not None else runner
 
 
-def run_kubernetes_job(  # noqa: C901, PLR0915 -- older than the limit, see #1679
+def run_kubernetes_job(  # noqa: C901, PLR0915 -- older than the limit, see #1680
     cmd_args: list[str],
     config_path: str,
     entities: list[str] | None,

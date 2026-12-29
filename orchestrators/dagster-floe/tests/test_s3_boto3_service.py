@@ -16,8 +16,8 @@ import pytest
 
 boto3 = pytest.importorskip("boto3")
 
-from floe_dagster.assets import _read_json_text
 from floe_dagster.manifest import load_manifest
+from floe_dagster.reports import _read_json_text
 
 ENDPOINT = os.environ.get("FLOE_S3_ENDPOINT")
 BUCKET = os.environ.get("FLOE_S3_BUCKET", "warehouse")
