@@ -102,6 +102,21 @@ def read_field(obj: Any, key: str, default: Any = None) -> Any:
     return default
 
 
+def outcome_pod(core_api: Any, job_name: str, namespace: str, **options: Any) -> Any:
+    """With `backoff_limit` > 0 a Job has several pods: the one that succeeded, else the latest attempt."""
+    pods = core_api.list_namespaced_pod(namespace=namespace, label_selector=f"floe-job={job_name}", **options)
+    items = getattr(pods, "items", None) or pods.get("items", [])
+    if not items:
+        return None
+
+    def attempt(pod: Any) -> tuple[bool, str]:
+        phase = read_field(read_field(pod, "status", {}), "phase", "")
+        created = read_field(read_field(pod, "metadata", {}), "creation_timestamp", "")
+        return phase == "Succeeded", str(created)
+
+    return max(items, key=attempt)
+
+
 def is_transient(exc: Exception) -> bool:
     """A 429 or 5xx answer (`ApiException.status`), or a dropped connection (urllib3, under the client)."""
     status = getattr(exc, "status", None)
