@@ -128,15 +128,16 @@ def compact(table: Table, con: duckdb.DuckDBPyConnection) -> dict[str, int]:
     source = f"{_target(table)} AT (VERSION => {base.snapshot_id})"
     schema = table.schema().as_arrow()
     with run_error("iceberg compaction rewrite failed"):
-        cursor = con.execute(f"SELECT * FROM {source}")
-        batches = (b.cast(schema) for b in cursor.to_arrow_reader(CHUNK_ROWS))
+        relation = con.sql(f"SELECT * FROM {source}")
+        batches = (b.cast(schema) for b in relation.to_arrow_reader(CHUNK_ROWS))
         new = list(
             _dataframe_to_data_files(table.metadata, pa.RecordBatchReader.from_batches(schema, batches), table.io)
         )
-        live = con.execute(f"SELECT count(*) FROM {source}").fetchone()
-    if live is None or live[0] != sum(f.record_count for f in new):
+        # fetchall, not fetchone: with a result left open, the next `con.sql` reads the catalog as it was before the commit
+        [(live,)] = con.execute(f"SELECT count(*) FROM {source}").fetchall()
+    if live != sum(f.record_count for f in new):
         raise FloeRunError(
-            f"iceberg compaction wrote {sum(f.record_count for f in new)} rows, expected {live and live[0]}; nothing was committed",
+            f"iceberg compaction wrote {sum(f.record_count for f in new)} rows, expected {live}; nothing was committed",
             code="run_commit_failed",
         )
     with run_error("iceberg compaction commit failed", code="run_commit_failed"):

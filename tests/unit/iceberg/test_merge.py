@@ -131,7 +131,7 @@ def scd2_rows(con: duckdb.DuckDBPyConnection) -> list[tuple[Any, ...]]:
 
 
 def batch_reader(con: duckdb.DuckDBPyConnection) -> pa.RecordBatchReader:
-    return con.execute("SELECT * FROM b").to_arrow_reader(batch_size=2)
+    return con.sql("SELECT * FROM b").to_arrow_reader(batch_size=2)
 
 
 class Spy:

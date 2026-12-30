@@ -154,6 +154,21 @@ def test_compaction_drops_all_deleted_manifests(
     assert all(m.has_added_files() or m.has_existing_files() for m in manifests)
 
 
+def test_compaction_twice_on_one_connection(
+    server: tuple[RestCatalog, CatalogDefinition],  # noqa: F811 -- the imported fixture
+) -> None:
+    """The second one fails with `Could not find snapshot` if the first leaves the result of its row count open."""
+    _, definition = server
+    table = merged(definition)
+    before = rows(table)
+    with open_duckdb(definition) as con:
+        for _ in range(2):
+            compact(table, con)
+            table.refresh()
+    assert files(table) == (1, 0)
+    assert rows(table) == before
+
+
 def test_pyiceberg_is_the_version_compaction_was_written_against() -> None:
     """`floe.iceberg.compact` subclasses private PyIceberg internals: re-check them before bumping."""
     assert pyiceberg.__version__ == "0.12.0", "re-verify floe/iceberg/compact.py against the new PyIceberg internals"
