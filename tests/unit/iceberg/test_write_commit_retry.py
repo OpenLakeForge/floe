@@ -13,11 +13,11 @@ import pyarrow.parquet as pq
 import pytest
 from pyiceberg.catalog import Catalog
 from pyiceberg.exceptions import ForbiddenError
-from pyiceberg.io import load_file_io
+from pyiceberg.io import OutputFile, load_file_io
 from pyiceberg.manifest import DataFile
-from pyiceberg.partitioning import PartitionSpec
+from pyiceberg.partitioning import PartitionField, PartitionSpec
 from pyiceberg.schema import Schema
-from pyiceberg.table import CommitTableResponse, Table
+from pyiceberg.table import CommitTableResponse, Table, TableProperties
 from pyiceberg.table.metadata import TableMetadata, new_table_metadata
 from pyiceberg.table.sorting import UNSORTED_SORT_ORDER
 from pyiceberg.table.update import (
@@ -25,6 +25,7 @@ from pyiceberg.table.update import (
     TableUpdate,
     update_table_metadata,
 )
+from pyiceberg.transforms import IdentityTransform
 from pyiceberg.types import LongType, NestedField
 
 import floe.iceberg.write as write_module
@@ -99,6 +100,13 @@ class SharedCatalog:
 def reader(ids: list[int]) -> pa.RecordBatchReader:  # pyright: ignore[reportUnknownParameterType] -- pyarrow ships no stubs
     schema = pa.schema([pa.field("id", pa.int64(), nullable=True)])
     return pa.RecordBatchReader.from_batches(schema, [pa.record_batch([pa.array(ids, pa.int64())], schema=schema)])
+
+
+def chunks_of_two(count: int) -> pa.RecordBatchReader:  # pyright: ignore[reportUnknownParameterType] -- pyarrow ships no stubs
+    """`count` batches of two rows: 0 and 1, 2 and 3, ..."""
+    schema = pa.schema([pa.field("id", pa.int64(), nullable=True)])
+    batches = [pa.record_batch([pa.array([i, i + 1], pa.int64())], schema=schema) for i in range(0, 2 * count, 2)]
+    return pa.RecordBatchReader.from_batches(schema, batches)
 
 
 def ids(catalog: SharedCatalog) -> list[int]:
@@ -263,6 +271,47 @@ def test_a_missing_bucket_answer_is_retried_once_then_one_commit(
     write_table(catalog.load_table(IDENTIFIER), reader([1]), "append", "run", "h")
     assert len(calls) == 2 and len(sleeps) == 1
     assert catalog.commits == 1 and ids(catalog) == [1]
+
+
+def test_chunks_share_a_data_file_up_to_the_target_size(catalog: SharedCatalog) -> None:
+    result = write_table(catalog.load_table(IDENTIFIER), chunks_of_two(3), "append", "run", "h", chunk_rows=2)
+    assert result.files.files_written == 1
+    assert ids(catalog) == [0, 1, 2, 3, 4, 5]
+
+    target = {TableProperties.WRITE_TARGET_FILE_SIZE_BYTES: "32"}  # two chunks of two int64
+    table = catalog.load_table(IDENTIFIER)
+    result = write_table(table, chunks_of_two(3), "overwrite", "run", "h", chunk_rows=2, parquet=target)
+    assert result.files.files_written == 2
+    assert ids(catalog) == [0, 1, 2, 3, 4, 5]
+
+
+def test_a_partitioned_table_still_gets_its_files_chunk_by_chunk(catalog: SharedCatalog) -> None:
+    spec = PartitionSpec(PartitionField(1, 1000, IdentityTransform(), "id"))
+    catalog.metadata = new_table_metadata(SCHEMA, spec, UNSORTED_SORT_ORDER, f"file://{catalog.root}", {})
+    result = write_table(catalog.load_table(IDENTIFIER), reader([1, 2, 1]), "append", "run", "h", chunk_rows=2)
+    assert result.files.files_written == 3  # 1 and 2 of the first chunk, 1 of the second
+    assert ids(catalog) == [1, 1, 2]
+
+
+def test_a_missing_bucket_in_mid_stream_replays_only_the_file_that_failed(
+    catalog: SharedCatalog, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The stream cannot be read twice: the rows of the failed upload must come from memory, once each."""
+    table = catalog.load_table(IDENTIFIER)
+    real, outputs, sleeps = table.io.new_output, [], []
+
+    def flaky(location: str) -> OutputFile:
+        outputs.append(location)
+        if len(outputs) == 2:
+            raise OSError("When uploading part for key 'k' in bucket 'b': AWS Error NO_SUCH_BUCKET during UploadPart")
+        return real(location)
+
+    monkeypatch.setattr(table.io, "new_output", flaky)
+    monkeypatch.setattr(write_module.time, "sleep", sleeps.append)
+    target = {TableProperties.WRITE_TARGET_FILE_SIZE_BYTES: "32"}
+    result = write_table(table, chunks_of_two(5), "append", "run", "h", chunk_rows=2, parquet=target)
+    assert len(sleeps) == 1 and result.files.files_written == 3
+    assert catalog.commits == 1 and ids(catalog) == list(range(10))
 
 
 def test_another_os_error_is_not_retried(catalog: SharedCatalog, monkeypatch: pytest.MonkeyPatch) -> None:

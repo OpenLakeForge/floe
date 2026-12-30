@@ -4,6 +4,7 @@ All notable changes to Floe are documented in this file.
 
 ## Unreleased
 
+- An `append` or `overwrite` into an unpartitioned Iceberg table writes files of up to `write.target-file-size-bytes` (512 MiB of rows in memory by default) instead of one small file per 1,000,000 rows (#1906). A large load uses more memory, because the rows of one file are held until it is uploaded; set a smaller value on the table to use less. A partitioned table is written as before.
 - An `append` with unique keys into a large Delta output starts faster, and its temporary copy of the existing keys is several times smaller (#1905).
 - JSON and NDJSON files are read faster (#1907). A record is checked for unpaired surrogates only when its text has a `\u` escape; every record used to be serialised again for it.
 - Floe requires PyArrow 26.0.1 or later (#1911). Earlier versions bundle a Brotli decoder that a crafted compressed file can exploit (CVE-2026-111497).

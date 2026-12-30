@@ -162,7 +162,12 @@ Current scope:
 - `policy.severity: abort` (or any `rule_severity` of `abort`) with an `append` is refused at run
   time (`run_not_supported`): an aborted file commits only the files before it, a smaller batch
   than the one the retry guard looks for.
-- A data chunk upload that the bucket answers with `NoSuchBucket` (a freshly created bucket can, for
+- `overwrite` and `append` into an unpartitioned table write data files of up to
+  `write.target-file-size-bytes` each (a table property, 512 MiB by default). As in PyIceberg, the size
+  is that of the rows in memory; the Parquet files are several times smaller. The rows of one file are held
+  in memory until it is uploaded: set a smaller value on the table to use less. A partitioned table
+  gets one file per partition for each 1,000,000 rows read.
+- A data file upload that the bucket answers with `NoSuchBucket` (a freshly created bucket can, for
   some minutes on some object stores) is retried, waiting up to 30 s between tries and 5 minutes in
   total; any other upload error fails at once.
 - Unique checks on `append` read the table's existing keys, and a commit conflict re-checks the
