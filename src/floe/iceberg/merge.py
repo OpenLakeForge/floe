@@ -36,7 +36,6 @@ from floe.state import backoff
 # (is_current, valid_from, valid_to)
 SCD2_COLUMNS = tuple(SCD2_DEFAULTS.values())
 MERGE_ATTEMPTS = 5
-_FILE = "__floe_file"  # the staged file of a changed row
 
 
 def _q(name: str) -> str:
@@ -110,15 +109,17 @@ def scd2_sql(
     )
     keys = [f"__floe_key_{i}" for i in range(len(key))]
     values = ", ".join(f"s.{_q(c)}" for c in columns)
+    # the column for the staged file of a changed row: longer than any column of the batch, so never one of them
+    file = "_" * (max(map(len, columns)) + 1)
     copy = (
-        f"COPY (SELECT {values}, s.{_FILE} FROM read_parquet($1, filename = '{_FILE}') s "
+        f"COPY (SELECT {values}, s.{file} FROM read_parquet($1, filename = '{file}') s "
         f"JOIN {target} t ON {on} WHERE {changed}) TO $2 (FORMAT parquet)"
     )
     source = (
         f"SELECT {', '.join(f's.{_q(k)} AS {m}' for k, m in zip(key, keys, strict=True))}, {values} "
         f"FROM read_parquet($1) s UNION ALL "
         f"SELECT {', '.join(f'NULL AS {m}' for m in keys)}, {values} "
-        f"FROM read_parquet($2) s WHERE s.{_FILE} = $1"
+        f"FROM read_parquet($2) s WHERE s.{file} = $1"
     )
     merge_on = " AND ".join(f"t.{_q(k)} = s.{m}" for k, m in zip(key, keys, strict=True))
     ts = f"TIMESTAMP '{now.isoformat(sep=' ')}'"

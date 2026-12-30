@@ -192,6 +192,17 @@ def test_scd2_per_bucket_merges_match_the_golden_fixture(scd2: duckdb.DuckDBPyCo
     assert scd2_rows(scd2) == SCD2_EXPECTED
 
 
+@pytest.mark.parametrize("name", ["__floe_file", "filename", "_", "______"])
+def test_scd2_takes_a_column_of_any_name(scd2: duckdb.DuckDBPyConnection, tmp_path: Path, name: str) -> None:
+    """The lookup adds a column of its own to the changed rows, for the file."""
+    scd2.execute(f"ALTER TABLE t2 RENAME tier TO {name}")
+    scd2.execute(f"COPY (SELECT id, name, amount, tier AS {name} FROM b) TO '{tmp_path / 'batch.parquet'}'")
+    columns = ["id", "name", "amount", name]
+    count, changed, merge = scd2_sql('"t2"', columns, ["id"], columns[1:], SCD2_COLUMNS, T)
+    assert run_merge(scd2, count, merge, [str(tmp_path / "batch.parquet")], changed) == (4, 3, 2)
+    assert scd2_rows(scd2) == SCD2_EXPECTED
+
+
 def test_a_failed_merge_rolls_back_the_earlier_ones(con: duckdb.DuckDBPyConnection, tmp_path: Path) -> None:
     _, merge = scd1_sql('"t"', COLUMNS, ["id"], ())
     files = [str(tmp_path / "batch.parquet"), str(tmp_path / "missing.parquet")]
