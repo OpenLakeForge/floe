@@ -6,8 +6,8 @@ All notable changes to Floe are documented in this file.
 
 - An `append` with unique keys into a large Delta output starts faster, and its temporary copy of the existing keys is several times smaller (#1905).
 - JSON and NDJSON files are read faster (#1907). A record is checked for unpaired surrogates only when its text has a `\u` escape; every record used to be serialised again for it.
-- Floe requires PyArrow 26.0.1 or later (#1911). Earlier versions bundle a Brotli decoder that a crafted compressed file can exploit (CVE-2026-111497).
 - The `merge` extra now installs DuckDB 2.0.1 instead of 1.5.6 (#1558). A merge into a `day()`-partitioned Iceberg table that ran out of memory now finishes: 10 million rows into 100 million take 22 to 25 s. The position delete files of a merge now name their data file as the Iceberg spec asks, so Polars can compact a merged table. A merge into a `bucket(16)` table of that size is slower for now: 128 to 137 s instead of 72 to 107 s.
+- Floe requires PyArrow 26.0.1 or later (#1911). Earlier versions bundle a Brotli decoder that a crafted compressed file can exploit (CVE-2026-111497).
 
 ## v1.9.1
 
