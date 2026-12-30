@@ -5,6 +5,7 @@ All notable changes to Floe are documented in this file.
 ## Unreleased
 
 - An `append` with unique keys into a Parquet output with many or large files starts faster (#1885). It reads 8 existing files at a time, and on S3 and local storage only their key columns; it used to download each file in full, one after the other. On S3 with 30 ms per request, 500 small files take 4.4 s instead of 18 s, and 464 MB in 20 files take 1.7 s instead of 6.4 s.
+- Archiving many files on S3, GCS or ADLS is about 8 times faster (#1884): an `append` or `overwrite` run moves 8 input files at once instead of one. With 300 small files and 40 ms per storage call, archiving took 27 s of a 30 s run and now takes 3.5 s. A merge still moves them one at a time, oldest first, so a failure never leaves an older file to be merged over newer rows.
 
 ## v1.9.0
 
