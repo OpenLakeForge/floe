@@ -5,6 +5,7 @@ All notable changes to Floe are documented in this file.
 ## Unreleased
 
 - A `merge_scd2` into a `bucket()`-partitioned Iceberg table takes about half the time on a large table (#1886): 18 s instead of 37 s for 100,000 rows into 12 million in 16 buckets. The changed rows are looked up once, not once per bucket.
+- Archiving many files on S3, GCS or ADLS is about 8 times faster (#1884): an `append` or `overwrite` run moves 8 input files at once instead of one. With 300 small files and 40 ms per storage call, archiving took 27 s of a 30 s run and now takes 3.5 s. A merge still moves them one at a time, oldest first, so a failure never leaves an older file to be merged over newer rows.
 
 ## v1.9.0
 
