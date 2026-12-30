@@ -227,6 +227,26 @@ def test_archive_copies_then_deletes_the_s3_input(tmp_path: Path, s3: MemS3) -> 
     assert report["files"][0]["output"]["archived_path"] == archived
 
 
+def test_an_append_archives_several_s3_inputs_at_once(
+    tmp_path: Path, s3: MemS3, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for name in "abcd":
+        s3.write(f"s3://b/in/{name}.csv", b"id\n1\n")
+    real, together = s3.copy, threading.Barrier(2, timeout=10)  # broken unless two copies are in flight
+
+    def copy(src_uri: str, dst_uri: str) -> None:
+        if dst_uri.startswith("s3://b/archive/"):
+            together.wait()
+        real(src_uri, dst_uri)
+
+    monkeypatch.setattr(s3, "copy", copy)
+    go(tmp_path, ARCHIVE.replace("    sink:\n", "    sink:\n      write_mode: append\n"))
+    report = json.loads(s3.objects["s3://b/runs/d/run_r1/d/orders/run.json"])
+    archived = [(f["input_file"][-5], f["output"]["archived_path"].rsplit("/", 1)[1][0]) for f in report["files"]]
+    assert archived == [(n, n) for n in "abcd"]  # each file is reported with its own copy
+    assert not parts(s3, "s3://b/in/")
+
+
 def full_refresh(tmp_path: Path, config: str) -> Any:
     (tmp_path / "config.yml").write_text(config)
     return run(tmp_path / "config.yml", parse_config(tmp_path / "config.yml"), run_id="r2", full_refresh=True)
@@ -462,13 +482,12 @@ def test_1271_a_retry_with_the_same_run_id_keeps_the_mtimes_of_files_archived_be
     s3.now = "2026-10-24T11:00:00Z"
     s3.write("s3://b/in/2026/10/24/a1b2/y.csv", b"id,v\n1,new\n")
     s3.now = "2026-10-24T12:00:00Z"
-    real, calls = s3.copy, list[str]()
+    real, failed = s3.copy, list[str]()
 
     def flaky(src_uri: str, dst_uri: str) -> None:
-        if src_uri.startswith("s3://b/in/"):  # an archive copy; the sink's staging copies pass
-            calls.append(src_uri)
-            if len(calls) == 2:
-                raise FloeStorageError("boom")
+        if src_uri.endswith("/in/2026/10/24/a1b2/y.csv") and not failed:
+            failed.append(src_uri)
+            raise FloeStorageError("boom")
         real(src_uri, dst_uri)
 
     monkeypatch.setattr(s3, "copy", flaky)

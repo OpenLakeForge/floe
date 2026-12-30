@@ -5,6 +5,7 @@
 
 import json
 import sys
+import time
 from collections.abc import Callable, Collection, Iterator, Sequence
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
@@ -63,7 +64,9 @@ from floe.run import incremental as incremental_module
 from floe.run import run as run_project
 from floe.run.entity import run_entity
 from floe.run.events import NO_EVENTS, Emitter
+from floe.run.file import Plan
 from floe.storage.inputs import InputFile, input_hash
+from floe.storage.s3 import S3Client
 from floe.write.outputs import AcceptedWrite
 
 CONFIG = """\
@@ -677,6 +680,41 @@ def test_merge_archives_the_inputs_oldest_first(
     run_entity(root.entities[0], tmp_path, "0.3", storages=root.storages, catalogs=root.catalogs)
     assert rows(catalog) == [(1, "new")]
     assert archived == ["a.csv", "b.csv"]
+
+
+def test_a_merge_stops_archiving_at_the_first_failure(
+    tmp_path: Path, catalog: LocalCatalog, merges: Merges, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """On an object store too: `b.csv` moved without `a.csv` would leave the older file to merge over its rows."""
+
+    (tmp_path / "in").mkdir()
+    (tmp_path / "in" / "a.csv").write_text("id,name\n1,old\n")
+    (tmp_path / "in" / "b.csv").write_text("id,name\n1,new\n")
+    config(tmp_path, mode="merge_scd1")
+    path = tmp_path / "config.yml"
+    path.write_text(path.read_text().replace("      rejected:", "      archive: {path: ./arch}\n      rejected:"))
+    root = parse_config(path)
+    tried: list[str] = []
+
+    def fail(plan: Plan, file: InputFile) -> str | None:
+        tried.append(file.source_name)
+        if file.source_name == "a.csv":
+            time.sleep(0.2)  # time enough for a second thread to take `b.csv`
+        raise FloeRunError("boom")
+
+    monkeypatch.setattr(entity_module, "_archive", fail)
+    monkeypatch.setattr(entity_module, "LocalClient", S3Client)  # this archive is no longer taken for a local one
+    for full_refresh in (False, True):  # a full refresh runs as an overwrite
+        with pytest.raises(FloeRunError, match="boom"):
+            run_entity(
+                root.entities[0],
+                tmp_path,
+                "0.3",
+                storages=root.storages,
+                catalogs=root.catalogs,
+                full_refresh=full_refresh,
+            )
+    assert tried == ["a.csv", "a.csv"]
 
 
 def test_merge_under_abort_keeps_the_file_order(tmp_path: Path, catalog: LocalCatalog, merges: Merges) -> None:

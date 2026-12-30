@@ -4,6 +4,7 @@ import hashlib
 import tempfile
 import time
 from collections.abc import Generator, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing, nullcontext
 from dataclasses import dataclass, field, replace
 from functools import partial
@@ -53,6 +54,7 @@ from floe.storage.inputs import (
     ResolvedInputs,
     input_hash,
 )
+from floe.storage.local import LocalClient
 from floe.storage.partitioning import (
     advance,
     partition_date,
@@ -63,6 +65,7 @@ from floe.storage.prefetch import localized_inputs
 from floe.storage.types import Downloader
 from floe.write.outputs import AcceptedWrite
 
+ARCHIVE_WORKERS = 8  # files moved at once, one pool per entity, as for the downloads (`PREFETCH_WINDOW`)
 # the entity's cumulative wall-clock phases (`timings_ms` in run.json); a phase that did not run is null.
 # ponytail: no commit_ms: `write_iceberg` commits inside PyIceberg's append, so `accepted_write_ms` includes the commit.
 PHASES = ("list_ms", "download_wait_ms", "read_validate_ms", "rejected_write_ms", "accepted_write_ms", "archive_ms")
@@ -133,6 +136,17 @@ def _archive(plan: Plan, file: InputFile) -> str | None:
         client, plan.run_id, plan.entity.name, lambda rel: f"{base}/{rel}", file, _subdir(plan, file)
     )
     return uri.removeprefix("local://")
+
+
+def _archive_all(plan: Plan, files: list[InputFile], ordered: bool) -> list[str | None]:
+    """`_archive` for each file. `ordered` moves one at a time, so a failure leaves every later file in place."""
+    assert plan.archive is not None
+    # a full refresh of a local archive orders the files by the modification time of their copies
+    if ordered or isinstance(plan.archive[1], LocalClient):
+        return [_archive(plan, f) for f in files]
+    with ThreadPoolExecutor(ARCHIVE_WORKERS, thread_name_prefix="floe-archive") as pool:
+        # the first failure, in file order, cancels the moves that have not started
+        return list(pool.map(partial(_archive, plan), files))
 
 
 def _report_names(r: UniqueResult, key: list[str], runtime: dict[str, str]) -> UniqueResult:
@@ -342,11 +356,15 @@ def _finish(
     order = {f.source_uri: i for i, f in enumerate(inputs.files)}
     _write_mtime_index(plan, progress.to_archive)
     # oldest first, so a partial archive leaves the newest batch pending, never only an older one
-    for f in (
+    to_archive = (
         sorted(progress.to_archive, key=lambda f: order[f.source_uri]) if batch.latest_first else progress.to_archive
-    ):
-        with timed(progress.spent, "archive_ms") if plan.archive else nullcontext():
-            by_uri[f.source_uri]["output"]["archived_path"] = _archive(plan, f)
+    )
+    if plan.archive and to_archive:
+        # a merge replays what is left: an older file, moved after a newer one, would overwrite its rows
+        ordered = run.configured.sink.write_mode.startswith("merge")  # a full refresh runs as an overwrite
+        with timed(progress.spent, "archive_ms"):
+            for f, path in zip(to_archive, _archive_all(plan, to_archive, ordered), strict=True):
+                by_uri[f.source_uri]["output"]["archived_path"] = path
     unique = [
         _report_names(r, key, run.runtime) for r, key in zip(progress.tracker.results(), run.unique_keys, strict=True)
     ]
