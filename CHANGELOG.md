@@ -5,7 +5,9 @@ All notable changes to Floe are documented in this file.
 ## Unreleased
 
 - A `merge_scd2` into a `bucket()`-partitioned Iceberg table takes about half the time on a large table (#1886): 18 s instead of 37 s for 100,000 rows into 12 million in 16 buckets. The changed rows are looked up once, not once per bucket.
+- An `append` with unique keys into a Parquet output with many or large files starts faster (#1885). It reads 8 existing files at a time, and on S3 and local storage only their key columns; it used to download each file in full, one after the other. On S3 with 30 ms per request, 500 small files take 4.4 s instead of 18 s, and 464 MB in 20 files take 1.7 s instead of 6.4 s.
 - Archiving many files on S3, GCS or ADLS is about 8 times faster (#1884): an `append` or `overwrite` run moves 8 input files at once instead of one. With 300 small files and 40 ms per storage call, archiving took 27 s of a 30 s run and now takes 3.5 s. A merge and an `overwrite` from a partitioned source still move them one at a time, oldest first, so a failure never leaves only an older file for the next run.
+- **dagster-floe:** `pip install "dagster-floe[floe]"` installs only the Floe minor whose manifests this release accepts, now `floe-python>=1.9,<1.10` (#1663). It allowed any later 1.x, and the definitions of a config then failed to load with `manifest spec_version ... is not supported`.
 
 ## v1.9.0
 

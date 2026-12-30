@@ -33,7 +33,7 @@ kubernetes = [
   "kubernetes>=28",
 ]
 floe = [
-  "floe-python[all]>=1.9,<2",
+  "floe-python[all]>=1.9,<1.10",
 ]
 remote = [
   "fsspec",
