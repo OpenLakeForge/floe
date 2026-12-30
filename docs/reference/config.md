@@ -63,6 +63,23 @@ entities:
           nullable: false
 ```
 
+## Trust
+
+A config is trusted like code, and so are the profile and the manifest of a run: run only those you have
+reviewed. Floe does not limit which environment variables, files or hosts they name. A run can therefore send
+what its runner can read to any host:
+
+- a `${NAME}` reference in a credential reads any environment variable, and the run sends it to the `uri`, `host` or
+  `url` of the same block;
+- credentials that come from the environment without a reference (`OPENLINEAGE_API_KEY`, an Azure SAS token) go to the
+  lineage `url` or storage `endpoint` of the config;
+- a `source.path` can be any file the runner can read, a credentials file included.
+
+Limit the runner, not the config: give it only the credentials its configs need, and restrict its outbound network.
+
+To check a config you have not reviewed, for example from a pull request, use `floe validate`, on a runner that holds
+no secrets. It contacts no service the config names, but it reads the local files the config names.
+
 ## Top-level fields
 
 - `version` (required)
