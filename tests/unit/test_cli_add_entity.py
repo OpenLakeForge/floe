@@ -623,6 +623,16 @@ def test_add_entity_keeps_the_text_of_the_config(floe: Run, tmp_path: Path, layo
     assert names == (["old", "orders"] if "name: old" in layout else ["orders"])
 
 
+def test_add_entity_writes_a_config_again_when_it_ends_in_its_own_anchor(floe: Run, tmp_path: Path) -> None:
+    config, input = tmp_path / "config.yml", tmp_path / "orders.csv"
+    config.write_text(OLD + "\n    metadata: &m\n      description: *m\n")
+    input.write_text("id,total\n1,10.0\n")
+    code, out, _ = add(floe, config, input)
+    assert code == 0
+    assert "without its comments" in out
+    assert [e.name for e in entities(config)] == ["old", "orders"]
+
+
 def test_add_entity_writes_a_config_again_when_an_alias_ends_it(floe: Run, tmp_path: Path) -> None:
     """The alias has the position of its anchor, higher in the file: the entity must not land there."""
     config, input = tmp_path / "config.yml", tmp_path / "orders.csv"

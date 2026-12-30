@@ -401,8 +401,8 @@ _EOL = re.compile(r"\r?\n|\Z")
 def _insert(text: str, entity: Hash) -> str | None:
     """`text`, a config, with `entity` added last to its `entities`; every other byte is kept.
 
-    None when the layout of the list gives no place for it. The result may still be wrong (an alias, a `...` line),
-    so the caller compares what it loads to.
+    None when the layout of the list gives no place for it. The result may still be wrong (a `...` line), so the
+    caller compares what it loads to.
     """
     root = cast("Node | None", yaml.compose(text, yaml.SafeLoader))  # pyright: ignore[reportUnknownMemberType] -- the stub leaves the stream type unknown
     if not isinstance(root, MappingNode):
@@ -428,7 +428,10 @@ def _insert(text: str, entity: Hash) -> str | None:
         last: Node = entities
         while isinstance(last, CollectionNode) and not last.flow_style and last.value:
             child = cast("Node | tuple[Node, Node]", last.value[-1])
-            last = child[1] if isinstance(child, tuple) else child
+            child = child[1] if isinstance(child, tuple) else child
+            if child.start_mark.index <= last.start_mark.index:  # an alias: its anchor, maybe `last` itself, is above
+                return None
+            last = child
         at, column = last.end_mark.index, entities.start_mark.column
         if isinstance(last, ScalarNode) and last.style in ("|", ">"):  # it ends at the start of the next line
             at = len(text[:at].rstrip())
