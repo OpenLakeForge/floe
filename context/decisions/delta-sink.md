@@ -217,8 +217,8 @@ rejects the dead run's own rows).
 ## Q5. Unique keys on append
 
 Mirror `iceberg/unique.py:cache_table_keys`: stream the key columns of the existing table to one local Parquet file per
-entity, join each chunk against it. Use `DeltaTable.scan(columns=keys)` (delta-rs 1.6.4+, kernel-based), converted with
-`pa.RecordBatchReader.from_stream` and written with `pq.ParquetWriter`.
+entity, join each chunk against it. Use `DeltaTable.scan(columns=keys)` (delta-rs 1.6.4+, kernel-based), read with
+`pl.scan_arrow_c_stream` and written with `sink_parquet` (#1905; one row group per scan batch before that).
 - **Bounded memory, measured:** 40M rows (479 MB on disk): peak RSS 338 MB before and after the scan (the key file was
   226 MB), 4.8 s.
 - **Why not the alternatives, measured:** `pl.scan_delta` fails on a column-mapped table (`requires reader version 2
