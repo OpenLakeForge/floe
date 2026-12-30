@@ -15,6 +15,7 @@ New to Floe? Read the [Introduction](get-started/introduction.md), run the
 | Know what Floe is for and whether it fits | [Introduction](get-started/introduction.md) |
 | Install it | [Installation](get-started/installation.md) |
 | Validate my first file in five minutes | [Quickstart](get-started/quickstart.md) |
+| Try Floe on my team's files and measure it | [Pilot playbook](guides/pilot.md) |
 | Understand what a contract says and enforces | [Data contracts](concepts/data-contracts.md) |
 | Know what happens, in order, during `floe run` | [How Floe works](concepts/how-it-works.md) |
 | Know exactly when a row is rejected | [Checks and severity](concepts/checks.md) |
