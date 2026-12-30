@@ -266,9 +266,10 @@ def child(config_path: Path, run_id: str) -> None:
 
 def _size(directory: Path) -> int:
     total = 0
-    for path in directory.rglob("*"):
-        with suppress(FileNotFoundError):  # the run deletes its files meanwhile
-            total += path.lstat().st_blocks * 512
+    for root, dirs, files in os.walk(directory):  # `rglob` fails on a directory deleted meanwhile on Python 3.11
+        for name in (*dirs, *files):
+            with suppress(FileNotFoundError):  # the run deletes its files meanwhile
+                total += os.lstat(os.path.join(root, name)).st_blocks * 512
     return total
 
 

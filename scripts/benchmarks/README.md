@@ -19,7 +19,7 @@ uv run python scripts/benchmarks/ingest.py --rows 17500000 --files 8 --formats c
 
 # a 100,000-row append onto 10M rows, with and without a unique key
 uv run python scripts/benchmarks/ingest.py --rows 100000 --sinks parquet,delta --keys none,id,composite \
-  --history-rows 10000000 --out /tmp/keys.json
+  --history-rows 10000000 --reject-rate 0 --out /tmp/keys.json
 ```
 
 For 10 GiB and 100 GiB, use `--rows 175000000` and `--rows 1750000000` on a machine with the disk for them: about twice
