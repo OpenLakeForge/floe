@@ -4,7 +4,7 @@ import hashlib
 import tempfile
 import time
 from collections.abc import Generator, Iterator
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import FIRST_EXCEPTION, ThreadPoolExecutor, wait
 from contextlib import closing, nullcontext
 from dataclasses import dataclass, field, replace
 from functools import partial
@@ -145,8 +145,12 @@ def _archive_all(plan: Plan, files: list[InputFile], ordered: bool) -> list[str 
     if ordered or isinstance(plan.archive[1], LocalClient):
         return [_archive(plan, f) for f in files]
     with ThreadPoolExecutor(ARCHIVE_WORKERS, thread_name_prefix="floe-archive") as pool:
-        # the first failure, in file order, cancels the moves that have not started
-        return list(pool.map(partial(_archive, plan), files))
+        moves = [pool.submit(_archive, plan, f) for f in files]
+        try:
+            wait(moves, return_when=FIRST_EXCEPTION)
+        finally:
+            pool.shutdown(cancel_futures=True)  # after a failure or an interrupt, no new move starts
+    return [m.result() for m in moves]  # raises the first failure in file order; a cancelled move comes after it
 
 
 def _report_names(r: UniqueResult, key: list[str], runtime: dict[str, str]) -> UniqueResult:
@@ -360,8 +364,9 @@ def _finish(
         sorted(progress.to_archive, key=lambda f: order[f.source_uri]) if batch.latest_first else progress.to_archive
     )
     if plan.archive and to_archive:
-        # a merge replays what is left: an older file, moved after a newer one, would overwrite its rows
-        ordered = run.configured.sink.write_mode.startswith("merge")  # a full refresh runs as an overwrite
+        # the next run loads what is left: an old file alone would be merged over newer rows, or replace a newer partition
+        mode = run.configured.sink.write_mode  # as configured: a full refresh runs as an overwrite
+        ordered = mode.startswith("merge") or (mode == "overwrite" and entity.source.partitioning is not None)
         with timed(progress.spent, "archive_ms"):
             for f, path in zip(to_archive, _archive_all(plan, to_archive, ordered), strict=True):
                 by_uri[f.source_uri]["output"]["archived_path"] = path
