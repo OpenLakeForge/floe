@@ -2,6 +2,10 @@
 
 All notable changes to Floe are documented in this file.
 
+## Unreleased
+
+- A `merge_scd2` into a `bucket()`-partitioned Iceberg table takes about half the time on a large table (#1886): 18 s instead of 37 s for 100,000 rows into 12 million in 16 buckets. The changed rows are looked up once, not once per bucket.
+
 ## v1.9.0
 
 Floe 1.9 accepts configs with `version:` up to `"1.9"` and generates manifests with `spec_version: "1.9"`; use

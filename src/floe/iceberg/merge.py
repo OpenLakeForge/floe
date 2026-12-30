@@ -36,6 +36,7 @@ from floe.state import backoff
 # (is_current, valid_from, valid_to)
 SCD2_COLUMNS = tuple(SCD2_DEFAULTS.values())
 MERGE_ATTEMPTS = 5
+_FILE = "__floe_file"  # the staged file of a changed row
 
 
 def _q(name: str) -> str:
@@ -92,8 +93,8 @@ def scd2_sql(
 
     Changed current rows are closed and new versions inserted in one MERGE: each changed row is in
     the source twice, once with its key (it matches the current version and closes it) and once with a NULL key (it never matches, so it is inserted).
-    `changed` copies the changed rows of `$1` to `$2` first, so the MERGE's source never reads
-    the target the MERGE is writing.
+    `changed` copies the changed rows of the files `$1` to `$2` first, each with its file, so the MERGE's
+    source never reads the target the MERGE is writing. The MERGE takes one file `$1` and its rows of `$2`.
     """
     is_current, valid_from, valid_to = map(_q, system)
     on = " AND ".join(f"t.{_q(k)} = s.{_q(k)}" for k in key) + f" AND t.{is_current}"
@@ -110,12 +111,14 @@ def scd2_sql(
     keys = [f"__floe_key_{i}" for i in range(len(key))]
     values = ", ".join(f"s.{_q(c)}" for c in columns)
     copy = (
-        f"COPY (SELECT {values} FROM read_parquet($1) s JOIN {target} t ON {on} WHERE {changed}) TO $2 (FORMAT parquet)"
+        f"COPY (SELECT {values}, s.{_FILE} FROM read_parquet($1, filename = '{_FILE}') s "
+        f"JOIN {target} t ON {on} WHERE {changed}) TO $2 (FORMAT parquet)"
     )
     source = (
         f"SELECT {', '.join(f's.{_q(k)} AS {m}' for k, m in zip(key, keys, strict=True))}, {values} "
         f"FROM read_parquet($1) s UNION ALL "
-        f"SELECT {', '.join(f'NULL AS {m}' for m in keys)}, {values} FROM read_parquet($2) s"
+        f"SELECT {', '.join(f'NULL AS {m}' for m in keys)}, {values} "
+        f"FROM read_parquet($2) s WHERE s.{_FILE} = $1"
     )
     merge_on = " AND ".join(f"t.{_q(k)} = s.{m}" for k, m in zip(key, keys, strict=True))
     ts = f"TIMESTAMP '{now.isoformat(sep=' ')}'"
@@ -169,8 +172,9 @@ def run_merge(
 ) -> tuple[int, ...]:
     """The counts, then one MERGE per staged file, all in one transaction (one catalog commit).
 
-    With `changed` (SCD2), each file's changed rows are copied next to it before any MERGE. The counts and
-    the copies read the snapshot the MERGE commits against, so a rival's commit in between is a conflict.
+    With `changed` (SCD2), the changed rows of all files are copied next to them before any MERGE: one join with the
+    target, not one per file. The counts and the copy read the snapshot the MERGE commits against, so a rival's commit
+    in between is a conflict.
     """
     con.begin()
     try:
@@ -178,12 +182,12 @@ def run_merge(
         assert counts is not None  # an aggregate always returns one row
         # nothing to insert, update or close: no MERGE, so no snapshot
         if counts[0] or counts[1]:
-            params = [[f] if changed is None else [f, f"{f}.changed.parquet"] for f in files]
+            copied: list[str] = []
             if changed is not None:
-                for p in params:
-                    con.execute(changed, p)
-            for p in params:
-                con.execute(merge, p)
+                copied = [f"{files[0]}.changed.parquet"]
+                con.execute(changed, [files, *copied])
+            for f in files:
+                con.execute(merge, [f, *copied])
     except BaseException:
         con.rollback()
         raise
