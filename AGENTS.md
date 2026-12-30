@@ -117,6 +117,7 @@ pointer here, not implemented.
 | Streaming or continuous processing | Floe ingests files and batch extracts. Kafka-style sources belong to a streaming engine. |
 | Transformations (SQL, joins, models) | Floe validates and routes rows. Shaping them is dbt's job downstream. |
 | Distributed execution or worker coordination | One process, one machine. Concurrent runs coordinate only through the CAS incremental state (`context/decisions/incremental-state-cas.md`). No locks, leases or queues beyond it. |
+| Running untrusted configs | A config, profile or manifest is trusted like code (`docs/reference/config.md`, Trust). An allowlist for `${NAME}` references would not change that: a config also names the hosts and files of a run. Isolate the runner. |
 
 ## 8. Agent workflow
 
