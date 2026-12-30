@@ -148,7 +148,7 @@ failed), so check schema compatibility before writing, as `_check_pyarrow_schema
   ([PROTOCOL.md](https://raw.githubusercontent.com/delta-io/delta/master/PROTOCOL.md)); delta-rs 1.6.6 refuses such a
   table (Q2). Catalog commits are a Databricks default via automatic upgrades (Q2), so managed tables are
   increasingly unwritable by path. DuckDB's Unity extension can append to managed tables but only `INSERT`, and the
-  docs describe DuckDB 2.0.1 while Floe pins `duckdb==1.5.6`
+  docs describe DuckDB 2.0.1, the version Floe pins
   ([DuckDB Unity extension](https://duckdb.org/docs/2.0/core_extensions/unity_catalog.html)): a possible later spike,
   not 1.0.
 - **Recommendation, consistent with AGENTS.md §7.** 1.0 commits go to storage with conditional put and nothing else:

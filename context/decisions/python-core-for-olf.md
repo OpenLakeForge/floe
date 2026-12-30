@@ -162,8 +162,15 @@ target. Phase 2 benchmarks the largest OLF table before merge ships.
   date/datetime inputs, recorded from the Rust 0.7 binary, comes before the cast module is
   ported.
 - **Dependencies.** `pyiceberg-core` is required for PyIceberg writes to `day()` or `bucket()`
-  tables. DuckDB stays pinned at 1.5.6, the version the Iceberg gates ran on, until 2.0 passes
-  the same checks.
+  tables. DuckDB is pinned at 2.0.1 ([spike on #1558](https://github.com/openlakeforge/floe/issues/1558)).
+  The outcome above was measured on 1.5.6. On 2.0.1:
+  - Merges write the `file_path` bounds of a position delete file under the field id the Iceberg spec
+    names (2147483546) and set `referenced_data_file`. Under 1.5.6's wrong id, Polars
+    `rewrite_data_files` refused every merged table.
+  - G3 (10M rows into 500M) passes on unpartitioned tables: 75 s, 4.2 GB RSS. `day()` was run into 100M
+    rows only: 22–25 s, where 1.5.6 ran out of memory.
+  - `bucket(16)` with one MERGE per bucket is slower: 128–137 s into 100M rows, against 72–107 s. One
+    plain MERGE takes 29 s there, so #1904 replaces the split.
 
 ### Table maintenance becomes an optional Floe feature
 
