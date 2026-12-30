@@ -3,9 +3,6 @@
 SCD1: match on the merge key, update every non-key, non-ignored column, insert unmatched rows
 with every column. The update is guarded by a null-safe change predicate, so rerunning a batch
 writes nothing. SCD2: see `scd2_sql`.
-
-A bucket-partitioned target gets one MERGE per bucket in one transaction, so one catalog commit:
-a single MERGE runs out of memory there.
 """
 
 # ponytail: DuckDB only as the Iceberg MERGE writer (merge-on-read, bounded memory); switch to Polars/PyIceberg and drop duckdb once upstream supports it.
@@ -20,12 +17,8 @@ from pathlib import Path
 
 import duckdb
 import pyarrow as pa
-import pyarrow.compute as pc
 import pyarrow.parquet as pq
-from pyiceberg.partitioning import PartitionSpec
-from pyiceberg.schema import Schema
 from pyiceberg.table import Table
-from pyiceberg.transforms import BucketTransform
 
 from floe.config.validate import SCD2_DEFAULTS
 from floe.errors import FloeRunError
@@ -92,8 +85,8 @@ def scd2_sql(
 
     Changed current rows are closed and new versions inserted in one MERGE: each changed row is in
     the source twice, once with its key (it matches the current version and closes it) and once with a NULL key (it never matches, so it is inserted).
-    `changed` copies the changed rows of the files `$1` to `$2` first, each with its file, so the MERGE's
-    source never reads the target the MERGE is writing. The MERGE takes one file `$1` and its rows of `$2`.
+    `changed` copies the changed rows of the file `$1` to `$2` first, each with its file, so the MERGE's
+    source never reads the target the MERGE is writing. The MERGE takes the file `$1` and its rows of `$2`.
     """
     is_current, valid_from, valid_to = map(_q, system)
     on = " AND ".join(f"t.{_q(k)} = s.{_q(k)}" for k in key) + f" AND t.{is_current}"
@@ -132,63 +125,38 @@ def scd2_sql(
     return count, copy, merge
 
 
-def stage_batch(directory: Path, reader: pa.RecordBatchReader, spec: PartitionSpec, schema: Schema) -> list[str]:
-    """The batch as one Parquet file, or one per bucket when `spec` has a bucket field."""
-    bucket = next((f for f in spec.fields if isinstance(f.transform, BucketTransform)), None)
-    writers: dict[object, pq.ParquetWriter] = {}
-
-    def write(value: object, batch: pa.RecordBatch) -> None:
-        if value not in writers:
-            path = directory / f"batch-{len(writers)}.parquet"
-            writers[value] = pq.ParquetWriter(path, reader.schema)
-        writers[value].write_batch(batch)
-
-    try:
+def stage_batch(directory: Path, reader: pa.RecordBatchReader) -> str:
+    """The batch as one Parquet file."""
+    path = directory / "batch.parquet"
+    with pq.ParquetWriter(path, reader.schema) as writer:
         for batch in reader:
-            if bucket is None:
-                write(None, batch)
-                continue
-            column = schema.find_column_name(bucket.source_id)
-            source_type = schema.find_type(bucket.source_id)
-            buckets = bucket.transform.pyarrow_transform(source_type)(batch.column(column))
-            for value in buckets.unique().to_pylist():
-                mask = (
-                    buckets.is_null() if value is None else pc.equal(buckets, value)  # pyright: ignore[reportAttributeAccessIssue] -- pyarrow.compute builds its functions at import
-                )
-                write(value, batch.filter(mask))
-        if not writers:  # an empty batch still needs a file to read
-            write(None, pa.RecordBatch.from_pylist([], reader.schema))
-    finally:
-        for writer in writers.values():
-            writer.close()
-    return [str(directory / f"batch-{i}.parquet") for i in range(len(writers))]
+            writer.write_batch(batch)
+    return str(path)
 
 
 def run_merge(
     con: duckdb.DuckDBPyConnection,
     count: str,
     merge: str,
-    files: list[str],
+    batch: str,
     changed: str | None = None,
 ) -> tuple[int, ...]:
-    """The counts, then one MERGE per staged file, all in one transaction (one catalog commit).
+    """The counts, then the MERGE of the staged file `batch`, in one transaction (one catalog commit).
 
-    With `changed` (SCD2), the changed rows of all files are copied next to them before any MERGE: one join with the
-    target, not one per file. The counts and the copy read the snapshot the MERGE commits against, so a rival's commit
-    in between is a conflict.
+    With `changed` (SCD2), the changed rows are copied next to it before the MERGE. The counts and the copy read the
+    snapshot the MERGE commits against, so a rival's commit in between is a conflict.
     """
     con.begin()
     try:
-        counts = con.execute(count, [files]).fetchone()
+        counts = con.execute(count, [batch]).fetchone()
         assert counts is not None  # an aggregate always returns one row
         # nothing to insert, update or close: no MERGE, so no snapshot
         if counts[0] or counts[1]:
-            copied: list[str] = []
+            files = [batch]
             if changed is not None:
-                copied = [f"{files[0]}.changed.parquet"]
-                con.execute(changed, [files, *copied])
-            for f in files:
-                con.execute(merge, [f, *copied])
+                files.append(f"{batch}.changed.parquet")
+                con.execute(changed, files)
+            con.execute(merge, files)
     except BaseException:
         con.rollback()
         raise
@@ -214,7 +182,7 @@ def _merge(
     """
     with tempfile.TemporaryDirectory(prefix="floe-merge-") as staging:
         with run_error("iceberg merge staging failed"):
-            files = stage_batch(Path(staging), reader, table.spec(), table.schema())
+            batch = stage_batch(Path(staging), reader)
         for attempt in range(MERGE_ATTEMPTS):
             if attempt:
                 backoff(attempt - 1)
@@ -224,7 +192,7 @@ def _merge(
             try:
                 with run_error("duckdb merge failed"):
                     count, merge, changed = statements()
-                    counts = run_merge(con, count, merge, files, changed)
+                    counts = run_merge(con, count, merge, batch, changed)
             except FloeRunError as e:
                 if not _is_conflict(e):
                     raise

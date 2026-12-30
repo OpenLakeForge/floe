@@ -286,7 +286,7 @@ def test_scd2_golden_then_rerun_changes_nothing(catalog: Catalog, scd2_table: Ta
     result = merge_scd2(con, table, batch.to_reader(), ["id"])
 
     assert read_scd2(table) == SCD2_EXPECTED
-    assert len(table.metadata.metadata_log) == commits + 1  # one catalog commit, per-bucket too
+    assert len(table.metadata.metadata_log) == commits + 1  # one catalog commit
     current = table.current_snapshot()
     assert current is not None and result.write.snapshot_id == current.snapshot_id
     assert result.write.files.files_written >= 1

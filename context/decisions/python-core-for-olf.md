@@ -131,10 +131,9 @@ target. Phase 2 benchmarks the largest OLF table before merge ships.
   - partitioned tables: stage Parquet files that each hold a single partition value, then
     `add_files` in one transaction.
 - **Merges.**
-  - Unpartitioned and `day()` targets: one plain DuckDB `MERGE INTO`.
-  - `bucket()` targets: one MERGE per bucket inside one DuckDB transaction (one commit). It is
-    slow because each MERGE scans the whole target. The fix is to prune each MERGE to its bucket,
-    in Floe first, then upstream in duckdb-iceberg.
+  - One plain DuckDB `MERGE INTO` whatever the partition spec. On 1.5.6, `bucket()` targets needed
+    one MERGE per bucket, in one transaction, because a single one ran out of memory (#609). 2.0.1
+    does not (#1904).
   - DuckDB writes that span many `day()` partitions must be split by date range: one INSERT
     across 365 days ran out of memory or wrote 256k tiny files.
   - Time travel can reach a merge's intermediate snapshots. Floe's reports reference the final
@@ -169,8 +168,8 @@ target. Phase 2 benchmarks the largest OLF table before merge ships.
     `rewrite_data_files` refused every merged table.
   - G3 (10M rows into 500M) passes on unpartitioned tables: 75 s, 4.2 GB RSS. `day()` was run into 100M
     rows only: 22–25 s, where 1.5.6 ran out of memory.
-  - `bucket(16)` with one MERGE per bucket is slower: 128–137 s into 100M rows, against 72–107 s. One
-    plain MERGE takes 29 s there, so #1904 replaces the split.
+  - `bucket(16)` takes one plain MERGE (#1904): 24–25 s and 4.0 GiB RSS into 100M rows, where one MERGE
+    per bucket took 107–111 s and 3.9 GiB. The spike ran it into 500M rows in 75 s, 5.0 GB RSS.
 
 ### Table maintenance becomes an optional Floe feature
 

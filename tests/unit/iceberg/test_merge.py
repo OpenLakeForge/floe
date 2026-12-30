@@ -11,10 +11,6 @@ import duckdb
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
-from pyiceberg.partitioning import PartitionField, PartitionSpec
-from pyiceberg.schema import Schema
-from pyiceberg.transforms import BucketTransform
-from pyiceberg.types import LongType, NestedField
 
 from floe.iceberg.merge import SCD2_COLUMNS, run_merge, scd1_sql, scd2_sql, stage_batch
 
@@ -168,27 +164,24 @@ def test_scd2_golden_then_rerun_changes_nothing(scd2: duckdb.DuckDBPyConnection,
 
 def test_scd2_ignored_columns_are_not_compared(scd2: duckdb.DuckDBPyConnection, tmp_path: Path) -> None:
     count, changed, merge = scd2_statements(ignore=("name", "amount", "tier"))
-    files = [str(tmp_path / "batch.parquet")]
-    assert run_merge(scd2, count, merge, files, changed) == (1, 0, 5)
+    assert run_merge(scd2, count, merge, str(tmp_path / "batch.parquet"), changed) == (1, 0, 5)
     new = (5, "e", 50.0, "silver", True, T, None)
     assert scd2_rows(scd2) == sorted([*SCD2_TARGET, new], key=repr)
 
 
-def test_scd2_per_bucket_merges_match_the_golden_fixture(scd2: duckdb.DuckDBPyConnection, tmp_path: Path) -> None:
-    spec = PartitionSpec(PartitionField(1, 1000, BucketTransform(4), "id_bucket"))
-    schema = Schema(NestedField(1, "id", LongType(), required=True))
+def test_scd2_merges_a_staged_batch_with_one_merge(scd2: duckdb.DuckDBPyConnection, tmp_path: Path) -> None:
     staging = tmp_path / "staging"
     staging.mkdir()
-    files = stage_batch(staging, batch_reader(scd2), spec, schema)
-    assert len(files) > 1
-    assert sorted(pq.read_table(files).column("id").to_pylist()) == [2, 3, 4, 5, 6, 7]
+    batch = stage_batch(staging, batch_reader(scd2))
+    assert [str(p) for p in staging.iterdir()] == [batch]
+    assert pq.read_table(batch).column("id").to_pylist() == [2, 3, 4, 5, 6, 7]
 
     count, changed, merge = scd2_statements()
     spy = Spy(scd2)
-    assert run_merge(cast(duckdb.DuckDBPyConnection, spy), count, merge, files, changed) == (4, 3, 2)
-    assert spy.executed == [count, changed, *[merge] * len(files)]  # one join for the changed rows of all buckets
+    assert run_merge(cast(duckdb.DuckDBPyConnection, spy), count, merge, batch, changed) == (4, 3, 2)
+    assert spy.executed == [count, changed, merge]
     assert scd2_rows(scd2) == SCD2_EXPECTED
-    assert run_merge(scd2, count, merge, files, changed) == (0, 0, 6)
+    assert run_merge(scd2, count, merge, batch, changed) == (0, 0, 6)
     assert scd2_rows(scd2) == SCD2_EXPECTED
 
 
@@ -199,21 +192,13 @@ def test_scd2_takes_a_column_of_any_name(scd2: duckdb.DuckDBPyConnection, tmp_pa
     scd2.execute(f"COPY (SELECT id, name, amount, tier AS {name} FROM b) TO '{tmp_path / 'batch.parquet'}'")
     columns = ["id", "name", "amount", name]
     count, changed, merge = scd2_sql('"t2"', columns, ["id"], columns[1:], SCD2_COLUMNS, T)
-    assert run_merge(scd2, count, merge, [str(tmp_path / "batch.parquet")], changed) == (4, 3, 2)
+    assert run_merge(scd2, count, merge, str(tmp_path / "batch.parquet"), changed) == (4, 3, 2)
     assert scd2_rows(scd2) == SCD2_EXPECTED
 
 
-def test_a_failed_merge_rolls_back_the_earlier_ones(con: duckdb.DuckDBPyConnection, tmp_path: Path) -> None:
+def test_a_failed_merge_is_rolled_back(con: duckdb.DuckDBPyConnection, tmp_path: Path) -> None:
     _, merge = scd1_sql('"t"', COLUMNS, ["id"], ())
-    files = [str(tmp_path / "batch.parquet"), str(tmp_path / "missing.parquet")]
     with pytest.raises(duckdb.IOException):
-        run_merge(con, "SELECT len($1), 0", merge, files)
+        run_merge(con, "SELECT len($1), 0", merge, str(tmp_path / "missing.parquet"))
+    con.begin()  # fails if the merge's transaction is still open
     assert rows(con) == TARGET
-
-
-def test_unpartitioned_batch_stages_one_file(con: duckdb.DuckDBPyConnection, tmp_path: Path) -> None:
-    staging = tmp_path / "staging"
-    staging.mkdir()
-    files = stage_batch(staging, batch_reader(con), PartitionSpec(), Schema())
-    assert files == [str(staging / "batch-0.parquet")]
-    assert pq.read_table(files[0]).num_rows == len(BATCH)

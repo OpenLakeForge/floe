@@ -44,8 +44,7 @@ Each entity's accepted rows land in one Iceberg catalog commit.
 - `sink.accepted.merge.ignore_columns` can exclude additional business columns from SCD1 update sets.
 - On missing key: insert source row.
 - The batch is staged as Parquet, then merged with one DuckDB `MERGE INTO` (merge-on-read:
-  position delete files). A `bucket()`-partitioned table gets one MERGE per bucket inside one
-  transaction, so still one catalog commit.
+  position delete files), in one catalog commit.
 - Commit conflicts are retried a few times, then fail the entity.
 - Strict schema handling remains the default behavior.
 - `schema.schema_evolution.mode: add_columns` applies as for standard writes; merge-key columns

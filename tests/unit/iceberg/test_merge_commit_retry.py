@@ -221,8 +221,7 @@ def test_duckdb_raises_the_commit_conflict_and_does_not_retry_it(
     def writer(value: str) -> Any:
         def write(con: duckdb.DuckDBPyConnection, _: Table) -> None:
             (tmp_path / value).mkdir()
-            files = stage_batch(tmp_path / value, reader((7, value)), table.spec(), table.schema())
-            run_merge(con, count, merge, files)
+            run_merge(con, count, merge, stage_batch(tmp_path / value, reader((7, value))))
 
         return write
 
