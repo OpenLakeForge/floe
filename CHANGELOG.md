@@ -2,6 +2,10 @@
 
 All notable changes to Floe are documented in this file.
 
+## Unreleased
+
+- Floe requires PyArrow 26.0.1 or later (#1911). Earlier versions bundle a Brotli decoder that a crafted compressed file can exploit (CVE-2026-111497).
+
 ## v1.9.1
 
 A patch release: manifests keep `spec_version: "1.9"`. The dagster-floe change below is in dagster-floe 0.16.1.
