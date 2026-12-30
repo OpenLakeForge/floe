@@ -1,6 +1,7 @@
 """JSON reader: array and ndjson modes, selectors, non-scalar handling, Rust's errors."""
 
 from pathlib import Path
+from typing import Any
 
 import polars as pl
 import pytest
@@ -126,6 +127,52 @@ def test_unpaired_surrogates_are_parse_errors(tmp_path: Path, content: str, mode
         read(tmp_path, content, column("a"), mode=mode)
     (chunk,) = read(tmp_path, '[{"a":"\\ud83d\\ude00"}]', column("a"))
     assert chunk.df.rows() == [("\U0001f600",)]
+
+
+@pytest.mark.parametrize(
+    ("content", "mode", "checked"),
+    [
+        ('{"a":"é"}\n{"a":"\\n"}\n', "ndjson", []),
+        ('[{"a":"é"},{"a":"\\n"}]', "array", []),
+        ('{"a":"x"}\n{"a":"\\ud83d\\ude00"}\n{"a":"y"}\n', "ndjson", [{"a": "\U0001f600"}]),
+        ('[{"a":"x"},{"a":"\\ud83d\\ude00"},{"a":"y"}]', "array", [{"a": "\U0001f600"}]),
+    ],
+)
+@pytest.mark.parametrize("block", [1, 1 << 20])
+def test_only_records_with_a_unicode_escape_are_checked_for_surrogates(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, content: str, mode: str, checked: list[Any], block: int
+) -> None:
+    calls: list[Any] = []
+    real = json_module._no_surrogates  # pyright: ignore[reportPrivateUsage] -- the check being counted
+
+    def recording(value: Any) -> Any:
+        calls.append(value)
+        return real(value)
+
+    monkeypatch.setattr(json_module, "_no_surrogates", recording)
+    monkeypatch.setattr(json_module, "JSON_ARRAY_BLOCK_CHARS", block)
+    read(tmp_path, content, column("a"), mode=mode)
+    assert calls == checked
+
+
+@pytest.mark.parametrize("mode", ["array", "ndjson"])
+def test_raw_surrogate_bytes_are_parse_errors(tmp_path: Path, mode: str) -> None:
+    """Strict UTF-8 refuses them, so a surrogate reaches a value only through a `\\u` escape."""
+    path = tmp_path / "in.json"
+    path.write_bytes(b'[{"a":"\xed\xa0\x80"}]')
+    with pytest.raises(FloeIoError, match="json parse error.*invalid continuation byte"):
+        list(json_records(path, mode))
+
+
+@pytest.mark.parametrize(("mode", "where"), [("array", ""), ("ndjson", " at line 1")])
+def test_a_bom_is_named_in_the_parse_error(tmp_path: Path, mode: str, where: str) -> None:
+    path = tmp_path / "in.json"
+    path.write_text('\ufeff{"a":1}')
+    with pytest.raises(FloeIoError) as e:
+        list(json_records(path, mode))
+    assert str(e.value) == (
+        f"json parse error{where}: Unexpected UTF-8 BOM (decode using utf-8-sig): line 1 column 1 (char 0)"
+    )
 
 
 def test_coerce_sorts_object_keys(tmp_path: Path) -> None:
