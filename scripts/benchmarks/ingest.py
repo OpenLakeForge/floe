@@ -20,11 +20,12 @@ from collections.abc import Iterator
 from contextlib import suppress
 from dataclasses import asdict, dataclass, replace
 from importlib.metadata import PackageNotFoundError, version
-from itertools import product
+from itertools import pairwise, product
 from pathlib import Path
 from typing import Any
 
 import polars as pl
+from polars.io.plugins import register_io_source
 
 from floe.config.parse import parse_config
 from floe.run import run, sinks
@@ -42,6 +43,14 @@ SINKS = {
 KEYS: dict[str, list[str]] = {"none": [], "id": ["id"], "composite": ["region", "code"]}
 PACKAGES = ("floe-python", "polars", "pyarrow", "pyiceberg", "deltalake", "duckdb")
 CHUNK = 1_000_000
+SCHEMA = {
+    "id": pl.Int64,
+    "region": pl.String,
+    "code": pl.String,
+    "customer": pl.String,
+    "amount": pl.Float64,
+    "event_date": pl.Date,
+}
 
 CONFIG = """\
 version: "0.3"
@@ -93,14 +102,24 @@ class Case:
     cold: bool
 
 
+def _share(n: pl.Series, share: float) -> pl.Series:
+    """True for `share` of the numbers, spread evenly: within one of it over any run of them."""
+    return ((n + 1) * share).floor() > (n * share).floor()
+
+
 def frame(case: Case, start: int, stop: int) -> pl.DataFrame:
-    """Rows `start` to `stop` of the batch: ids follow the history's, but for the hits and the repeats asked for."""
+    """Rows `start` to `stop` of the batch: the hits take the history's last ids in order, the others follow them."""
     row = pl.int_range(start, stop, eager=True).alias("row")
-    distinct = max(1, round(case.rows * case.distinct_ratio))
-    base = case.history_rows - round(case.rows * case.target_hits)
-    ids = base + row % distinct
-    bad = row % round(1 / case.reject_rate) == 0 if case.reject_rate else pl.repeat(False, len(row), eager=True)
-    return _columns(ids, bad, 0.5)
+    key = row % max(1, round(case.rows * case.distinct_ratio))  # numbers the distinct ids; a repeat comes a round later
+    hits = (key * case.target_hits).floor().cast(pl.Int64)  # among the ids before this one
+    old = case.history_rows - _hits(case) + hits
+    ids = pl.select(id=pl.when(_share(key, case.target_hits)).then(old).otherwise(case.history_rows + key - hits))["id"]
+    return _columns(ids, _share(row, case.reject_rate), 0.5)
+
+
+def _hits(case: Case) -> int:
+    """How many distinct ids of the batch the output already holds."""
+    return int(max(1, round(case.rows * case.distinct_ratio)) * case.target_hits)
 
 
 def _columns(ids: pl.Series, bad: pl.Series, bump: float) -> pl.DataFrame:
@@ -116,6 +135,7 @@ def _columns(ids: pl.Series, bad: pl.Series, bump: float) -> pl.DataFrame:
 
 def expected(case: Case) -> tuple[int, int]:
     """(accepted, rejected): a bad row is rejected and claims no key; a key takes one row and none the history has."""
+    # ponytail: a keyed case holds 8 bytes per row here, in the parent process, not in the measured one
     accepted = 0
     seen: list[pl.Series] = []
     for start in range(0, case.rows, CHUNK):
@@ -129,22 +149,31 @@ def expected(case: Case) -> tuple[int, int]:
     return accepted, case.rows - accepted
 
 
-def write(df: pl.DataFrame, path: Path, fmt: str) -> None:
-    writers = {
-        "csv": df.write_csv,
-        "json": df.write_json,
-        "ndjson": df.write_ndjson,
-        "parquet": df.write_parquet,
-        "avro": df.write_avro,
-    }
-    writers[fmt](path)
+def write(frames: Iterator[pl.DataFrame], path: Path, fmt: str) -> None:
+    """One input file, streamed, but for Avro."""
+    if fmt == "avro":
+        # ponytail: Polars writes an Avro file in one go, so it is held in memory; raise `--files` for large inputs
+        pl.concat(frames).write_avro(path)
+    elif fmt == "json":
+        with path.open("w") as handle:
+            for n, df in enumerate(frames):
+                handle.write(("," if n else "[") + df.write_json()[1:-1])
+            handle.write("]")
+    else:
+
+        def source(columns: Any, predicate: Any, n_rows: Any, batch_size: Any) -> Iterator[pl.DataFrame]:
+            yield from frames  # a sink of the whole source asks for no subset
+
+        lazy = register_io_source(source, schema=SCHEMA)
+        {"csv": lazy.sink_csv, "ndjson": lazy.sink_ndjson, "parquet": lazy.sink_parquet}[fmt](path)
 
 
 def generate(case: Case, out: Path) -> None:
     out.mkdir()
-    size = -(-case.rows // case.files)
-    for n, start in enumerate(range(0, case.rows, size)):
-        write(frame(case, start, min(case.rows, start + size)), out / f"part-{n:04d}.{case.format}", case.format)
+    bounds = [case.rows * n // case.files for n in range(case.files + 1)]
+    for n, (start, stop) in enumerate(pairwise(bounds)):
+        frames = (frame(case, at, min(stop, at + CHUNK)) for at in range(start, stop, CHUNK))
+        write(frames, out / f"part-{n:04d}.{case.format}", case.format)
 
 
 def generate_history(rows: int, out: Path) -> None:
@@ -359,6 +388,12 @@ def main(argv: list[str]) -> None:
         parser.error("an iceberg_scd1 or iceberg_scd2 sink needs --keys id or composite")
     if not args.history_rows and args.target_hits:
         parser.error("--target-hits needs --history-rows")
+    if not 1 <= args.files <= args.rows:
+        parser.error("--files must be between 1 and --rows")
+    if not all(0 <= share <= 1 for share in (args.reject_rate, args.distinct_ratio, args.target_hits)):
+        parser.error("--reject-rate, --distinct-ratio and --target-hits are shares between 0 and 1")
+    if max(1, round(args.rows * args.distinct_ratio)) * args.target_hits > args.history_rows:
+        parser.error("--target-hits asks for more ids than --history-rows holds")
     if args.workdir:
         args.workdir.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="floe-bench-", dir=args.workdir) as temp:

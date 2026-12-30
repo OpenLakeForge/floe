@@ -25,6 +25,9 @@ uv run python scripts/benchmarks/ingest.py --rows 100000 --sinks parquet,delta -
 For 10 GiB and 100 GiB, use `--rows 175000000` and `--rows 1750000000` on a machine with the disk for them: about twice
 the input size, under `--workdir`. Neither size has been run yet.
 
+The inputs are written in 1M-row pieces, except Avro, whose files are held in memory one at a time: raise `--files` with
+the size. With a unique key, checking the counts takes about 8 bytes of memory per row, outside the measured process.
+
 The Iceberg sinks and `--storage s3` need Polaris and an S3 endpoint. Start both as
 `.github/workflows/python-integration.yml` does, then set `FLOE_POLARIS_URI`, `FLOE_S3_ENDPOINT`, `AWS_ACCESS_KEY_ID`
 and `AWS_SECRET_ACCESS_KEY`.
@@ -73,7 +76,7 @@ all are good.
 | CSV, one file (3 runs) | Parquet | 11.4–12.6 | 1,394,000–1,541,000 | 81–89 | 1,576–1,596 MiB |
 | CSV, cold cache | Parquet | 11.3 | 1,549,000 | 89 | 1,682 MiB |
 | CSV, unique key | Parquet | 15.7 | 1,112,000 | 64 | 1,975 MiB |
-| Parquet (64 MiB) | Parquet | 5.3 | 3,313,000 | 12 | 1,520 MiB |
+| Parquet (64 MiB) | Parquet | 4.1 | 4,253,000 | 16 | 1,562 MiB |
 | Avro (901 MiB) | Parquet | 9.8 | 1,794,000 | 92 | 1,616 MiB |
 | CSV | Delta | 15.4 | 1,133,000 | 65 | 1,203 MiB |
 | CSV | Iceberg, local Polaris | 19.5 | 898,000 | 52 | 1,088 MiB |
@@ -93,11 +96,11 @@ JSON was measured on 2M rows, because it is much slower:
 
 | Output | Seconds | Peak RSS | Reading existing keys |
 |---|---|---|---|
-| Parquet append | 1.7 | 616 MiB | 131 ms |
-| Delta append | 2.9 | 675 MiB | 887 ms |
-| Iceberg append | 2.6 | 630 MiB | 271 ms |
-| Iceberg SCD1 | 3.0 | 713 MiB | merge, no key read |
-| Iceberg SCD2 | 3.6 | 960 MiB | merge, no key read |
+| Parquet append | 1.7 | 622 MiB | 125 ms |
+| Delta append | 2.5 | 798 MiB | 800 ms |
+| Iceberg append | 2.3 | 675 MiB | 254 ms |
+| Iceberg SCD1 | 2.5 | 705 MiB | merge, no key read |
+| Iceberg SCD2 | 3.0 | 977 MiB | merge, no key read |
 
 ### 100,000 rows onto a large output
 
