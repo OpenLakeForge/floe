@@ -142,12 +142,16 @@ def _int(text: str) -> float:
 
 def json_loads(text: str) -> Any:
     """`json.loads` with serde's rules: no NaN/Infinity, big numbers kept, unpaired surrogates rejected."""
-    return _no_surrogates(json.loads(text, parse_constant=_reject_constant, parse_float=_float, parse_int=_int))
+    if text.startswith("\ufeff"):  # as `json.loads`: a decoder alone only reports "Expecting value"
+        raise json.JSONDecodeError("Unexpected UTF-8 BOM (decode using utf-8-sig)", text, 0)
+    value = _DECODER.decode(text)
+    return _no_surrogates(value) if "\\u" in text else value
 
 
 def _no_surrogates(value: Any) -> Any:
     # serde rejects unpaired surrogate escapes; Python keeps them and only fails later
-    # ponytail: a second pass over each value; a parse_string hook would avoid it
+    # callers skip text without `\u`: strict UTF-8 decoding refuses raw surrogates, so only an escape makes one
+    # ponytail: a second pass over each value with an escape; a parse_string hook would avoid it
     json.dumps(value, ensure_ascii=False).encode("utf-8")
     return value
 
@@ -155,8 +159,10 @@ def _no_surrogates(value: Any) -> Any:
 _DECODER = json.JSONDecoder(parse_constant=_reject_constant, parse_float=_float, parse_int=_int)
 
 
-def _array_items(handle: TextIO, block: int) -> Iterator[Any]:  # noqa: C901 -- one scanner, its steps share a buffer and a position
-    """The root array's elements one by one, decoded as `json_loads` decodes the whole file.
+def _array_items(handle: TextIO, block: int) -> Iterator[tuple[Any, bool]]:  # noqa: C901 -- one scanner, its steps share a buffer and a position
+    """The root array's elements one by one, each with whether its text holds a `\\u` escape.
+
+    They are decoded as `json_loads` decodes the whole file, but not checked for unpaired surrogates.
 
     `buf[pos:]` is still unread; `skipped` characters and `lines` newlines were dropped before `buf`,
     so errors carry whole-file positions.
@@ -214,8 +220,9 @@ def _array_items(handle: TextIO, block: int) -> Iterator[Any]:  # noqa: C901 -- 
             if end + 3 > len(buf) and not eof:
                 fill()
                 continue
+            escaped = buf.find("\\u", pos, end) >= 0
             pos = end
-            yield value
+            yield value, escaped
             separator = next_char()
             pos += 1
             if separator == "]":
@@ -255,11 +262,12 @@ def json_records(path: Path, mode: str) -> Iterator[tuple[str, Any]]:
         bad: int | None = None
         with path.open(encoding="utf-8") as handle:
             try:
-                for index, value in enumerate(_array_items(handle, JSON_ARRAY_BLOCK_CHARS)):
-                    try:
-                        _no_surrogates(value)
-                    except ValueError as err:
-                        unpaired = unpaired or err
+                for index, (value, escaped) in enumerate(_array_items(handle, JSON_ARRAY_BLOCK_CHARS)):
+                    if escaped:
+                        try:
+                            _no_surrogates(value)
+                        except ValueError as err:
+                            unpaired = unpaired or err
                     if bad is None and not _is(value, dict):
                         bad = index
                     if unpaired is None and bad is None:

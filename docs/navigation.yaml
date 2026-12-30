@@ -31,6 +31,7 @@ sections:
       - docs/guides/manifest.md
       - docs/guides/python-api.md
       - docs/guides/lineage.md
+      - docs/guides/pilot.md
   - label: Sinks and storage
     items:
       - docs/sinks/iceberg.md
