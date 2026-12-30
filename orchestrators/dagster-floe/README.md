@@ -46,6 +46,7 @@ pip install "dagster-floe[floe]"   # also installs floe-python, for the in-proce
 
 | dagster-floe | Floe | Manifest `spec_version` |
 | --- | --- | --- |
+| 0.16.1 | 0.8.3 or newer (the `floe` extra installs 1.9; a `databricks_job` runner needs 1.4 or newer on the cluster) | `0.8`, `0.9`, `0.10`, `1.0`, `1.1`, `1.2`, `1.3`, `1.4`, `1.5`, `1.6`, `1.7`, `1.8`, `1.9` |
 | 0.16.0 | 0.8.3 or newer (the `floe` extra installs 1.9 or a later 1.x; a `databricks_job` runner needs 1.4 or newer on the cluster) | `0.8`, `0.9`, `0.10`, `1.0`, `1.1`, `1.2`, `1.3`, `1.4`, `1.5`, `1.6`, `1.7`, `1.8`, `1.9` |
 | 0.15.0 | 0.8.3 or newer (the `floe` extra installs 1.8 or a later 1.x; a `databricks_job` runner needs 1.4 or newer on the cluster) | `0.8`, `0.9`, `0.10`, `1.0`, `1.1`, `1.2`, `1.3`, `1.4`, `1.5`, `1.6`, `1.7`, `1.8` |
 | 0.14.0 | 0.8.3 or newer (the `floe` extra installs 1.7 or a later 1.x; a `databricks_job` runner needs 1.4 or newer on the cluster) | `0.8`, `0.9`, `0.10`, `1.0`, `1.1`, `1.2`, `1.3`, `1.4`, `1.5`, `1.6`, `1.7` |
