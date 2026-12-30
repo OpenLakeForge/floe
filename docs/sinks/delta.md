@@ -43,9 +43,9 @@ Floe also registers it in Unity Catalog (see [Unity Catalog](#unity-catalog)).
 ## Storage
 
 - Local and S3 only. Delta on ADLS or GCS fails `floe validate` with `config_not_supported`.
-- S3 options (`region`, `endpoint`, `path_style_access`) are passed to delta-rs; credentials
+- S3 options (`region`, `endpoint`) are passed to delta-rs; credentials
   come from the `AWS_*` environment, as for Floe's own S3 client. A plain `http://` endpoint
-  is allowed.
+  is allowed. The bucket is always in the path of the URL, whatever `path_style_access` says.
 - Commits use delta-rs's conditional put, so no unsafe-rename option (`AWS_S3_ALLOW_UNSAFE_RENAME`)
   is set or needed. The S3 integration tests run on SeaweedFS (`pytest -m s3` with `FLOE_S3_ENDPOINT` set) and cover
   create, overwrite, append, the retry guard (a commit that landed, retried) and racing appends
