@@ -5,7 +5,7 @@
 
 import datetime as dt
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import duckdb
 import pyarrow as pa
@@ -134,6 +134,21 @@ def batch_reader(con: duckdb.DuckDBPyConnection) -> pa.RecordBatchReader:
     return con.execute("SELECT * FROM b").to_arrow_reader(batch_size=2)
 
 
+class Spy:
+    """A connection that records the statements it runs."""
+
+    def __init__(self, con: duckdb.DuckDBPyConnection) -> None:
+        self._con = con
+        self.executed: list[str] = []
+
+    def execute(self, statement: str, params: object) -> duckdb.DuckDBPyConnection:
+        self.executed.append(statement)
+        return self._con.execute(statement, params)
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._con, name)
+
+
 def test_scd2_golden_then_rerun_changes_nothing(scd2: duckdb.DuckDBPyConnection, tmp_path: Path) -> None:
     count, changed, merge = scd2_statements()
     source = [str(tmp_path / "batch.parquet"), str(tmp_path / "changed.parquet")]
@@ -169,9 +184,22 @@ def test_scd2_per_bucket_merges_match_the_golden_fixture(scd2: duckdb.DuckDBPyCo
     assert sorted(pq.read_table(files).column("id").to_pylist()) == [2, 3, 4, 5, 6, 7]
 
     count, changed, merge = scd2_statements()
-    assert run_merge(scd2, count, merge, files, changed) == (4, 3, 2)
+    spy = Spy(scd2)
+    assert run_merge(cast(duckdb.DuckDBPyConnection, spy), count, merge, files, changed) == (4, 3, 2)
+    assert spy.executed == [count, changed, *[merge] * len(files)]  # one join for the changed rows of all buckets
     assert scd2_rows(scd2) == SCD2_EXPECTED
     assert run_merge(scd2, count, merge, files, changed) == (0, 0, 6)
+    assert scd2_rows(scd2) == SCD2_EXPECTED
+
+
+@pytest.mark.parametrize("name", ["__floe_file", "filename", "_", "______"])
+def test_scd2_takes_a_column_of_any_name(scd2: duckdb.DuckDBPyConnection, tmp_path: Path, name: str) -> None:
+    """The lookup adds a column of its own to the changed rows, for the file."""
+    scd2.execute(f"ALTER TABLE t2 RENAME tier TO {name}")
+    scd2.execute(f"COPY (SELECT id, name, amount, tier AS {name} FROM b) TO '{tmp_path / 'batch.parquet'}'")
+    columns = ["id", "name", "amount", name]
+    count, changed, merge = scd2_sql('"t2"', columns, ["id"], columns[1:], SCD2_COLUMNS, T)
+    assert run_merge(scd2, count, merge, [str(tmp_path / "batch.parquet")], changed) == (4, 3, 2)
     assert scd2_rows(scd2) == SCD2_EXPECTED
 
 
