@@ -2,6 +2,10 @@
 
 All notable changes to Floe are documented in this file.
 
+## Unreleased
+
+- `floe add-entity` keeps the comments and the layout of the config (#1887). It used to write the whole file again, so adding an entity deleted every comment. The new entity goes after the last one and the rest of the file is unchanged. When `entities` is a list on one line there is no place for it: the file is still written again, and a note now says so.
+
 ## v1.9.0
 
 Floe 1.9 accepts configs with `version:` up to `"1.9"` and generates manifests with `spec_version: "1.9"`; use
