@@ -5,6 +5,7 @@ All notable changes to Floe are documented in this file.
 ## Unreleased
 
 - JSON and NDJSON files are read faster (#1907). A record is checked for unpaired surrogates only when its text has a `\u` escape; every record used to be serialised again for it.
+- `floe contract import` writes a `# business_label <column>: <label>` comment in the entity file for each column that has a `business_label` (#1909). It used to read the label and drop it, although the template says it becomes a comment. As with `business_name`, a reimport does not change the comments of a file that already exists.
 
 ## v1.9.1
 

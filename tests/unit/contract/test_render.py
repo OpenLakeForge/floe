@@ -218,6 +218,22 @@ def test_fk_comment_cannot_break_the_yaml() -> None:
     assert _doc(render_entity(entity, tables[0], rows))["name"] == "orders"
 
 
+def test_business_label_is_a_comment_and_a_blank_one_is_not() -> None:
+    labels = {"id": "Order\nnumber: x", "amount": "  ", "note": ""}
+    columns = [
+        _cells("Columns", n, ColumnRow, target_table="orders", target_column=c, target_type="string", business_label=v)
+        for n, (c, v) in enumerate(labels.items(), start=2)
+    ]
+    table = _cells("Tables", 2, TableRow, target_table="orders")
+    errors: list[str] = []
+    tables, rows, _ = build_rows([table], columns, errors)
+    entity = build_entity("sales", tables[0], rows, "warn", errors)
+    assert errors == []
+    text = render_entity(entity, tables[0], rows)
+    assert [line for line in text.splitlines()[2:] if line.startswith("#")] == ["# business_label id: Order number: x"]
+    assert _doc(text) == entity
+
+
 @pytest.mark.parametrize("domain", ["2024", "0o10", "true"])
 def test_scaffold_name_round_trips_as_a_string(domain: str) -> None:
     assert _doc(render_domain_scaffold(domain))["name"] == domain
