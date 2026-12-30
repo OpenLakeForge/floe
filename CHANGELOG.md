@@ -4,7 +4,7 @@ All notable changes to Floe are documented in this file.
 
 ## Unreleased
 
-- Archiving many files on S3, GCS or ADLS is about 8 times faster (#1884): an `append` or `overwrite` run moves 8 input files at once instead of one. With 300 small files and 40 ms per storage call, archiving took 27 s of a 30 s run and now takes 3.5 s. A merge still moves them one at a time, oldest first, so a failure never leaves an older file to be merged over newer rows.
+- Archiving many files on S3, GCS or ADLS is about 8 times faster (#1884): an `append` or `overwrite` run moves 8 input files at once instead of one. With 300 small files and 40 ms per storage call, archiving took 27 s of a 30 s run and now takes 3.5 s. A merge and an `overwrite` from a partitioned source still move them one at a time, oldest first, so a failure never leaves only an older file for the next run.
 - **dagster-floe:** `pip install "dagster-floe[floe]"` installs only the Floe minor whose manifests this release accepts, now `floe-python>=1.9,<1.10` (#1663). It allowed any later 1.x, and the definitions of a config then failed to load with `manifest spec_version ... is not supported`.
 
 ## v1.9.0
