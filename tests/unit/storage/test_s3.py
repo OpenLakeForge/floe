@@ -1,12 +1,15 @@
 """Ported from `crates/floe-core/tests/unit/io/storage/` (s3 option cases); no network."""
 
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import polars as pl
 import pytest
 from botocore.awsrequest import AWSPreparedRequest
 from botocore.stub import Stubber
 
-from floe.errors import FloeRunError
+from floe.errors import FloeRunError, FloeStorageError
 from floe.storage.inputs import InputFile, localize_input
 from floe.storage.s3 import S3Client, resolve_path_style_access
 
@@ -127,3 +130,41 @@ def test_1432_conditional_puts_send_no_expect_continue(
     with pytest.raises(_Sent):
         client.write("s3://b/data.parquet", b"x")
     assert expect == [None, None, b"100-continue"]
+
+
+def test_polars_asks_for_an_object_as_the_client_does(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The endpoint, region and credentials come from the AWS environment, and `path_style_access: false` keeps the bucket."""
+    asked: list[tuple[str, str]] = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            asked.append((self.path, self.headers["Authorization"].split(" ")[1]))
+            self.send_response(403)
+            self.end_headers()
+
+        do_HEAD = do_GET
+
+        def log_message(self, format: str, *args: object) -> None:
+            pass
+
+    (tmp_path / "config").write_text("[profile p]\nregion = eu-west-3\n")
+    (tmp_path / "credentials").write_text("[p]\naws_access_key_id = KEY\naws_secret_access_key = x\n")
+    for name in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN", "AWS_REGION", "AWS_DEFAULT_REGION"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("AWS_PROFILE", "p")
+    monkeypatch.setenv("AWS_CONFIG_FILE", str(tmp_path / "config"))
+    monkeypatch.setenv("AWS_SHARED_CREDENTIALS_FILE", str(tmp_path / "credentials"))
+    monkeypatch.setenv("NO_PROXY", "*")
+    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        monkeypatch.setenv("AWS_ENDPOINT_URL", f"http://127.0.0.1:{server.server_port}")
+        client = S3Client("b", path_style_access=False)
+        with pytest.raises(FloeStorageError):
+            client.read("s3://b/a/k.parquet")
+        with pytest.raises(OSError):
+            pl.scan_parquet("s3://b/a/k.parquet", storage_options=client.scan_options(), glob=False).collect()
+        server.shutdown()
+    path, credential = asked[0]
+    assert path == "/b/a/k.parquet"
+    assert credential.startswith("Credential=KEY/") and "/eu-west-3/s3/" in credential
+    assert set(asked) == {asked[0]}

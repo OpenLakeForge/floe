@@ -19,6 +19,7 @@ from floe.config.parse import parse_config
 from floe.run import run
 from floe.storage.prefetch import PREFETCH_WINDOW
 from floe.storage.s3 import S3Client
+from floe.storage.types import StoredObject
 
 pytestmark = [
     pytest.mark.s3,
@@ -74,6 +75,35 @@ def test_csv_on_s3_to_parquet_on_s3_then_an_incremental_skip(s3: S3Client, tmp_p
     again = run(config, parse_config(config), run_id="r2")
     assert again.summary["results"]["files_skipped"] == 1
     assert s3.read(s3.resolve_uri(f"{prefix}/in/.floe/state/d/orders/state.json"))
+
+
+def test_an_append_checks_its_unique_keys_against_the_s3_parts(
+    s3: S3Client, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Only the key columns are read, in place: no part goes through the storage client."""
+    prefix = f"it-{uuid.uuid4().hex}"
+    config = tmp_path / "config.yml"
+    config.write_text(
+        CONFIG.replace("incremental_mode: file", "incremental_mode: none")
+        .replace("path: out/accepted", 'path: "out/a%20b [x]*"')  # neither a pattern nor an escaped URL
+        .replace("    policy:", "      rejected: {{format: csv, path: out/rejected, storage: lake}}\n    policy:")
+        .replace("    sink:\n", "    sink:\n      write_mode: append\n")
+        .replace("      columns:\n", "      unique_keys: [[id]]\n      columns:\n")
+        .format(bucket=BUCKET, endpoint=os.environ["FLOE_S3_ENDPOINT"], prefix=prefix)
+    )
+    real, read = S3Client.read, list[str]()
+
+    def spy(self: S3Client, uri: str) -> StoredObject | None:
+        read.append(uri)
+        return real(self, uri)
+
+    monkeypatch.setattr(S3Client, "read", spy)
+    rejected: list[int] = []
+    for i, rows in enumerate((b"id\n1\n", b"id\n2\n", b"id\n1\n2\n3\n")):  # the third run reads two parts
+        s3.write(s3.resolve_uri(f"{prefix}/in/a.csv"), rows)
+        rejected.append(run(config, parse_config(config), run_id=f"r{i}").summary["results"]["rejected_total"])
+    assert rejected == [0, 0, 2]
+    assert not [u for u in read if u.endswith(".parquet")]
 
 
 def test_d28_a_partitioned_s3_source_loads_by_date_with_derived_columns(s3: S3Client, tmp_path: Path) -> None:
