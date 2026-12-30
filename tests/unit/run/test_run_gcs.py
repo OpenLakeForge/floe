@@ -55,3 +55,26 @@ def test_a_gcs_source_is_ingested_and_outputs_land_on_gcs(tmp_path: Path, monkey
     names = [m["path"] for chunk in store.list("base/out/rejected") for m in chunk]
     assert names, "the rejected row is written to gcs"
     assert any(m["path"].startswith("base/arch/") for c in store.list("base/arch") for m in c)  # archived
+
+
+def test_an_append_checks_its_unique_keys_against_the_gcs_parts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = MemoryStore()
+
+    def gcs(*_: object, **__: object) -> MemoryStore:
+        return store
+
+    monkeypatch.setattr("obstore.store.GCSStore", gcs)
+    config = tmp_path / "config.yml"
+    config.write_text(
+        CONFIG.replace("    sink:\n", "    sink:\n      write_mode: append\n").replace(
+            "      columns:\n", "      unique_keys: [[id]]\n      columns:\n"
+        )
+    )
+    rejected: list[int] = []
+    for i, rows in enumerate((b"id\n1\n", b"id\n2\n", b"id\n1\n2\n3\n")):  # the third run reads two parts
+        store.put("base/in/a.csv", rows)
+        out: Any = run(config, parse_config(config), run_id=f"r{i}")
+        rejected.append(out.summary["results"]["rejected_total"])
+    assert rejected == [0, 0, 2]

@@ -20,14 +20,16 @@ from floe.write.outputs import AcceptedWrite
 
 
 def storage_options(storage: StorageDefinition | None) -> dict[str, str]:
-    """delta-rs options for an S3 storage; credentials come from the `AWS_*` environment, as for Floe's own S3 client."""
+    """delta-rs options for an S3 storage; credentials come from the `AWS_*` environment, as for Floe's own S3 client.
+
+    `path_style_access` isn't passed on: delta-rs always puts the bucket in the path. Its virtual-hosted option leaves the
+    bucket out of every request to a custom endpoint, which can also come from the environment.
+    """
     if storage is None or storage.type == "local":
         return {}
     options = {k: v for k, v in (("AWS_REGION", storage.region), ("AWS_ENDPOINT_URL", storage.endpoint)) if v}
     if storage.endpoint and storage.endpoint.startswith("http://"):
         options["AWS_ALLOW_HTTP"] = "true"
-    if storage.path_style_access is False:
-        options["AWS_VIRTUAL_HOSTED_STYLE_REQUEST"] = "true"
     return options
 
 

@@ -1,8 +1,10 @@
 import json
 from dataclasses import replace
+from importlib.metadata import requires
 from pathlib import Path
 
 import pytest
+from packaging.requirements import Requirement
 
 from floe_dagster.manifest import (
     entity_table,
@@ -11,7 +13,15 @@ from floe_dagster.manifest import (
     resolve_config_uri,
     resolve_entity_runner,
 )
-from floe_dagster.manifest_model import FloeManifest
+from floe_dagster.manifest_model import SUPPORTED_SPEC_VERSIONS, FloeManifest
+
+
+def test_the_floe_extra_installs_only_a_floe_whose_manifest_is_accepted():
+    floe = next(r for r in map(Requirement, requires("dagster-floe") or []) if r.name == "floe-python")
+    major, minor = map(int, SUPPORTED_SPEC_VERSIONS[-1].split("."))
+
+    assert floe.specifier.contains(f"{major}.{minor}.9")
+    assert not floe.specifier.contains(f"{major}.{minor + 1}.0")
 
 
 @pytest.mark.parametrize("spec_version", ["0.2", "0.11", "1.10", "2.0"])

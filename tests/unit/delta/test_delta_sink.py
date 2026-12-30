@@ -4,6 +4,8 @@
 # ^ deltalake and pyarrow ship no type stubs
 
 import json
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
@@ -11,6 +13,7 @@ import polars as pl
 import pyarrow as pa
 import pytest
 from deltalake import DeltaTable, write_deltalake
+from deltalake.exceptions import DeltaError
 
 from floe.config.parse import parse_config
 from floe.config.storage import StorageDefinition
@@ -151,25 +154,58 @@ def test_multi_file_table_keys_are_streamed(tmp_path: Path, monkeypatch: pytest.
     assert sorted(table(tmp_path)["id"].to_list()) == [0, 1, 2, 9]
 
 
+S3 = StorageDefinition(
+    name="s",
+    type="s3",
+    bucket="b",
+    region="eu-west-1",
+    account=None,
+    container=None,
+    prefix=None,
+    endpoint="http://localhost:9000",
+    path_style_access=False,
+)
+
+
 def test_s3_storage_options_follow_the_storage_definition() -> None:
-    s3 = StorageDefinition(
-        name="s",
-        type="s3",
-        bucket="b",
-        region="eu-west-1",
-        account=None,
-        container=None,
-        prefix=None,
-        endpoint="http://localhost:9000",
-        path_style_access=False,
-    )
-    assert storage_options(s3) == {
+    assert storage_options(S3) == {
         "AWS_REGION": "eu-west-1",
         "AWS_ENDPOINT_URL": "http://localhost:9000",
         "AWS_ALLOW_HTTP": "true",
-        "AWS_VIRTUAL_HOSTED_STYLE_REQUEST": "true",
     }
     assert storage_options(None) == {}
+
+
+@pytest.mark.parametrize("from_env", [False, True], ids=["config", "env"])
+def test_a_custom_endpoint_is_asked_for_the_bucket(monkeypatch: pytest.MonkeyPatch, from_env: bool) -> None:
+    """Also with `path_style_access: false`."""
+    asked: list[str] = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            asked.append(self.path)
+            self.send_response(403)
+            self.end_headers()
+
+        do_HEAD = do_GET
+
+        def log_message(self, format: str, *args: object) -> None:
+            pass
+
+    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "k")
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "x")
+    monkeypatch.setenv("NO_PROXY", "*")
+    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        endpoint = f"http://127.0.0.1:{server.server_port}"
+        if from_env:
+            monkeypatch.setenv("AWS_ENDPOINT_URL", endpoint)
+            monkeypatch.setenv("AWS_ALLOW_HTTP", "true")
+        s3 = S3.model_copy(update={"endpoint": None if from_env else endpoint})
+        with pytest.raises((DeltaError, OSError)):
+            DeltaTable("s3://b/t", storage_options=storage_options(s3))
+        server.shutdown()
+    assert asked[0].startswith("/b/t/_delta_log/")
 
 
 def test_repeated_writes_with_datetime_and_date_columns_match_the_table(tmp_path: Path) -> None:
