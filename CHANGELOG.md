@@ -5,6 +5,7 @@ All notable changes to Floe are documented in this file.
 ## Unreleased
 
 - JSON and NDJSON files are read faster (#1907). A record is checked for unpaired surrogates only when its text has a `\u` escape; every record used to be serialised again for it.
+- Floe requires PyArrow 26.0.1 or later (#1911). Earlier versions bundle a Brotli decoder that a crafted compressed file can exploit (CVE-2026-111497).
 
 ## v1.9.1
 
