@@ -2,6 +2,10 @@
 
 All notable changes to Floe are documented in this file.
 
+## Unreleased
+
+- JSON and NDJSON files are read faster (#1907). A record is checked for unpaired surrogates only when its text has a `\u` escape; every record used to be serialised again for it.
+
 ## v1.9.1
 
 A patch release: manifests keep `spec_version: "1.9"`. The dagster-floe change below is in dagster-floe 0.16.1.
