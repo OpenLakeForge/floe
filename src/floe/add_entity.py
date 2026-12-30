@@ -10,10 +10,13 @@ import stat
 import tempfile
 import urllib.parse
 import urllib.request
+from contextlib import suppress
 from pathlib import Path
 from typing import NamedTuple, cast
 
 import polars as pl
+import yaml
+from yaml.nodes import CollectionNode, MappingNode, Node, ScalarNode, SequenceNode
 
 from floe.config.include import glob_base
 from floe.config.parse import parse_config
@@ -392,6 +395,63 @@ def _render(doc: object) -> str:
     return _node(doc, -1) + "\n"
 
 
+_EOL = re.compile(r"\r?\n|\Z")
+
+
+def _insert(text: str, entity: Hash) -> str | None:
+    """`text`, a config, with `entity` added last to its `entities`; every other byte is kept.
+
+    None when the layout of the list gives no place for it. The result may still be wrong (a `...` line), so the
+    caller compares what it loads to.
+    """
+    root = cast("Node | None", yaml.compose(text, yaml.SafeLoader))  # pyright: ignore[reportUnknownMemberType] -- the stub leaves the stream type unknown
+    if not isinstance(root, MappingNode):
+        return None
+    pairs = cast("list[tuple[Node, Node]]", root.value)
+    entities = next((v for k, v in pairs if k.value == "entities"), None)
+    newline = "\r\n" if "\r\n" in text else "\n"
+
+    def item(column: int) -> str:
+        return "".join(f"{newline}{' ' * column}{line}" for line in _render([entity]).splitlines())
+
+    if entities is None:
+        return f"{text.rstrip()}{newline}entities:{item(2)}{newline}"
+    if not isinstance(entities, SequenceNode):
+        return None
+    if entities.flow_style and entities.value:  # a list on one line has no line to add
+        return None
+    if entities.flow_style:  # `[]` goes, and the entity follows its line
+        before = text[: entities.start_mark.index].rstrip(" ")
+        text = before + text[entities.end_mark.index :]
+        at, column = len(before), 2
+    else:
+        last: Node = entities
+        while isinstance(last, CollectionNode) and not last.flow_style and last.value:
+            child = cast("Node | tuple[Node, Node]", last.value[-1])
+            child = child[1] if isinstance(child, tuple) else child
+            if child.start_mark.index <= last.start_mark.index:  # an alias: its anchor, maybe `last` itself, is above
+                return None
+            last = child
+        at, column = last.end_mark.index, entities.start_mark.column
+        if isinstance(last, ScalarNode) and last.style in ("|", ">"):  # it ends at the start of the next line
+            at = len(text[:at].rstrip())
+    at = _EOL.search(text, at).start()  # pyright: ignore[reportOptionalMemberAccess] -- `\Z` always matches
+    return text[:at] + item(column) + text[at:]
+
+
+def _with_entity(text: str | None, root: Hash, entity: Hash, notes: list[str]) -> str:
+    """The text of the config `root`, which already holds `entity`: `text` with the entity added when that loads to `root`."""
+    rendered = _render(root)
+    if text is None:  # a new config
+        return rendered
+    with suppress(FloeError):
+        edited = _insert(text, entity)
+        if edited is not None and parse_yaml(edited) == parse_yaml(rendered):
+            return edited
+    notes.append("the config was written again without its comments and layout: `entities` cannot be extended in place")
+    return rendered
+
+
 def _included_domain(config: str, root: object, domain: str) -> tuple[str, object] | None:
     """The directory and `defaults` of the included domain file named `domain`."""
     include = cast(Hash, root).get("include") if isinstance(root, dict) else None
@@ -541,9 +601,16 @@ def _add_to_domain(
 
 
 def _add_to_config(
-    config: str, docs: list[object], entity: Hash, domain: str | None, output: str | None, dry_run: bool
+    config: str,
+    text: str | None,
+    docs: list[object],
+    entity: Hash,
+    domain: str | None,
+    output: str | None,
+    dry_run: bool,
+    notes: list[str],
 ) -> tuple[str, str]:
-    """Write the config with the entity added, to `output` or in place; the path and the text."""
+    """Write the config, `text` (None for a new one), with the entity added, to `output` or in place; the path and the text."""
     name = cast(str, entity["name"])
     if len(docs) > 1:
         raise FloeConfigError("YAML contains multiple documents; expected one", code="config_invalid_yaml")
@@ -565,7 +632,7 @@ def _add_to_config(
         if field(e, "name") == name and (not qualified or field(e, "domain") == domain):
             raise FloeConfigError(f"entity already exists: {name}", code="config_duplicate")
     entities.append(entity)
-    rendered = _render(root)
+    rendered = _with_entity(text, root, entity, notes)
     output = config if output is None else output
     if not dry_run and (parent := os.path.dirname(output)):
         os.makedirs(parent, exist_ok=True)
@@ -611,5 +678,6 @@ def add_entity(
     if included is not None:
         output, rendered = _add_to_domain(config, docs, entity, cast(str, domain), included, dry_run)
     else:
-        output, rendered = _add_to_config(config, docs, entity, domain, output, dry_run)
+        text = Path(config).read_bytes().decode() if exists else None
+        output, rendered = _add_to_config(config, text, docs, entity, domain, output, dry_run, notes)
     return Added(name, fmt, columns, output, rendered if dry_run else None, notes)

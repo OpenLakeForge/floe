@@ -467,6 +467,7 @@ def test_add_entity_v03_allows_same_name_in_another_domain(floe: Run, tmp_path: 
 # Byte-for-byte YAML, recorded from the Rust 0.7 binary
 
 
+# the list is on one line, so the new entity has no place in it and the whole config is written again
 RICH_CONFIG = """# comment dropped
 version: "0.3"
 metadata:
@@ -483,26 +484,24 @@ metadata:
 domains:
   - name: sales
     incoming_dir: ./in/sales
-entities:
-  - name: old
-    domain: sales
-    source: {format: csv, path: "./in/old.csv", options: {separator: ",", null_values: ["", "NA"]}}
-    sink:
-      accepted: {format: parquet, path: ./out/a}
-    policy: {severity: warn}
-    schema:
-      columns:
-        - {name: id, type: int64, nullable: false}
+entities: [{name: old, domain: sales,
+    source: {format: csv, path: "./in/old.csv", options: {separator: ",", null_values: ["", "NA"]}},
+    sink: {accepted: {format: parquet, path: ./out/a}},
+    policy: {severity: warn},
+    schema: {columns: [{name: id, type: int64, nullable: false}]}}]
 """
 
-RICH_EXPECTED = """# add-entity dry run (no file written)
+RICH_NOTE = (
+    "# note: the config was written again without its comments and layout: `entities` cannot be extended in place\n"
+)
+RICH_EXPECTED = f"""# add-entity dry run (no file written)
 # entity: my_orders_2024
-version: "0.3"
+{RICH_NOTE}version: "0.3"
 metadata:
   project: "demo: x"
   owner: "-team"
   tags: []
-  extra: {}
+  extra: {{}}
   note: "line1\\nline2"
   yes_str: "yes"
   "n": 16
@@ -575,6 +574,78 @@ def test_add_entity_re_emits_the_config_as_rust_does(
     Path("My Orders-2024.csv").write_text("Id,Price\n1,2.5\n")
     code, out, _ = add(floe, Path("cfg.yml"), "My Orders-2024.csv", "--domain", "sales", "--dry-run")
     assert (code, out) == (0, RICH_EXPECTED)
+
+
+ENTITY = """  - name: {name}
+    source: {{format: csv, path: ./in}}   # the shop's export
+    sink:
+      accepted: {{format: parquet, path: ./out/{name}}}
+    policy: {{severity: warn}}
+
+    schema:
+      columns:
+        - {{name: id, type: int64}}"""
+HEAD = "# Owner: data team.\nversion: '0.3'  # do not lower\n"
+
+
+OLD = HEAD + "entities:\n" + ENTITY.format(name="old")
+
+
+@pytest.mark.parametrize("newline", ["\n", "\r\n"])
+@pytest.mark.parametrize(
+    "layout",  # `@`: where the new entity goes
+    [
+        OLD + "@\n",
+        OLD + "@",
+        OLD + "  # the key@\n\n# where reports go\nreport: {path: ./r}\n",
+        HEAD + "entities:\n" + ENTITY.format(name="old").replace("\n  ", "\n")[2:] + "@\n",  # not indented
+        OLD + "\n    metadata:\n      description: |\n        two\n        lines@\n\nreport: {path: ./r}\n",
+        OLD + '\n    metadata: {description: "two\n      lines"}@\n',
+        HEAD + "entities: []  # none yet@\nreport: {path: ./r}\n",
+        HEAD + "report: {path: ./r}  # here@\n",  # no `entities`
+    ],
+)
+def test_add_entity_keeps_the_text_of_the_config(floe: Run, tmp_path: Path, layout: str, newline: str) -> None:
+    config, input = tmp_path / "config.yml", tmp_path / "orders.csv"
+    layout = layout.replace("\n", newline)
+    config.write_bytes(layout.replace("@", "").encode())
+    input.write_text("id,total\n1,10.0\n")
+    code, out, err = add(floe, config, input)
+    assert (code, err) == (0, "")
+    assert "without its comments" not in out
+    before, after = layout.replace(" []", "").split("@")
+    text = config.read_bytes().decode()
+    assert text.startswith(before) and text.endswith(after)
+    added = text.removeprefix(before).removesuffix(after).replace(newline, "\n")
+    assert added.removeprefix("\nentities:").lstrip().startswith("- name: orders\n")
+    assert "\r" not in added and "#" not in added
+    names = [e.name for e in entities(config)]
+    assert names == (["old", "orders"] if "name: old" in layout else ["orders"])
+
+
+def test_add_entity_writes_a_config_again_when_it_ends_in_its_own_anchor(floe: Run, tmp_path: Path) -> None:
+    config, input = tmp_path / "config.yml", tmp_path / "orders.csv"
+    config.write_text(OLD + "\n    metadata: &m\n      description: *m\n")
+    input.write_text("id,total\n1,10.0\n")
+    code, out, _ = add(floe, config, input)
+    assert code == 0
+    assert "without its comments" in out
+    assert [e.name for e in entities(config)] == ["old", "orders"]
+
+
+def test_add_entity_writes_a_config_again_when_an_alias_ends_it(floe: Run, tmp_path: Path) -> None:
+    """The alias has the position of its anchor, higher in the file: the entity must not land there."""
+    config, input = tmp_path / "config.yml", tmp_path / "orders.csv"
+    entity = ENTITY.format(name="old").replace(
+        "schema:\n      columns:\n        - {name", "schema: &s\n      columns:\n        - {name"
+    )
+    twin = ENTITY.format(name="twin").partition("    schema:")[0] + "    schema: *s\n"
+    config.write_text(HEAD + "entities:\n" + entity + "\n" + twin)
+    input.write_text("id,total\n1,10.0\n")
+    code, out, _ = add(floe, config, input)
+    assert code == 0
+    assert "Note: the config was written again without its comments" in out
+    assert [e.name for e in entities(config)] == ["old", "twin", "orders"]
 
 
 def test_add_entity_sniffs_the_csv_separator(floe: Run, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

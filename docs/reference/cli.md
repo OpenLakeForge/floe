@@ -80,6 +80,7 @@ malformed argument), reported before anything runs.
 
 - `floe add-entity -c <config> --input <path|file://...> [--format csv|json|parquet|xlsx] [--name <entity>] [--domain <domain>] [--source <ref> --resource <name>]`
   - Infer a schema from an input file and add a new entity to the config.
+  - The entity is added after the last one; comments and layout of the rest of the file are kept. If `entities` is a non-empty list on one line, Floe writes the whole config again without them and prints a note.
   - If `--domain` matches an included domain and `--output` is omitted, writes `<domain folder>/<name>.yml`; fields supplied by domain defaults are omitted from that file.
   - If `-c` points to a missing file, Floe creates a minimal config and adds the entity.
   - If `--format` is omitted, Floe infers it from the input file extension (`.csv`, `.json`, `.parquet`, `.xlsx`).
