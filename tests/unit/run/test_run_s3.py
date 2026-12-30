@@ -247,6 +247,51 @@ def test_an_append_archives_several_s3_inputs_at_once(
     assert not parts(s3, "s3://b/in/")
 
 
+def test_a_failed_move_starts_no_new_one(tmp_path: Path, s3: MemS3, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Also when an earlier file is still being moved."""
+    for i in range(40):
+        s3.write(f"s3://b/in/{i:02}.csv", b"id\n1\n")
+    real, failed, moved = s3.copy, threading.Event(), list[str]()
+
+    def copy(src_uri: str, dst_uri: str) -> None:
+        if dst_uri.startswith("s3://b/archive/"):
+            if src_uri.endswith("/01.csv"):
+                failed.set()
+                raise FloeStorageError("boom")
+            failed.wait(10)
+            time.sleep(0.5 if src_uri.endswith("/00.csv") else 0.05)
+            moved.append(src_uri)
+        real(src_uri, dst_uri)
+
+    monkeypatch.setattr(s3, "copy", copy)
+    with pytest.raises(FloeStorageError, match="boom"):
+        go(tmp_path, ARCHIVE.replace("    sink:\n", "    sink:\n      write_mode: append\n"))
+    assert len(moved) < 16  # those in flight; a worker may take one more before the queue is cancelled
+
+
+def test_a_partitioned_overwrite_is_archived_oldest_first(
+    tmp_path: Path, s3: MemS3, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A newer partition moved before a failed older one would leave the next run to replace the output with old rows."""
+    for day in (23, 24):
+        s3.write(f"s3://b/in/2026/10/{day}/a/x.csv", b"id\n1\n")
+    real = s3.copy
+
+    def copy(src_uri: str, dst_uri: str) -> None:
+        if src_uri.startswith("s3://b/in/2026/10/23/"):
+            time.sleep(0.2)  # time enough for a second thread to move the newer one
+            raise FloeStorageError("boom")
+        real(src_uri, dst_uri)
+
+    monkeypatch.setattr(s3, "copy", copy)
+    config = ARCHIVE.replace(
+        'separator: ","}}', 'separator: ","}, partitioning: {pattern: "{yyyy}/{MM}/{dd}/{batch}", date_column: day}}'
+    )
+    with pytest.raises(FloeStorageError, match="boom"):
+        go(tmp_path, config)
+    assert len(parts(s3, "s3://b/in/2026/")) == 2
+
+
 def full_refresh(tmp_path: Path, config: str) -> Any:
     (tmp_path / "config.yml").write_text(config)
     return run(tmp_path / "config.yml", parse_config(tmp_path / "config.yml"), run_id="r2", full_refresh=True)
