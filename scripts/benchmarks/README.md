@@ -130,6 +130,6 @@ Parquet and Iceberg and 539 MiB for Delta at 100M rows.
 
 ### Bottlenecks found
 
-- JSON and NDJSON read about 30 times slower than CSV.
-- Copying the keys of a Delta output takes 4 to 6 times as long as for Iceberg or Parquet at 100M rows.
-- An Iceberg append writes one file per chunk: 18 small files for 17.5M rows, against 4 for Parquet and Delta.
+- JSON and NDJSON read about 30 times slower than CSV ([#1907](https://github.com/OpenLakeForge/floe/issues/1907)).
+- Copying the keys of a Delta output takes 4 to 6 times as long as for Iceberg or Parquet at 100M rows ([#1905](https://github.com/OpenLakeForge/floe/issues/1905)).
+- An Iceberg append writes one file per chunk: 18 small files for 17.5M rows, against 4 for Parquet and Delta ([#1906](https://github.com/OpenLakeForge/floe/issues/1906)).
