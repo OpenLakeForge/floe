@@ -75,6 +75,9 @@ gates below pass.
 > cache with Polars (`src/floe/iceberg/unique.py`). DuckDB runs the merges only. The G6 result below
 > was measured with the DuckDB anti-join.
 
+> **Note (2026-12-30, #1906):** a load into an unpartitioned table is now bounded by one target-size data file
+> (`write.target-file-size-bytes`, 512 MiB of Arrow data by default), not by one chunk.
+
 Re-running an SCD1 merge with the same batch leaves the table unchanged, and an SCD2 batch with
 no changes adds no versions. Only `append` needs the retry guard.
 
