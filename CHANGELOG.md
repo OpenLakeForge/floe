@@ -2,7 +2,9 @@
 
 All notable changes to Floe are documented in this file.
 
-## Unreleased
+## v1.9.1
+
+A patch release: manifests keep `spec_version: "1.9"`. The dagster-floe change below is in dagster-floe 0.16.1.
 
 - `floe add-entity` keeps the comments and the layout of the config (#1887). It used to write the whole file again, so adding an entity deleted every comment. The new entity goes after the last one and the rest of the file is unchanged. When `entities` is a list on one line there is no place for it: the file is still written again, and a note now says so.
 - A `merge_scd2` into a `bucket()`-partitioned Iceberg table takes about half the time on a large table (#1886): 18 s instead of 37 s for 100,000 rows into 12 million in 16 buckets. The changed rows are looked up once, not once per bucket.
