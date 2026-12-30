@@ -5,6 +5,7 @@ All notable changes to Floe are documented in this file.
 ## Unreleased
 
 - Archiving many files on S3, GCS or ADLS is about 8 times faster (#1884): an `append` or `overwrite` run moves 8 input files at once instead of one. With 300 small files and 40 ms per storage call, archiving took 27 s of a 30 s run and now takes 3.5 s. A merge and an `overwrite` from a partitioned source still move them one at a time, oldest first, so a failure never leaves only an older file for the next run.
+- A Delta output on an S3 storage with `path_style_access: false` works with a custom endpoint (#1895), set in the config or in `AWS_ENDPOINT_URL`. The requests left the bucket out, so the run failed. Delta requests now always have the bucket in the path.
 
 ## v1.9.0
 
