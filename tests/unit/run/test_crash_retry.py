@@ -153,7 +153,7 @@ def dead(real: Callable[..., Any]) -> Callable[..., Any]:
 
 
 def partial_flush(monkeypatch: pytest.MonkeyPatch, iceberg: bool) -> None:
-    """One row per part (or chunk); the second dies, the first is written."""
+    """One row per part (or data file); the second dies, the first is written."""
     if iceberg:
         chunks, data_files = write_module._chunks, write_module._dataframe_to_data_files
         calls: list[int] = []
@@ -167,7 +167,11 @@ def partial_flush(monkeypatch: pytest.MonkeyPatch, iceberg: bool) -> None:
                 raise Crash
             return data_files(*args)
 
+        def one_file_per_chunk(chunks: Any, _: int) -> Any:
+            return chunks
+
         monkeypatch.setattr(write_module, "_chunks", one_row_chunks)
+        monkeypatch.setattr(write_module, "_file_chunks", one_file_per_chunk)
         monkeypatch.setattr(write_module, "_dataframe_to_data_files", second_chunk_dies)
     else:
         parts = outputs_module._part_frames

@@ -85,6 +85,24 @@ def _chunks(reader: pa.RecordBatchReader, chunk_rows: int) -> Iterator[pa.Table]
         yield pa.Table.from_batches(pending, reader.schema)
 
 
+def _file_chunks(chunks: Iterator[pa.Table], target_bytes: int) -> Iterator[pa.Table]:
+    """Join chunks up to one target-size data file, by Arrow size as PyIceberg measures it.
+
+    ponytail: one file's rows sit in memory, so a failed upload can be replayed. PyIceberg 0.12 would take the whole
+    reader, but it drains it into a queue faster than it writes, and a drained reader cannot be replayed.
+    """
+    pending: list[pa.Table] = []
+    size = 0
+    for chunk in chunks:
+        if pending and size + chunk.nbytes > target_bytes:
+            yield pa.concat_tables(pending)
+            pending, size = [], 0
+        pending.append(chunk)
+        size += chunk.nbytes
+    if pending:
+        yield pa.concat_tables(pending)
+
+
 def _data_files(
     metadata: TableMetadata, chunk: pa.Table, io: FileIO, write_uuid: uuid.UUID, counter: "itertools.count[int]"
 ) -> list[DataFile]:
@@ -131,7 +149,8 @@ def write_table(
     parquet: Mapping[str, str] | None = None,
     base: int | None = None,
 ) -> IcebergWriteResult:
-    """Data files are written chunk by chunk (partitioned tables split each chunk), then committed once.
+    """Data files are written as the stream is read, then committed once: up to `write.target-file-size-bytes` each, or
+    chunk by chunk into a partitioned table, which splits each chunk.
 
     Overwrite replaces every existing file in the same snapshot. An append of no rows commits nothing.
     `base` is the snapshot the caller checked the batch against (-1: the table was missing or empty), by default
@@ -145,11 +164,16 @@ def write_table(
         metadata = table.metadata.model_copy(update={"properties": {**table.properties, **(parquet or {})}})
         counter = itertools.count()
         write_uuid = uuid.uuid4()
-        data_files: list[DataFile] = [
-            data_file
-            for chunk in _chunks(reader, chunk_rows)
-            for data_file in _data_files(metadata, chunk, table.io, write_uuid, counter)
-        ]
+        chunks = _chunks(reader, chunk_rows)
+        if table.spec().is_unpartitioned():
+            target = metadata.properties.get(
+                TableProperties.WRITE_TARGET_FILE_SIZE_BYTES, TableProperties.WRITE_TARGET_FILE_SIZE_BYTES_DEFAULT
+            )
+            chunks = _file_chunks(chunks, int(target))
+        data_files: list[DataFile] = []
+        for chunk in chunks:
+            data_files += _data_files(metadata, chunk, table.io, write_uuid, counter)
+            del chunk  # else it stays in memory while the next one is read
     digest = input_hash() if callable(input_hash) else input_hash  # known once the stream has been read
     if base is None:
         base = table.metadata.current_snapshot_id
@@ -224,17 +248,16 @@ def added_data_files(table: Table, since: int | None) -> list[DataFile]:
 def _keys(table: Table, file: DataFile, key: Sequence[str]) -> Iterator[tuple[object, ...]]:
     """The non-NULL key tuples of a data file; a file without a key column (evolved later) holds none."""
     with table.io.new_input(file.file_path).open() as f:
-        schema = pq.read_schema(f)
-        if not set(key) <= set(schema.names):
+        parquet = pq.ParquetFile(f)
+        if not set(key) <= set(parquet.schema_arrow.names):
             return
-        f.seek(0)
-        rows = pq.read_table(f, columns=list(key))
-    columns = [
-        # the tracker's float key: bit patterns, so NaN matches NaN and -0.0 differs from 0.0
-        col.combine_chunks().cast(pa.float64()).view(pa.uint64()) if pa.types.is_floating(col.type) else col
-        for col in (rows[c] for c in key)
-    ]
-    yield from (k for k in zip(*(c.to_pylist() for c in columns), strict=True) if None not in k)
+        for rows in parquet.iter_batches(columns=list(key)):  # a target-size file holds too many keys for one list
+            columns = [
+                # the tracker's float key: bit patterns, so NaN matches NaN and -0.0 differs from 0.0
+                col.cast(pa.float64()).view(pa.uint64()) if pa.types.is_floating(col.type) else col
+                for col in (rows.column(c) for c in key)
+            ]
+            yield from (k for k in zip(*(c.to_pylist() for c in columns), strict=True) if None not in k)
 
 
 def _revalidate_unique(

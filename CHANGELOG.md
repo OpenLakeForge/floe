@@ -2,6 +2,10 @@
 
 All notable changes to Floe are documented in this file.
 
+## Unreleased
+
+- An `append` or `overwrite` into an unpartitioned Iceberg table writes files of up to `write.target-file-size-bytes` (512 MiB of rows in memory by default) instead of one small file per 1,000,000 rows (#1906). A large load uses more memory, because the rows of one file are held until it is uploaded; set a smaller value on the table to use less. A partitioned table is written as before.
+
 ## v1.9.1
 
 A patch release: manifests keep `spec_version: "1.9"`. The dagster-floe change below is in dagster-floe 0.16.1.
