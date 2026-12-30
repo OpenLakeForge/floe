@@ -182,6 +182,17 @@ def test_parquet_and_rejected_parts_are_written_to_s3(tmp_path: Path, s3: MemS3)
     assert report["files"][0]["output"]["rejected_path"] == rejected
 
 
+def test_append_seeds_unique_keys_from_the_s3_parts(tmp_path: Path, s3: MemS3) -> None:
+    s3.write("s3://b/in/a.csv", b"id\n1\n")
+    config = SINKS.replace("    sink:\n", "    sink:\n      write_mode: append\n").replace(
+        "      columns:\n", "      unique_keys: [[id]]\n      columns:\n"
+    )
+    go(tmp_path, config)
+    out = go(tmp_path, config)
+    assert out.summary["results"]["rejected_total"] == 1
+    assert len(parts(s3, "s3://b/out/accepted/")) == 2
+
+
 def test_abort_copies_the_raw_file_and_errors_to_s3(tmp_path: Path, s3: MemS3) -> None:
     s3.write("s3://b/in/a.csv", b"id\nx\n")
     go(tmp_path, SINKS.replace("severity: reject", "severity: abort"))

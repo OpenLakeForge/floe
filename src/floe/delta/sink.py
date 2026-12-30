@@ -15,9 +15,20 @@ from floe.config.types import EntityConfig, WriteMode
 from floe.delta.unity import register
 from floe.delta.write import named, write_table
 from floe.errors import FloeRunError
-from floe.storage.s3 import storage_options
 from floe.write.arrow import record_batches
 from floe.write.outputs import AcceptedWrite
+
+
+def storage_options(storage: StorageDefinition | None) -> dict[str, str]:
+    """delta-rs options for an S3 storage; credentials come from the `AWS_*` environment, as for Floe's own S3 client."""
+    if storage is None or storage.type == "local":
+        return {}
+    options = {k: v for k, v in (("AWS_REGION", storage.region), ("AWS_ENDPOINT_URL", storage.endpoint)) if v}
+    if storage.endpoint and storage.endpoint.startswith("http://"):
+        options["AWS_ALLOW_HTTP"] = "true"
+    if storage.path_style_access is False:
+        options["AWS_VIRTUAL_HOSTED_STYLE_REQUEST"] = "true"
+    return options
 
 
 def existing_table(entity: EntityConfig, uri: str, storage: StorageDefinition | None) -> DeltaTable | None:

@@ -21,7 +21,8 @@ from floe.run.events import Emitter
 from floe.run.file import Plan, Progress, output
 from floe.run.incremental import Incremental
 from floe.storage.inputs import InputFile, input_hash
-from floe.storage.s3 import storage_options
+from floe.storage.local import LocalClient
+from floe.storage.s3 import S3Client
 from floe.storage.types import StorageClient
 from floe.write.outputs import AcceptedWrite, keyed_part, part_uris, write_accepted
 
@@ -170,17 +171,18 @@ class ParquetSink(AcceptedSink):
         plan = self.run.plan
         # the sink holds output names
         columns = sorted({plan.out_map.get(n, n) for k in self.run.progress.tracker.keys for n in k})
-        storage = self.run.accepted
+        client = self.run.accepted_client
+        options = client.scan_options() if isinstance(client, S3Client) else None
         # ponytail: GCS and ADLS download the whole part: the Polars reader would need their credentials passed on
-        in_place = storage is None or storage.type in ("local", "s3")
+        in_place = isinstance(client, (LocalClient, S3Client))
 
         def save(i: int, uri: str) -> None:
             part = uri.removeprefix("local://")
             try:
                 if in_place:  # `glob=False`: a path may hold a `*` or a `[`
-                    keys = pl.scan_parquet(part, storage_options=storage_options(storage), glob=False)
+                    keys = pl.scan_parquet(part, storage_options=options, glob=False)
                 else:
-                    body = self.run.accepted_client.read(uri)
+                    body = client.read(uri)
                     keys = pl.scan_parquet(io.BytesIO(body.body if body else b""))
                 # by_name: a column named like a pattern (`*`, `^...$`) is selected literally
                 keys.select(cs.by_name(columns)).sink_parquet(directory / f"{i}.parquet")
