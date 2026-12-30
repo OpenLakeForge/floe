@@ -2,12 +2,15 @@
 
 import io
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from functools import cached_property, partial
+from itertools import count
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
 import polars as pl
+import polars.selectors as cs
 
 from floe.checks.cast import cast_column
 from floe.config.storage import CatalogsConfig, StorageDefinition, StoragesConfig
@@ -18,11 +21,14 @@ from floe.run.events import Emitter
 from floe.run.file import Plan, Progress, output
 from floe.run.incremental import Incremental
 from floe.storage.inputs import InputFile, input_hash
+from floe.storage.s3 import storage_options
 from floe.storage.types import StorageClient
 from floe.write.outputs import AcceptedWrite, keyed_part, part_uris, write_accepted
 
 if TYPE_CHECKING:
     from floe.iceberg.sink import IcebergTarget
+
+KEY_WORKERS = 8  # existing parts read at once for the unique keys, as for the downloads (`PREFETCH_WINDOW`)
 
 
 @dataclass(frozen=True)
@@ -164,17 +170,29 @@ class ParquetSink(AcceptedSink):
         plan = self.run.plan
         # the sink holds output names
         columns = sorted({plan.out_map.get(n, n) for k in self.run.progress.tracker.keys for n in k})
-        for i, uri in enumerate(self._parts):
+        storage = self.run.accepted
+        # ponytail: GCS and ADLS download the whole part: the Polars reader would need their credentials passed on
+        in_place = storage is None or storage.type in ("local", "s3")
+
+        def save(i: int, uri: str) -> None:
             part = uri.removeprefix("local://")
-            try:  # only the key columns are read
-                body = self.run.accepted_client.read(uri)
-                keys = pl.read_parquet(io.BytesIO(body.body if body else b""), columns=columns)
-            except pl.exceptions.PolarsError as err:
+            try:
+                if in_place:  # `glob=False`: a path may hold a `*` or a `[`
+                    keys = pl.scan_parquet(part, storage_options=storage_options(storage), glob=False)
+                else:
+                    body = self.run.accepted_client.read(uri)
+                    keys = pl.scan_parquet(io.BytesIO(body.body if body else b""))
+                # by_name: a column named like a pattern (`*`, `^...$`) is selected literally
+                keys.select(cs.by_name(columns)).sink_parquet(directory / f"{i}.parquet")
+            except (pl.exceptions.PolarsError, OSError) as err:
                 raise FloeRunError(
                     f"entity.name={plan.entity.name} cannot seed unique keys from {part}: {err}",
                     code="run_invalid_input",
                 ) from err
-            keys.write_parquet(directory / f"{i}.parquet")
+
+        with ThreadPoolExecutor(KEY_WORKERS, thread_name_prefix="floe-keys") as pool:
+            # the first failure, in part order, cancels the reads that have not started
+            list(pool.map(save, count(), self._parts))
 
     def write(self, frames: Iterator[pl.DataFrame], pending: list[InputFile], complete: list[InputFile]) -> Written:
         sink = self.run.plan.entity.sink

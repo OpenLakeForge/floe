@@ -2,6 +2,10 @@
 
 All notable changes to Floe are documented in this file.
 
+## Unreleased
+
+- An `append` with unique keys into a Parquet output with many or large files starts faster (#1885). It reads 8 existing files at a time, and on S3 and local storage only their key columns; it used to download each file in full, one after the other. On S3 with 30 ms per request, 500 small files take 4.4 s instead of 18 s, and 464 MB in 20 files take 1.7 s instead of 6.4 s.
+
 ## v1.9.0
 
 Floe 1.9 accepts configs with `version:` up to `"1.9"` and generates manifests with `spec_version: "1.9"`; use

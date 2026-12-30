@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from floe.config.storage import StorageDefinition
 from floe.errors import FloeStorageError
 from floe.extras import missing
 from floe.storage.paths import fnv1a_hex, parse_s3_uri
@@ -32,6 +33,18 @@ def resolve_path_style_access(configured: bool | None) -> bool:
         return configured
     env = os.environ.get("AWS_S3_FORCE_PATH_STYLE", "").strip()
     return env == "1" or env.lower() == "true"
+
+
+def storage_options(storage: StorageDefinition | None) -> dict[str, str]:
+    """The options of delta-rs and Polars for an S3 storage; credentials come from the `AWS_*` environment, as for Floe's own S3 client."""
+    if storage is None or storage.type == "local":
+        return {}
+    options = {k: v for k, v in (("AWS_REGION", storage.region), ("AWS_ENDPOINT_URL", storage.endpoint)) if v}
+    if storage.endpoint and storage.endpoint.startswith("http://"):
+        options["AWS_ALLOW_HTTP"] = "true"
+    if storage.path_style_access is False:
+        options["AWS_VIRTUAL_HOSTED_STYLE_REQUEST"] = "true"
+    return options
 
 
 def _code(err: ClientError) -> str:

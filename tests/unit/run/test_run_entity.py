@@ -19,6 +19,7 @@ from floe.run import file as file_module
 from floe.run import sources as sources_module
 from floe.run.entity import run_entity
 from floe.run.events import NO_EVENTS
+from floe.storage.local import LocalClient
 
 CONFIG = """\
 version: "0.3"
@@ -250,6 +251,28 @@ def test_append_checks_history_for_a_unique_column_named_like_a_pattern(tmp_path
     (tmp_path / "in" / "orders.csv").write_text("id,name\n1,a\n2,b\n")
     run_entity(entity, tmp_path, "0.3")
     (tmp_path / "in" / "orders.csv").write_text("id,name\n2,c\n3,d\n")
+    (unique,) = run_entity(entity, tmp_path, "0.3").report["unique_constraints"]
+    assert unique["target_duplicates_count"] == 1
+
+
+def test_append_reads_only_the_key_columns_of_the_sink_parts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The parts are scanned in place; the storage client would read each in full."""
+
+    def read(_: LocalClient, uri: str) -> None:
+        raise AssertionError(f"read {uri} in full")
+
+    config = CONFIG.format(severity="reject", mismatch="").replace(
+        "    sink:\n", "    sink:\n      write_mode: append\n"
+    )
+    config = config.replace("      columns:\n", "      unique_keys: [[id]]\n      columns:\n")
+    # a directory named like a pattern
+    (tmp_path / "in").mkdir()
+    (tmp_path / "config.yml").write_text(config.replace("./out/accepted", '"./out/[a]*"'))
+    entity = parse_config(tmp_path / "config.yml").entities[0]
+    (tmp_path / "in" / "orders.csv").write_text("id,name\n1,a\n2,b\n")
+    run_entity(entity, tmp_path, "0.3")
+    (tmp_path / "in" / "orders.csv").write_text("id,name\n2,c\n3,d\n")
+    monkeypatch.setattr(LocalClient, "read", read)
     (unique,) = run_entity(entity, tmp_path, "0.3").report["unique_constraints"]
     assert unique["target_duplicates_count"] == 1
 
