@@ -5,6 +5,7 @@ All notable changes to Floe are documented in this file.
 ## Unreleased
 
 - `floe add-entity` keeps the comments and the layout of the config (#1887). It used to write the whole file again, so adding an entity deleted every comment. The new entity goes after the last one and the rest of the file is unchanged. When `entities` is a list on one line there is no place for it: the file is still written again, and a note now says so.
+- Archiving many files on S3, GCS or ADLS is about 8 times faster (#1884): an `append` or `overwrite` run moves 8 input files at once instead of one. With 300 small files and 40 ms per storage call, archiving took 27 s of a 30 s run and now takes 3.5 s. A merge still moves them one at a time, oldest first, so a failure never leaves an older file to be merged over newer rows.
 
 ## v1.9.0
 
