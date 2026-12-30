@@ -107,10 +107,10 @@ def scd2_sql(
         f"count(*) FILTER (NOT {unmatched} AND NOT {changed}) "
         f"FROM read_parquet($1) s LEFT JOIN {target} t ON {on}"
     )
-    keys = [f"__floe_key_{i}" for i in range(len(key))]
     values = ", ".join(f"s.{_q(c)}" for c in columns)
-    # the column for the staged file of a changed row: longer than any column of the batch, so never one of them
+    # the column for the staged file of a changed row and those for the merge key: longer than any column of the batch, so never one of them
     file = "_" * (max(map(len, columns)) + 1)
+    keys = [f"{file}{i}" for i in range(len(key))]
     copy = (
         f"COPY (SELECT {values}, s.{file} FROM read_parquet($1, filename = '{file}') s "
         f"JOIN {target} t ON {on} WHERE {changed}) TO $2 (FORMAT parquet)"

@@ -192,9 +192,9 @@ def test_scd2_per_bucket_merges_match_the_golden_fixture(scd2: duckdb.DuckDBPyCo
     assert scd2_rows(scd2) == SCD2_EXPECTED
 
 
-@pytest.mark.parametrize("name", ["__floe_file", "filename", "_", "______"])
+@pytest.mark.parametrize("name", ["__floe_file", "__floe_key_0", "filename", "_", "______"])
 def test_scd2_takes_a_column_of_any_name(scd2: duckdb.DuckDBPyConnection, tmp_path: Path, name: str) -> None:
-    """The lookup adds a column of its own to the changed rows, for the file."""
+    """The merge adds columns of its own: the file of a changed row, and the merge key."""
     scd2.execute(f"ALTER TABLE t2 RENAME tier TO {name}")
     scd2.execute(f"COPY (SELECT id, name, amount, tier AS {name} FROM b) TO '{tmp_path / 'batch.parquet'}'")
     columns = ["id", "name", "amount", name]
