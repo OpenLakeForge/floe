@@ -1,13 +1,12 @@
 """Unique keys already in a Delta table, for append."""
 
 # pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportMissingTypeStubs=false
-# ^ deltalake and pyarrow ship no type stubs
+# ^ deltalake ships no type stubs
 
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
-import pyarrow as pa
-import pyarrow.parquet as pq
+import polars as pl
 from deltalake import DeltaTable
 from deltalake.exceptions import DeltaError
 
@@ -31,10 +30,7 @@ def cache_table_keys(
     if not names:
         return False
     try:
-        reader = pa.RecordBatchReader.from_stream(table.scan(columns=sorted(names)))
-        with pq.ParquetWriter(path, reader.schema) as out:
-            for batch in reader:
-                out.write_batch(batch)
-    except (DeltaError, OSError, pa.ArrowException) as err:
+        pl.scan_arrow_c_stream(table.scan(columns=sorted(names))).sink_parquet(path)
+    except (DeltaError, OSError, pl.exceptions.PolarsError) as err:
         raise FloeRunError(f"delta unique seed scan failed: {err}", code="run_catalog_error") from err
     return True
