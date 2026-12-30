@@ -87,6 +87,14 @@ class S3Client:
         self._client.meta.events.register("before-send.s3.PutObject", _no_expect_on_conditional_put)
         self.endpoint: str = self._client.meta.endpoint_url.rstrip("/")  # pyright: ignore[reportUnknownMemberType]  # identifies the store behind a bucket name
 
+    def scan_options(self) -> dict[str, str]:
+        """The options for Polars to read an object as this client does: its resolved endpoint and region, path-style.
+
+        Polars takes the credentials from the same boto3 chain, but not if there is any other option: with
+        `AWS_ALLOW_HTTP` it ignores a profile. It allows an `http://` endpoint without it.
+        """
+        return {"AWS_ENDPOINT_URL": self.endpoint, "AWS_REGION": self._client.meta.region_name}
+
     def resolve_uri(self, path: str) -> str:
         key = path.lstrip("/")
         return f"s3://{self.bucket}/{key}" if key else f"s3://{self.bucket}"
