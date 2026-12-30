@@ -2,6 +2,10 @@
 
 All notable changes to Floe are documented in this file.
 
+## Unreleased
+
+- An `append` with unique keys into a large Delta output starts faster, and its temporary copy of the existing keys is several times smaller (#1905).
+
 ## v1.9.1
 
 A patch release: manifests keep `spec_version: "1.9"`. The dagster-floe change below is in dagster-floe 0.16.1.
