@@ -29,8 +29,8 @@ state, archives sources by copy then delete, and removes superseded files.
 | SAS token (`AZURE_STORAGE_SAS_TOKEN`) | yes | no |
 | Service principal | yes | yes |
 
-- Without `AZURE_USE_AZURE_CLI=true`, Floe ignores `az login` and asks the machine for a managed identity
-  (#1944).
+- Without `AZURE_USE_AZURE_CLI=true`, Floe ignores `az login` and asks the machine for a managed identity. If that
+  fails, the error names the variable.
 - An expired SAS token fails with `storage_access_denied`. When `az` returns no token the code is `storage_error`, because
   Floe cannot tell a login that is over from an outage; the message has the text of `az`. Log in again, or set a new token, and rerun.
 - What a run leaves behind, and when a rerun reads the files again, is described for

@@ -36,6 +36,8 @@ _REFUSED = re.compile(
     )""",
     re.MULTILINE | re.VERBOSE,
 )
+# The URL of a managed identity request in that dump: obstore sends one when no credentials are set.
+_MANAGED_IDENTITY = re.compile(r"^ +http\S+&resource=https%3A%2F%2Fstorage\.azure\.com,$", re.MULTILINE)
 
 
 def _refused(e: Exception) -> bool:
@@ -47,7 +49,10 @@ def _refused(e: Exception) -> bool:
 
 
 def _fail(what: str, e: Exception) -> FloeStorageError:
-    msg = f"{what} failed: {e}"
+    hint = ""
+    if _MANAGED_IDENTITY.search(str(e)):
+        hint = "no Azure credentials are set, and this machine's managed identity gave no token. Set AZURE_USE_AZURE_CLI=true to use `az login`: "
+    msg = f"{what} failed: {hint}{e}"
     if isinstance(e, FileNotFoundError):
         return FloeStorageError(msg, code="storage_not_found")
     if _refused(e):

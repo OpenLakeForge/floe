@@ -15,6 +15,7 @@ All notable changes to Floe are documented in this file.
 - S3 credentials that are missing, refused or expired now fail with the error code `storage_access_denied`, as documented and as on ADLS and GCS (#1923). The code was `storage_error`, so an alert could not tell "log in again" from an outage. The messages are the same.
 - The [S3](docs/storages/s3.md#temporary-credentials), [GCS](docs/storages/gcs.md#temporary-credentials) and [ADLS](docs/storages/adls.md#temporary-credentials) pages say which temporary credentials work, which are renewed during a run, and what a run leaves when they expire (#1925). After such a run, a rerun in `incremental_mode: file` can skip the files for up to an hour (#1940).
 - On ADLS and GCS, credentials refused while Floe lists files, deletes a file (ADLS) or requests a token now fail with the error code `storage_access_denied` (#1942), as they already did on a read or a write. The code was `storage_error`. The messages are the same. A failure of the `az` command is still `storage_error`: its text does not tell a login that is over from an outage.
+- When no Azure credentials are set and the machine has no managed identity, the error of an ADLS storage now says to set `AZURE_USE_AZURE_CLI=true` to use `az login` (#1944).
 - The new guide [Repair rejected rows](docs/guides/repair-rejected-rows.md) says how to load rejected rows again after fixing a contract, for each write mode (#1926).
 
 ## v1.9.1
