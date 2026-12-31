@@ -3,6 +3,7 @@
 # pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportUnknownParameterType=false, reportMissingTypeStubs=false
 # ^ pyarrow and deltalake ship no usable type stubs
 
+import re
 from contextlib import suppress
 from pathlib import PurePosixPath
 
@@ -50,8 +51,16 @@ def _refuse_drift(who: str, table: DeltaTable, schema: pa.Schema) -> None:
             )
 
 
+def without_token(err: Exception) -> str:
+    """The message of `err`, cut in `err` too: after its `<Message>` S3 can repeat the session token, and delta-rs quotes the answer."""
+    text = re.sub(r"(</Message>).*?(</Error>)", r"\1\2", str(err), flags=re.DOTALL)
+    if text != str(err):
+        err.args = (text,)
+    return text
+
+
 def named(who: str, uri: str, err: DeltaError | OSError) -> FloeRunError:
-    text = str(err)
+    text = without_token(err)
     if any(s in text for s in _UNSUPPORTED):
         return FloeRunError(
             f"{who} cannot write the delta table at {uri}: it uses a table feature delta-rs cannot write ({text}); disable the feature or write another table",

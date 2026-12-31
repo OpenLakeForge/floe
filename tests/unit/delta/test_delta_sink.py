@@ -4,7 +4,9 @@
 # ^ deltalake and pyarrow ship no type stubs
 
 import json
+import os
 import threading
+from collections.abc import Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -17,9 +19,11 @@ from deltalake.exceptions import DeltaError
 
 from floe.config.parse import parse_config
 from floe.config.storage import StorageDefinition
-from floe.delta.sink import storage_options
+from floe.config.types import EntityConfig
+from floe.delta.sink import existing_table, storage_options, write_delta
 from floe.errors import FloeRunError
 from floe.run.entity import run_entity
+from floe.storage.resolve import clear_storage_clients
 
 CONFIG = """\
 version: "0.3"
@@ -167,6 +171,21 @@ S3 = StorageDefinition(
 )
 
 
+@pytest.fixture
+def aws(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
+    """An empty `~/.aws` and no `AWS_*` variables, whatever this machine has."""
+    for name in [n for n in os.environ if n.upper().startswith("AWS_")]:
+        monkeypatch.delenv(name)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("AWS_EC2_METADATA_DISABLED", "true")
+    monkeypatch.setenv("NO_PROXY", "*")
+    (tmp_path / ".aws").mkdir()
+    clear_storage_clients()
+    yield tmp_path / ".aws"
+    clear_storage_clients()
+
+
+@pytest.mark.usefixtures("aws")
 def test_s3_storage_options_follow_the_storage_definition() -> None:
     assert storage_options(S3) == {
         "AWS_REGION": "eu-west-1",
@@ -176,6 +195,7 @@ def test_s3_storage_options_follow_the_storage_definition() -> None:
     assert storage_options(None) == {}
 
 
+@pytest.mark.usefixtures("aws")
 @pytest.mark.parametrize("from_env", [False, True], ids=["config", "env"])
 def test_a_custom_endpoint_is_asked_for_the_bucket(monkeypatch: pytest.MonkeyPatch, from_env: bool) -> None:
     """Also with `path_style_access: false`."""
@@ -206,6 +226,135 @@ def test_a_custom_endpoint_is_asked_for_the_bucket(monkeypatch: pytest.MonkeyPat
             DeltaTable("s3://b/t", storage_options=storage_options(s3))
         server.shutdown()
     assert asked[0].startswith("/b/t/_delta_log/")
+
+
+# what S3 answers to a session token it refuses
+REFUSED = (
+    "<Error><Code>InvalidToken</Code><Message>The provided token is malformed.</Message>"
+    "<Token-0>{token}</Token-0><RequestId>r</RequestId></Error>"
+)
+# what STS answers to a web identity
+ASSUMED = (
+    b"<AssumeRoleWithWebIdentityResponse><AssumeRoleWithWebIdentityResult><Credentials><AccessKeyId>KEY</AccessKeyId>"
+    b"<SecretAccessKey>x</SecretAccessKey><SessionToken>TOKEN</SessionToken><Expiration>2100-01-01T00:00:00Z</Expiration>"
+    b"</Credentials></AssumeRoleWithWebIdentityResult></AssumeRoleWithWebIdentityResponse>"
+)
+
+
+@pytest.fixture
+def s3_server(aws: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[str, list[Any]]]:
+    """An S3 endpoint with no objects, also STS and the metadata service: its URL and (method, access key, token) per S3 or metadata request."""
+    asked: list[Any] = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            key = self.headers.get("Authorization", "").partition("Credential=")[2].partition("/")[0]
+            token = self.headers.get("x-amz-security-token")
+            sent = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+            sts = b"Action=AssumeRoleWithWebIdentity" in sent
+            if not sts:
+                asked.append((self.command, key, token))
+            status, body = 200 if self.command == "PUT" else 404, b""
+            if token == "REFUSED":
+                status, body = 400, REFUSED.format(token=token).encode()
+            elif sts:
+                status, body = 200, ASSUMED
+            elif "list-type=2" in self.path:
+                status, body = 200, b"<ListBucketResult><IsTruncated>false</IsTruncated></ListBucketResult>"
+            self.send_response(status)
+            self.send_header("ETag", '"e"')
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        do_HEAD = do_PUT = do_POST = do_GET
+
+        def log_message(self, format: str, *args: object) -> None:
+            pass
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        url = f"http://127.0.0.1:{server.server_port}"
+        monkeypatch.setenv("AWS_METADATA_ENDPOINT", url)
+        monkeypatch.setenv("AWS_ENDPOINT_URL_STS", url)
+        yield url, asked
+        server.shutdown()
+
+
+def _entity(tmp_path: Path) -> EntityConfig:
+    cols = "\n".join(f"        - {{name: {n}, type: {t}}}" for n, t in COLUMNS)
+    (tmp_path / "config.yml").write_text(CONFIG.format(mode="append", columns=cols, extra="", part=""))
+    return parse_config(tmp_path / "config.yml").entities[0]
+
+
+@pytest.mark.parametrize("source", ["credentials", "config", "process", "web-identity"])
+@pytest.mark.parametrize("from_env", [False, True], ids=["config-endpoint", "env-endpoint"])
+def test_a_profile_signs_the_reads_and_writes_at_a_custom_endpoint(
+    tmp_path: Path,
+    aws: Path,
+    s3_server: tuple[str, list[Any]],
+    monkeypatch: pytest.MonkeyPatch,
+    source: str,
+    from_env: bool,
+) -> None:
+    keys = "aws_access_key_id = KEY\naws_secret_access_key = x\naws_session_token = TOKEN\n"
+    if source == "process":
+        out = {"Version": 1, "AccessKeyId": "KEY", "SecretAccessKey": "x", "SessionToken": "TOKEN"}
+        (tmp_path / "out.json").write_text(json.dumps(out))
+        keys = f"credential_process = cat {tmp_path / 'out.json'}\n"
+    elif source == "web-identity":
+        (tmp_path / "jwt").write_text("header.payload")
+        keys = f"region = eu-west-1\nrole_arn = arn:aws:iam::1:role/r\nweb_identity_token_file = {tmp_path / 'jwt'}\n"
+    head, file = ("[p]", "credentials") if source == "credentials" else ("[profile p]", "config")
+    (aws / file).write_text(f"{head}\n{keys}")
+    monkeypatch.setenv("AWS_PROFILE", "p")
+    url, asked = s3_server
+    if from_env:
+        monkeypatch.setenv("AWS_ENDPOINT_URL", url)
+        monkeypatch.setenv("AWS_ALLOW_HTTP", "true")
+    s3 = S3.model_copy(update={"endpoint": None if from_env else url})
+    entity = _entity(tmp_path)
+
+    assert existing_table(entity, "s3://b/t", s3) is None
+    assert {(key, token) for _, key, token in asked} == {("KEY", "TOKEN")}
+    asked.clear()
+    rows = iter([pl.DataFrame({"id": [1], "name": ["a"]})])
+    with pytest.raises(FloeRunError):  # the server keeps nothing, so the table is not there after the commit
+        write_delta(entity, "s3://b/t", s3, rows, ["id", "name"], "append", "r", None, None)
+    assert "PUT" in {method for method, _, _ in asked}
+    assert {(key, token) for _, key, token in asked} == {("KEY", "TOKEN")}
+
+
+@pytest.mark.parametrize(
+    ("env", "endpoint"),
+    [
+        ({"AWS_ACCESS_KEY_ID": "ENV", "AWS_SECRET_ACCESS_KEY": "x"}, "http://localhost:9000"),
+        ({"AWS_WEB_IDENTITY_TOKEN_FILE": "/t", "AWS_ROLE_ARN": "arn:aws:iam::1:role/r"}, "http://localhost:9000"),
+        ({}, None),
+    ],
+    ids=["env-keys", "web-identity", "no-endpoint"],
+)
+def test_a_source_delta_rs_reads_itself_is_left_to_it(
+    aws: Path, monkeypatch: pytest.MonkeyPatch, env: dict[str, str], endpoint: str | None
+) -> None:
+    """It renews those; the environment wins over a profile, as in boto3."""
+    (aws / "credentials").write_text("[p]\naws_access_key_id = KEY\naws_secret_access_key = x\n")
+    for name, value in {"AWS_PROFILE": "p", **env}.items():
+        monkeypatch.setenv(name, value)
+    options = storage_options(S3.model_copy(update={"endpoint": endpoint}))
+    assert options.keys() <= {"AWS_REGION", "AWS_ENDPOINT_URL", "AWS_ALLOW_HTTP"}
+
+
+def test_a_refused_session_token_is_not_in_the_error(
+    tmp_path: Path, aws: Path, s3_server: tuple[str, list[Any]]
+) -> None:
+    """S3 repeats the token in its answer, and delta-rs quotes the answer."""
+    (aws / "credentials").write_text(
+        "[default]\naws_access_key_id = KEY\naws_secret_access_key = x\naws_session_token = REFUSED\n"
+    )
+    with pytest.raises(FloeRunError, match="<Message>The provided token is malformed.</Message></Error>") as e:
+        existing_table(_entity(tmp_path), "s3://b/t", S3.model_copy(update={"endpoint": s3_server[0]}))
+    assert "REFUSED" not in f"{e.value} {e.value.__cause__}"
 
 
 def test_repeated_writes_with_datetime_and_date_columns_match_the_table(tmp_path: Path) -> None:

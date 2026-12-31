@@ -25,6 +25,8 @@ _CONFLICT = ("PreconditionFailed", "ConditionalRequestConflict", "412", "409")
 _NOT_FOUND = ("NoSuchKey", "NotFound", "404")
 # the metadata key archive copies carried before the source-mtime sidecar; still read, so older archives keep their partition order
 _SOURCE_MTIME = "floe-source-mtime"
+# botocore's names for environment keys, container and instance metadata
+_NO_PROFILE = ("env", "container-role", "iam-role")
 
 
 def resolve_path_style_access(configured: bool | None) -> bool:
@@ -73,7 +75,8 @@ class S3Client:
         except ImportError as e:
             raise missing("s3", "an s3 storage") from e
         self.bucket = bucket
-        self._client = boto3.session.Session().client(  # pyright: ignore[reportUnknownMemberType]  # stubs cover s3 only
+        self._session = boto3.session.Session()
+        self._client = self._session.client(  # pyright: ignore[reportUnknownMemberType]  # stubs cover s3 only
             "s3",
             region_name=region,
             endpoint_url=endpoint,
@@ -94,6 +97,26 @@ class S3Client:
         `AWS_ALLOW_HTTP` it ignores a profile. It allows an `http://` endpoint without it.
         """
         return {"AWS_ENDPOINT_URL": self.endpoint, "AWS_REGION": self._client.meta.region_name}
+
+    def profile_keys(self) -> dict[str, str]:
+        """The `AWS_*` keys this client signs with if they come from the AWS files (a profile's keys, process, SSO or role), else empty."""
+        found = self._session.get_credentials()
+        if found is None or found.method in _NO_PROFILE:
+            return {}
+        # a web identity can also be in a profile
+        in_env = {"AWS_WEB_IDENTITY_TOKEN_FILE", "AWS_ROLE_ARN"} <= os.environ.keys()
+        if found.method == "assume-role-with-web-identity" and in_env:
+            return {}
+        try:
+            keys = found.get_frozen_credentials()
+        except (ClientError, BotoCoreError) as e:
+            raise FloeStorageError(f"s3 credentials failed: {e}", code="storage_error") from e
+        named = {
+            "AWS_ACCESS_KEY_ID": keys.access_key,
+            "AWS_SECRET_ACCESS_KEY": keys.secret_key,
+            "AWS_SESSION_TOKEN": keys.token,
+        }
+        return {k: v for k, v in named.items() if v}
 
     def resolve_uri(self, path: str) -> str:
         key = path.lstrip("/")
