@@ -69,7 +69,8 @@ newly vended key accepted.
 - A rival commit during a merge was still seen as a conflict and retried correctly when the key was renewed at the same
   moment (6 points in the merge).
 - For comparison, one PyArrow filesystem on the AWS chain (`credential_process`) picked up each new key after the old one
-  expired. That is how PyIceberg gets its key today. DuckDB does not renew a key from the chain on `main` (#1922).
+  expired. That is how PyIceberg gets its key today. DuckDB did not
+  at `7728f51`; since #1935 it renews a key from the chain too.
 - The table above simulates expiry. With real 900 s keys, the shortest that the store gives, used after 930 s idle, SeaweedFS
   answered HTTP 403. The PyIceberg scan and append failed, and the append worked after `Table.refresh()`. A DuckDB insert, in a transaction
   opened before the wait, renewed the key and committed.
