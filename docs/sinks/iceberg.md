@@ -69,6 +69,9 @@ and compaction fail the run (see [GCS](../storages/gcs.md)).
 Floe passes the S3 storage's `endpoint`, `region` and `path_style_access` to PyIceberg and
 DuckDB. Credentials come from the standard AWS credential chain (environment variables, web
 identity / IRSA, container credentials, instance metadata); the catalog does not vend them.
+A merge or compaction that outlives its credentials asks the chain for new ones and continues. Keys
+set in environment variables cannot be renewed: when they expire, the run fails with S3's
+`ExpiredToken` error.
 
 ## AWS Glue catalog
 

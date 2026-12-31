@@ -1,8 +1,14 @@
 """Messages come from `iceberg/schema.rs`; no catalog involved."""
 
+import json
 import os
+import re
+import threading
+from collections.abc import Iterator
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import duckdb
 import pytest
 from pydantic import SecretStr
 from pyiceberg.exceptions import (
@@ -399,6 +405,101 @@ def test_open_duckdb_sets_the_adr_limits_and_cleans_the_spill_dir(
     con.close()
     del con
     assert not Path(spill).exists()
+
+
+class ExpiringS3(ThreadingHTTPServer):
+    """A bucket that takes one access key and answers any other as S3 answers an expired one, plus the call ATTACH makes."""
+
+    def __init__(self) -> None:
+        super().__init__(("127.0.0.1", 0), ExpiringS3Handler)
+        self.valid = ""
+        self.objects: dict[str, bytes] = {}
+        self.requests: list[tuple[str, str]] = []  # method, access key
+
+
+class ExpiringS3Handler(BaseHTTPRequestHandler):
+    server: ExpiringS3  # pyright: ignore[reportIncompatibleVariableOverride] -- the only server that uses it
+
+    def do_GET(self) -> None:
+        body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        if self.path.startswith("/v1/config"):
+            return self.reply(200, b'{"defaults": {}, "overrides": {}}')
+        signed = re.search(r"Credential=([^/]+)/", self.headers.get("Authorization", ""))
+        key = signed[1] if signed else ""
+        self.server.requests.append((self.command, key))
+        if key != self.server.valid:
+            return self.reply(400, b"<Error><Code>ExpiredToken</Code><Message>The token has expired.</Message></Error>")
+        if self.command == "PUT":
+            self.server.objects[self.path] = body
+            return self.reply(200, b"")
+        self.reply(200, self.server.objects[self.path])
+
+    do_HEAD = do_PUT = do_GET
+
+    def reply(self, status: int, body: bytes) -> None:
+        self.send_response(status)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
+
+    def log_message(self, format: str, *args: object) -> None:
+        pass
+
+
+@pytest.fixture
+def expiring_s3(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[ExpiringS3]:
+    for env in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"):
+        monkeypatch.delenv(env, raising=False)
+    monkeypatch.setenv("AWS_CONFIG_FILE", str(tmp_path / "config"))
+    monkeypatch.setenv("AWS_SHARED_CREDENTIALS_FILE", str(tmp_path / "none"))
+    monkeypatch.setenv("AWS_PROFILE", "p")
+    monkeypatch.setenv("AWS_EC2_METADATA_DISABLED", "true")
+    monkeypatch.setenv("NO_PROXY", "*")
+    with ExpiringS3() as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        yield server
+        server.shutdown()
+
+
+def open_on(server: ExpiringS3) -> duckdb.DuckDBPyConnection:
+    url = f"http://127.0.0.1:{server.server_port}"
+    catalog = rest_catalog("id:secret").model_copy(update={"uri": url, "credential": None})
+    s3 = storage("s3", url).model_copy(update={"region": "us-east-1", "path_style_access": True})
+    return open_duckdb(catalog, s3)
+
+
+def test_1922_duckdb_renews_an_expired_s3_key(expiring_s3: ExpiringS3, tmp_path: Path) -> None:
+    (tmp_path / "config").write_text(f"[profile p]\ncredential_process = cat {tmp_path}/key.json\n")
+
+    def issue(key: str) -> None:
+        credentials = {"Version": 1, "AccessKeyId": key, "SecretAccessKey": "s", "SessionToken": "t"}
+        (tmp_path / "key.json").write_text(json.dumps(credentials | {"Expiration": "2099-01-01T00:00:00Z"}))
+        expiring_s3.valid = key
+
+    issue("KEY1")
+    with open_on(expiring_s3) as con:
+        con.execute("COPY (SELECT 7 AS a) TO 's3://b/x.csv'")
+        issue("KEY2")
+        assert con.execute("SELECT a FROM read_csv('s3://b/x.csv')").fetchall() == [(7,)]
+        issue("KEY3")
+        con.execute("COPY (SELECT 8 AS a) TO 's3://b/y.csv'")
+    assert expiring_s3.requests[:2] == [("PUT", "KEY1"), ("HEAD", "KEY1")]
+    assert expiring_s3.requests[-2:] == [("PUT", "KEY2"), ("PUT", "KEY3")]
+
+
+def test_1922_an_expired_static_key_fails_without_the_secret(
+    expiring_s3: ExpiringS3, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "OLDKEY")
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "s3cr3t")
+    monkeypatch.setenv("AWS_SESSION_TOKEN", "t0k3n")
+    monkeypatch.delenv("AWS_PROFILE")
+    expiring_s3.valid = "NEWKEY"
+    with open_on(expiring_s3) as con, pytest.raises(duckdb.Error, match="ExpiredToken: The token has expired") as e:
+        con.execute("COPY (SELECT 7 AS a) TO 's3://b/x.csv'")
+    assert not re.search("OLDKEY|s3cr3t|t0k3n", str(e.value))
+    assert expiring_s3.requests == [("PUT", "OLDKEY")]
 
 
 class RacedNamespace:
