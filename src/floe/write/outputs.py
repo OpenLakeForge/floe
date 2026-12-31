@@ -126,8 +126,11 @@ def _parts(
     old = part_uris(client, base, ext) if overwrite else []
     for name in reversed(names):
         client.copy(f"{base}/{stage}{name}", f"{base}/{name}")
-    for uri in set(old) - {f"{base}/{n}" for n in names}:
-        client.delete(uri)
+    # All parts are direct children. Windows may spell the same parent with different separators.
+    replacements = set(names)
+    for uri in old:
+        if uri.rpartition("/")[2] not in replacements:
+            client.delete(uri)
     for name in names:
         client.delete(f"{base}/{stage}{name}")
 

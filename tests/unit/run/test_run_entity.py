@@ -119,6 +119,25 @@ def test_a_first_aborted_run_copies_the_raw_file_and_writes_no_accepted_output(
     assert not (tmp_path / "out" / "accepted").exists()
 
 
+def test_consecutive_overwrites_keep_replacement_parts(tmp_path: Path) -> None:
+    run(tmp_path, "reject", "id,name\n1,a\n")
+    entity = parse_config(tmp_path / "config.yml").entities[0]
+    (tmp_path / "in" / "orders.csv").write_text("id,name\n2,b\n")
+    assert not run_entity(entity, tmp_path, "0.3").aborted
+    assert accepted(tmp_path)["id"].to_list() == [2]
+
+
+def test_rejected_overwrite_reports_unreadable_output(tmp_path: Path) -> None:
+    run(tmp_path, "reject", "id,name\n1,a\n")
+    entity = parse_config(tmp_path / "config.yml").entities[0]
+    part = next((tmp_path / "out" / "accepted").glob("part-*.parquet"))
+    part.write_bytes(b"invalid")
+    (tmp_path / "in" / "orders.csv").write_text("renamed,name\n2,b\n")
+    with pytest.raises(FloeRunError, match="cannot inspect accepted output"):
+        run_entity(entity, tmp_path, "0.3")
+    assert part.read_bytes() == b"invalid"
+
+
 @pytest.mark.parametrize("fmt", ["parquet", "delta"])
 def test_rejected_overwrite_preserves_rows(tmp_path: Path, fmt: str) -> None:
     (tmp_path / "in").mkdir()

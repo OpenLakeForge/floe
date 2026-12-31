@@ -170,7 +170,13 @@ class ParquetSink(AcceptedSink):
         return self.inc.settle(done, emit)
 
     def has_rows(self) -> bool:
-        return any(self._scan(uri).select(pl.len()).collect().item() for uri in self._parts)
+        try:
+            return any(self._scan(uri).select(pl.len()).collect().item() for uri in self._parts)
+        except (pl.exceptions.PolarsError, OSError) as err:
+            raise FloeRunError(
+                f"entity.name={self.run.plan.entity.name} cannot inspect accepted output at {self.run.base}: {err}",
+                code="run_invalid_input",
+            ) from err
 
     def _scan(self, uri: str) -> pl.LazyFrame:
         client = self.run.accepted_client
@@ -255,10 +261,16 @@ class DeltaSink(AcceptedSink):
         return self.inc.skip_committed(partial(committed, self._table), pending, emit)
 
     def has_rows(self) -> bool:
+        from deltalake.exceptions import DeltaError
+
         from floe.delta.sink import existing_table
+        from floe.delta.write import named
 
         table = existing_table(self.run.plan.entity, self.run.base, self.run.accepted)
-        return table is not None and table.count() > 0
+        try:
+            return table is not None and table.count() > 0
+        except (DeltaError, OSError) as err:
+            raise named(f"entity.name={self.run.plan.entity.name}", self.run.base, err) from err
 
     def save_keys(self, directory: Path) -> None:
         if self._table is not None:
@@ -333,10 +345,12 @@ class IcebergSink(AcceptedSink):
         return self.inc.skip_committed(partial(find_committed, table), pending, emit)
 
     def has_rows(self) -> bool:
+        from floe.iceberg.catalog import run_error
         from floe.iceberg.sink import existing_table
 
         table = existing_table(self._target)
-        return table is not None and table.scan().count() > 0
+        with run_error("cannot inspect accepted Iceberg output"):
+            return table is not None and table.scan().count() > 0
 
     def save_keys(self, directory: Path) -> None:
         plan = self.run.plan
