@@ -285,7 +285,7 @@ def _accepted_frames(batch: _Batch, inc: Incremental, emit: Emitter) -> Generato
         raise
 
 
-def _keep_output(batch: _Batch, inc: Incremental, emit: Emitter) -> bool:
+def _keep_output(batch: _Batch, emit: Emitter) -> bool:
     """Whether an overwrite with no accepted row leaves the output as it is: a row or file was rejected, and the output
     holds rows. The inputs then stay unarchived and unclaimed for a retry; the report and a `log` event say why."""
     rejected = [r for r in batch.files if r["status"] == "rejected"]
@@ -297,7 +297,6 @@ def _keep_output(batch: _Batch, inc: Incremental, emit: Emitter) -> bool:
         r["mismatch"]["warning"] = "; ".join(filter(None, [r["mismatch"].get("warning"), why]))
         r["validation"]["warnings"] += 1
     emit("log", log_level="warn", code="run_aborted", message=why, entity=name, input=None)
-    inc.kept = True
     batch.run.progress.to_archive.clear()
     return True
 
@@ -319,7 +318,8 @@ def _commit(batch: _Batch, inc: Incremental, emit: Emitter) -> Written:
         empty_run = not (peeked and peeked[-1].height)
         batch.aborted_empty = empty_run and any(r["status"] == "aborted" for r in files)
         if empty_run and not batch.aborted_empty and entity.sink.write_mode == "overwrite":
-            batch.aborted_empty = _keep_output(batch, inc, emit)
+            batch.aborted_empty = _keep_output(batch, emit)
+        inc.kept = batch.aborted_empty and entity.sink.write_mode == "overwrite"
         if pending and (peeked or entity.sink.write_mode == "overwrite") and not batch.aborted_empty:
             frames = chain(
                 _drain(peeked) if peeked else [output(plan, empty)],  # nothing is written when every input was skipped
