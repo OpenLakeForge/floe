@@ -66,6 +66,31 @@ def table(tmp_path: Path) -> pl.DataFrame:
     )
 
 
+def test_rejected_overwrite_of_logically_empty_delta_table(tmp_path: Path) -> None:
+    root = tmp_path / "out" / "accepted"
+    write_deltalake(
+        str(root),
+        pa.table({"id": [1, 2], "name": ["a", "b"]}),
+        configuration={"delta.enableDeletionVectors": "true"},
+    )
+    log = next((root / "_delta_log").glob("*.json"))
+    actions = [json.loads(line) for line in log.read_text().splitlines()]
+    # Inline Delta RoaringBitmapArray for row offsets {0, 1}. A normal DELETE would remove the whole file.
+    add = next(action["add"] for action in actions if "add" in action)
+    add["deletionVector"] = {
+        "storageType": "i",
+        "pathOrInlineDv": "^Bg9^0rr910000000000iXQKl0rr91000315c8Xg00031",
+        "sizeInBytes": 36,
+        "cardinality": 2,
+    }
+    log.write_text("".join(json.dumps(action) + "\n" for action in actions))
+    assert table(tmp_path).is_empty()
+
+    report = run(tmp_path, "name\nc\n", extra="mismatch: {missing_columns: reject_file}")
+    assert report["files"][0]["status"] == "rejected"
+    assert DeltaTable(str(root)).version() == 1
+
+
 def test_two_overwrites_leave_only_the_second_batch(tmp_path: Path) -> None:
     run(tmp_path, "id,name\n1,a\n2,b\n")
     report = run(tmp_path, "id,name\n3,c\n")

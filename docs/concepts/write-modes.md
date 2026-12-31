@@ -6,6 +6,9 @@ is atomic when a run fails or is retried, is in the [support matrix](../referenc
 
 Supported values:
 - `overwrite` (default): existing output parts are replaced before writing new output.
+  If no rows are accepted and any rows or files are rejected, an overwrite of nonempty output
+  aborts (exit `2`). Rejections are still written. A header-only input without rejections still
+  clears the output, and a first run can still create an empty schema.
 - `append`: new output parts are added without deleting existing ones.
 - `merge_scd1`: SCD1 upsert keyed by `schema.primary_key` on Iceberg accepted sinks (D2).
 - `merge_scd2`: SCD2 merge keyed by `schema.primary_key` on Iceberg accepted sinks.

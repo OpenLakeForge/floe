@@ -119,6 +119,60 @@ def test_a_first_aborted_run_copies_the_raw_file_and_writes_no_accepted_output(
     assert not (tmp_path / "out" / "accepted").exists()
 
 
+def test_consecutive_overwrites_keep_replacement_parts(tmp_path: Path) -> None:
+    run(tmp_path, "reject", "id,name\n1,a\n")
+    entity = parse_config(tmp_path / "config.yml").entities[0]
+    (tmp_path / "in" / "orders.csv").write_text("id,name\n2,b\n")
+    assert not run_entity(entity, tmp_path, "0.3").aborted
+    assert accepted(tmp_path)["id"].to_list() == [2]
+
+
+def test_rejected_overwrite_reports_unreadable_output(tmp_path: Path) -> None:
+    run(tmp_path, "reject", "id,name\n1,a\n")
+    entity = parse_config(tmp_path / "config.yml").entities[0]
+    part = next((tmp_path / "out" / "accepted").glob("part-*.parquet"))
+    part.write_bytes(b"invalid")
+    (tmp_path / "in" / "orders.csv").write_text("renamed,name\n2,b\n")
+    with pytest.raises(FloeRunError, match="cannot inspect accepted output"):
+        run_entity(entity, tmp_path, "0.3")
+    assert part.read_bytes() == b"invalid"
+
+
+@pytest.mark.parametrize(
+    ("fmt", "case"),
+    [("parquet", "normal"), ("delta", "normal"), ("delta", "no_stats"), ("delta", "missing_file")],
+)
+def test_rejected_overwrite_preserves_rows(tmp_path: Path, fmt: str, case: str) -> None:
+    (tmp_path / "in").mkdir()
+    config = CONFIG.format(severity="reject", mismatch="").replace("format: parquet", f"format: {fmt}")
+    (tmp_path / "config.yml").write_text(config.replace("    sink:\n", "    sink:\n      write_mode: overwrite\n"))
+    entity = parse_config(tmp_path / "config.yml").entities[0]
+    source = tmp_path / "in" / "orders.csv"
+    source.write_text("id,name\n1,a\n2,b\n")
+    assert not run_entity(entity, tmp_path, "0.3").aborted
+    source.write_text("renamed,name\n1,a\n2,b\n3,c\n")
+    if case != "normal":
+        # Delta add actions may omit file statistics even when the files contain rows.
+        root = tmp_path / "out" / "accepted"
+        log = next((root / "_delta_log").glob("*.json"))
+        actions = [json.loads(line) for line in log.read_text().splitlines()]
+        for action in actions:
+            if "add" in action:
+                action["add"].pop("stats", None)
+        log.write_text("".join(json.dumps(action) + "\n" for action in actions))
+        if case == "missing_file":
+            next(root.glob("*.parquet")).rename(root / "missing")
+            with pytest.raises(FloeRunError, match="cannot inspect accepted Delta output"):
+                run_entity(entity, tmp_path, "0.3")
+            assert list((root / "_delta_log").glob("*.json")) == [log]
+            return
+    result = run_entity(entity, tmp_path, "0.3")
+    assert result.aborted
+    assert result.report["files"][0]["rejected_count"] == 3
+    frame = accepted(tmp_path) if fmt == "parquet" else pl.read_delta(tmp_path / "out" / "accepted")
+    assert frame.sort("id")["id"].to_list() == [1, 2]
+
+
 def test_an_aborted_overwrite_that_accepted_no_rows_keeps_the_previous_output(
     tmp_path: Path,
 ) -> None:

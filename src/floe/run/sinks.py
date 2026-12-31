@@ -94,6 +94,8 @@ class AcceptedSink(Protocol):
         """Retry guard (append): the reports of the inputs a dead run already committed, before any is read."""
         ...
 
+    def has_rows(self) -> bool: ...
+
     def save_keys(self, directory: Path) -> None:
         """Append: write the unique-key columns of the existing rows to `directory` as Parquet; no file when it holds none."""
         ...
@@ -167,23 +169,33 @@ class ParquetSink(AcceptedSink):
         ]
         return self.inc.settle(done, emit)
 
+    def has_rows(self) -> bool:
+        try:
+            return any(self._scan(uri).select(pl.len()).collect().item() for uri in self._parts)
+        except (pl.exceptions.PolarsError, OSError) as err:
+            raise FloeRunError(
+                f"entity.name={self.run.plan.entity.name} cannot inspect accepted output at {self.run.base}: {err}",
+                code="run_invalid_input",
+            ) from err
+
+    def _scan(self, uri: str) -> pl.LazyFrame:
+        client = self.run.accepted_client
+        if isinstance(client, (LocalClient, S3Client)):
+            options = client.scan_options() if isinstance(client, S3Client) else None
+            return pl.scan_parquet(uri.removeprefix("local://"), storage_options=options, glob=False)
+        # GCS and ADLS need the client's credentials to download the part.
+        body = client.read(uri)
+        return pl.scan_parquet(io.BytesIO(body.body if body else b""))
+
     def save_keys(self, directory: Path) -> None:
         plan = self.run.plan
         # the sink holds output names
         columns = sorted({plan.out_map.get(n, n) for k in self.run.progress.tracker.keys for n in k})
-        client = self.run.accepted_client
-        options = client.scan_options() if isinstance(client, S3Client) else None
-        # ponytail: GCS and ADLS download the whole part: the Polars reader would need their credentials passed on
-        in_place = isinstance(client, (LocalClient, S3Client))
 
         def save(i: int, uri: str) -> None:
             part = uri.removeprefix("local://")
             try:
-                if in_place:  # `glob=False`: a path may hold a `*` or a `[`
-                    keys = pl.scan_parquet(part, storage_options=options, glob=False)
-                else:
-                    body = client.read(uri)
-                    keys = pl.scan_parquet(io.BytesIO(body.body if body else b""))
+                keys = self._scan(uri)
                 # by_name: a column named like a pattern (`*`, `^...$`) is selected literally
                 keys.select(cs.by_name(columns)).sink_parquet(directory / f"{i}.parquet")
             except (pl.exceptions.PolarsError, OSError) as err:
@@ -247,6 +259,22 @@ class DeltaSink(AcceptedSink):
         from floe.delta.guard import committed
 
         return self.inc.skip_committed(partial(committed, self._table), pending, emit)
+
+    def has_rows(self) -> bool:
+        from floe.delta.sink import existing_table
+        from floe.delta.write import without_token
+
+        table = existing_table(self.run.plan.entity, self.run.base, self.run.accepted)
+        if table is None:
+            return False
+        try:
+            # File counts can omit rows without stats or include rows masked by deletion vectors.
+            return any(batch.num_rows for batch in table.scan(columns=[]))
+        except Exception as err:  # arro3 raises plain Exception when a scan cannot read a file
+            raise FloeRunError(
+                f"entity.name={self.run.plan.entity.name} cannot inspect accepted Delta output: {without_token(err)}",
+                code="run_invalid_input",
+            ) from err
 
     def save_keys(self, directory: Path) -> None:
         if self._table is not None:
@@ -319,6 +347,14 @@ class IcebergSink(AcceptedSink):
         from floe.iceberg.write import find_committed
 
         return self.inc.skip_committed(partial(find_committed, table), pending, emit)
+
+    def has_rows(self) -> bool:
+        from floe.iceberg.catalog import run_error
+        from floe.iceberg.sink import existing_table
+
+        table = existing_table(self._target)
+        with run_error("cannot inspect accepted Iceberg output"):
+            return table is not None and table.scan().count() > 0
 
     def save_keys(self, directory: Path) -> None:
         plan = self.run.plan

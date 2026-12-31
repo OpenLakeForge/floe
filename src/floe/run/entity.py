@@ -299,7 +299,15 @@ def _commit(batch: _Batch, inc: Incremental, emit: Emitter) -> Written:
             if frame.height:
                 break
         # an aborted run that accepted no rows leaves the existing output as it is
-        batch.aborted_empty = not (peeked and peeked[-1].height) and any(r["status"] == "aborted" for r in files)
+        no_rows = not (peeked and peeked[-1].height)
+        batch.aborted_empty = no_rows and any(r["status"] == "aborted" for r in files)
+        if no_rows and pending and not batch.aborted_empty and batch.run.configured.sink.write_mode == "overwrite":
+            rejected = [r for r in files if r["status"] == "rejected" or r["rejected_count"]]
+            if rejected and batch.out.has_rows():
+                for report in rejected:
+                    report["status"] = "aborted"
+                progress.to_archive.clear()
+                batch.aborted_empty = True
         if pending and (peeked or entity.sink.write_mode == "overwrite") and not batch.aborted_empty:
             frames = chain(
                 _drain(peeked) if peeked else [output(plan, empty)],  # nothing is written when every input was skipped

@@ -266,6 +266,13 @@ def test_append_adds_rows(tmp_path: Path, catalog: LocalCatalog) -> None:
     assert report["accepted_output"]["table_version"] == 2
 
 
+def test_rejected_overwrite_preserves_table(tmp_path: Path, catalog: LocalCatalog) -> None:
+    run(tmp_path, "id,name\n1,a\n2,b\n", severity="reject")
+    report = run(tmp_path, "renamed,name\n1,a\n", severity="reject")
+    assert report["files"][0]["status"] == "aborted"
+    assert rows(catalog) == [(1, "a"), (2, "b")]
+
+
 def test_an_aborted_overwrite_that_accepted_no_rows_keeps_the_table(tmp_path: Path, catalog: LocalCatalog) -> None:
     run(tmp_path, "id,name\n1,a\n2,b\n", severity="abort")
     report = run(tmp_path, "id,name\nx,a\n", severity="abort")

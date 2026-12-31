@@ -141,6 +141,7 @@ Consequences you can observe:
 |---|---|---|---|
 | `policy.severity: abort` (or a `rule_severity` of `abort`) | during the file's checks | The aborted file is copied whole to `sink.rejected`; its rows and every later file's rows are not accepted. **The files read before it are written** (earlier files commit). | entity `aborted`, exit `2`; the run continues with the next entity |
 | `policy.min_rows_per_file` | per file, during its checks | At `reject` the file is copied whole to `sink.rejected` and none of its rows is accepted; at `abort` it aborts as above; at `warn` the rows are kept. | per level |
+| All input rejected on overwrite with existing rows | before the accepted commit | Existing rows are preserved and rejections are written. Inputs remain available for retry. | entity `aborted`, exit `2` |
 | `policy.max_rejection_rate` (`reject` only) | **after** the accepted commit and the archive, from the totals | Nothing is rolled back: the accepted and rejected rows are written, the inputs are archived (when `sink.archive` is set) and the state is promoted. | entity `aborted`, exit `2`, when `rejected_total / rows_total` is **above** the limit |
 | `policy.min_rows` | **after** the accepted commit, against `results.rows_total` (rejected rows included) | Nothing is rolled back, as above. Not checked when every file of the run was skipped. | `aborted` at `abort` (or `reject`), `success_with_warnings` at `warn` |
 
