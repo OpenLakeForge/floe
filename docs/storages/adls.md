@@ -31,8 +31,8 @@ state, archives sources by copy then delete, and removes superseded files.
 
 - Without `AZURE_USE_AZURE_CLI=true`, Floe ignores `az login` and asks the machine for a managed identity
   (#1944).
-- An expired SAS token fails with `storage_access_denied`, or with `storage_error` and `403 Forbidden` in the message
-  if Floe was listing files. When `az` returns no token the code is `storage_error` (#1942). Log in again, or set a new token, and rerun.
+- An expired SAS token fails with `storage_access_denied`. When `az` returns no token the code is `storage_error`, because
+  Floe cannot tell a login that is over from an outage; the message has the text of `az`. Log in again, or set a new token, and rerun.
 - What a run leaves behind, and when a rerun reads the files again, is described for
   [S3](s3.md#when-credentials-expire-during-a-run). A SAS token that expired during a run on Azurite left the same.
 

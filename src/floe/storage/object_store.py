@@ -1,5 +1,6 @@
 """obstore-backed storage client (Azure with the `e_tag` CAS token, GCS with the object `version`)."""
 
+import re
 from datetime import UTC
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, cast
@@ -24,11 +25,32 @@ else:
         obs = oe = None
 
 
+# A refusal in the debug dump that ends obstore's message: HTTP 401 or 403, or the OAuth error of a token request (a 400).
+# The dump escapes the line ends and quotes of a key or a server's answer, so these lines are never their text.
+_REFUSED = re.compile(
+    r"""^\ +(?:
+        status:\ 40[13],$
+        | code:\ "40[13]",$  # one delete of a batch
+        | source:\ TokenRequest\ \{\n(?:.*\n)+?\ +status:\ 400,\n\ +body:\ Some\(\n
+          \ +".*\\"error\\":\ *\\"invalid_(?:grant|client)\\"
+    )""",
+    re.MULTILINE | re.VERBOSE,
+)
+
+
+def _refused(e: Exception) -> bool:
+    """obstore has no class or attribute for a refused listing, batch delete or token request: only its message tells."""
+    if isinstance(e, (oe.PermissionDeniedError, oe.UnauthenticatedError)):
+        return True
+    _, dump, text = str(e).rpartition("\n\nDebug source:\n")
+    return isinstance(e, oe.GenericError) and bool(dump and _REFUSED.search(text))
+
+
 def _fail(what: str, e: Exception) -> FloeStorageError:
     msg = f"{what} failed: {e}"
     if isinstance(e, FileNotFoundError):
         return FloeStorageError(msg, code="storage_not_found")
-    if isinstance(e, (oe.PermissionDeniedError, oe.UnauthenticatedError)):
+    if _refused(e):
         return FloeStorageError(msg, code="storage_access_denied")
     if isinstance(e, (oe.AlreadyExistsError, oe.PreconditionError)):
         return FloeStorageError(msg, code="storage_conflict")
