@@ -19,6 +19,27 @@ usual variables, for example:
 The identity needs read, write and delete on the container's blobs: Floe writes the incremental
 state, archives sources by copy then delete, and removes superseded files.
 
+## Temporary credentials
+
+"Renewed" means that a run that outlives the credentials gets new ones and continues.
+
+| Credentials | Works | Renewed |
+|---|---|---|
+| `az login` | only with `AZURE_USE_AZURE_CLI=true` in the environment | yes, for as long as `az` returns tokens |
+| SAS token (`AZURE_STORAGE_SAS_TOKEN`) | yes | no |
+| Service principal | yes | yes |
+
+- Without `AZURE_USE_AZURE_CLI=true`, Floe ignores `az login` and asks the machine for a managed identity
+  (#1944).
+- An expired SAS token fails with `storage_access_denied`. When `az` returns no token the code is `storage_error`, because
+  Floe cannot tell a login that is over from an outage; the message has the text of `az`. Log in again, or set a new token, and rerun.
+- What a run leaves behind, and when a rerun reads the files again, is described for
+  [S3](s3.md#when-credentials-expire-during-a-run). A SAS token that expired during a run on Azurite left the same.
+
+How this was tested: SAS tokens with `floe run` into Parquet on Azurite. `az login` and the service principal per client
+library, with a stand-in for `az` and a local server that expires its tokens after a few seconds. Not tested: Azure, a
+real login, a managed identity, workload identity.
+
 ## Config example
 
 ```yaml

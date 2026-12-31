@@ -92,7 +92,8 @@ and on demand. Anything else is untested against a real cloud.
 | Read-after-commit: a fresh reader sees the new snapshot | Automated (Polaris) |
 | Glue catalog: overwrite, append, per-domain databases | Automated (moto, not real AWS) |
 | Real AWS S3 + Glue, cloud-backed Polaris | Manual: needs credentials and costs money |
-| Credential expiry mid-run | Manual: the local harness cannot expire a credential |
+| Credential expiry mid-run: [what a run leaves](../storages/s3.md#when-credentials-expire-during-a-run) | By hand, 2026-12-31: STS session tokens on SeaweedFS (Parquet, Delta, Iceberg `append` and `merge_scd1`), SAS tokens on Azurite (Parquet) |
+| Temporary credentials and their renewal, for [S3](../storages/s3.md#temporary-credentials), [ADLS](../storages/adls.md#temporary-credentials) and [GCS](../storages/gcs.md#temporary-credentials) | By hand, 2026-12-31, on local stand-ins; no real AWS, Azure or Google login |
 | Missing permissions (denied catalog or bucket access) | Manual |
 | Object-store partial failure (a part uploaded, then the connection drops) | Manual |
 

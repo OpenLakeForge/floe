@@ -3,6 +3,7 @@
 # pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportUnknownParameterType=false, reportMissingTypeStubs=false
 # ^ pyarrow ships no type stubs
 
+import os
 from collections.abc import Iterator
 from typing import Any
 
@@ -15,12 +16,17 @@ from floe.config.types import EntityConfig, WriteMode
 from floe.delta.unity import register
 from floe.delta.write import named, write_table
 from floe.errors import FloeRunError
+from floe.storage.resolve import storage_client
+from floe.storage.s3 import S3Client
 from floe.write.arrow import record_batches
 from floe.write.outputs import AcceptedWrite
 
 
 def storage_options(storage: StorageDefinition | None) -> dict[str, str]:
-    """delta-rs options for an S3 storage; credentials come from the `AWS_*` environment, as for Floe's own S3 client.
+    """delta-rs options for an S3 storage; never log them, they can hold keys.
+
+    delta-rs finds and renews the credentials itself, but with a custom endpoint it does not read the AWS files: it goes
+    on to the instance metadata service. The keys of a profile are then passed on, from the run's own S3 client.
 
     `path_style_access` isn't passed on: delta-rs always puts the bucket in the path. Its virtual-hosted option leaves the
     bucket out of every request to a custom endpoint, which can also come from the environment.
@@ -30,6 +36,10 @@ def storage_options(storage: StorageDefinition | None) -> dict[str, str]:
     options = {k: v for k, v in (("AWS_REGION", storage.region), ("AWS_ENDPOINT_URL", storage.endpoint)) if v}
     if storage.endpoint and storage.endpoint.startswith("http://"):
         options["AWS_ALLOW_HTTP"] = "true"
+    if storage.endpoint or os.environ.get("AWS_ENDPOINT_URL") or os.environ.get("AWS_ENDPOINT"):
+        client = storage_client(storage)
+        if isinstance(client, S3Client):
+            options |= client.profile_keys()
     return options
 
 
