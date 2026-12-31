@@ -2,6 +2,7 @@
 
 import io
 import math
+import os
 import re
 import uuid
 from collections.abc import Callable, Generator, Iterable, Iterator
@@ -67,6 +68,9 @@ def part_uris(client: StorageClient, base: str, ext: str) -> list[str]:
     key = split_uri(base)[1] if base.startswith(("s3://", "abfss://", "gs://")) else None
     prefix = base.removeprefix("local://") if key is None else key and f"{key}/"  # a bucket root lists every key
     uris = (r.uri for r in client.list(prefix))
+    if key is None and os.sep == "\\":
+        base = base.replace("\\", "/")
+        uris = (uri.replace("\\", "/") for uri in uris)
     return sorted(
         u
         for u in uris

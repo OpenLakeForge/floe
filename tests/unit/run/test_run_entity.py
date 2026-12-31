@@ -119,6 +119,23 @@ def test_a_first_aborted_run_copies_the_raw_file_and_writes_no_accepted_output(
     assert not (tmp_path / "out" / "accepted").exists()
 
 
+@pytest.mark.parametrize("fmt", ["parquet", "delta"])
+def test_rejected_overwrite_preserves_rows(tmp_path: Path, fmt: str) -> None:
+    (tmp_path / "in").mkdir()
+    config = CONFIG.format(severity="reject", mismatch="").replace("format: parquet", f"format: {fmt}")
+    (tmp_path / "config.yml").write_text(config.replace("    sink:\n", "    sink:\n      write_mode: overwrite\n"))
+    entity = parse_config(tmp_path / "config.yml").entities[0]
+    source = tmp_path / "in" / "orders.csv"
+    source.write_text("id,name\n1,a\n2,b\n")
+    assert not run_entity(entity, tmp_path, "0.3").aborted
+    source.write_text("renamed,name\n1,a\n2,b\n3,c\n")
+    result = run_entity(entity, tmp_path, "0.3")
+    assert result.aborted
+    assert result.report["files"][0]["rejected_count"] == 3
+    frame = accepted(tmp_path) if fmt == "parquet" else pl.read_delta(tmp_path / "out" / "accepted")
+    assert frame.sort("id")["id"].to_list() == [1, 2]
+
+
 def test_an_aborted_overwrite_that_accepted_no_rows_keeps_the_previous_output(
     tmp_path: Path,
 ) -> None:
