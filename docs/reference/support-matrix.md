@@ -161,7 +161,9 @@ Side effects to plan for:
 - A file `abort` before any row was accepted writes nothing to the accepted sink, so the existing output stays as it
   was, even under `overwrite` (#1496). An `overwrite` that accepts no row because its rows or files were rejected keeps
   an output that holds rows too, whatever the `policy`, and releases every claim of the run (#1920). A `--full-refresh`
-  counts as an `overwrite`; it also restores the claims it replaced.
+  counts as an `overwrite`; it also restores the claims it replaced. One that aborts after some files were written
+  promotes those only, so the next run loads the others (#1948). Under a configured `overwrite` that run replaces the
+  output with the others alone: repeat the `--full-refresh` instead.
 - A Delta or Iceberg `append` refuses `abort` at run time (`run_not_supported`): an aborted file would leave a smaller
   batch committed than the one the retry guard looks for, so a retry after a crash would append it again.
 - The decision is in the report: `policy.max_rejection_rate_exceeded`, `policy.min_rows_violated`, the file

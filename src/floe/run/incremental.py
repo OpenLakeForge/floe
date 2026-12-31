@@ -382,11 +382,13 @@ class Incremental:
 
         An abort still writes the files before it, so it promotes those and releases the rest;
         under `overwrite` it releases them all, as the retry rebuilds the output from every file.
-        So does an overwrite that kept the existing output, a full refresh of any mode included.
+        So does an overwrite that kept the existing output, a full refresh of any mode included. A full refresh that
+        wrote some files promotes them: they are all that the output holds, whatever the state listed before.
         """
         # a file failed unread (`on_changed_file: fail`) holds no claim, so the others still promote
         status, _ = run_outcome([f["status"] for f in files if "skip_reason" not in f])
-        if status == "failed" or self.kept or (status == "aborted" and self.entity.sink.write_mode == "overwrite"):
+        rebuilds = self.entity.sink.write_mode == "overwrite" and not self.full_refresh
+        if status == "failed" or self.kept or (status == "aborted" and rebuilds):
             return self.release()
         if claimed := self._end():
             only = {f["input_file"] for f in files if f["status"] != "aborted"} if status == "aborted" else None
