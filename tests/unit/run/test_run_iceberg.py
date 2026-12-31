@@ -1286,8 +1286,9 @@ def test_a_merge_scd1_full_refresh_that_forces_out_every_row_fails_and_keeps_the
     assert rows(catalog) == [(1, "a")]
 
 
-def test_1920_a_merge_scd1_full_refresh_that_rejects_every_row_keeps_the_table_and_the_state(
-    tmp_path: Path, catalog: LocalCatalog, merges: Merges
+@pytest.mark.parametrize("severity", ["reject", "abort"])  # #1920, #1934
+def test_a_merge_scd1_full_refresh_that_accepts_no_row_keeps_the_table_and_the_state(
+    tmp_path: Path, catalog: LocalCatalog, merges: Merges, severity: str
 ) -> None:
     (tmp_path / "in").mkdir()
     (tmp_path / "in" / "orders.csv").write_text("id,name\n1,a\n")
@@ -1298,6 +1299,7 @@ def test_1920_a_merge_scd1_full_refresh_that_rejects_every_row_keeps_the_table_a
     (state,) = (tmp_path / "in/.floe").rglob("state.json")
     before = json.loads(state.read_text())
     assert len(before["files"]) == 1
+    path.write_text(path.read_text().replace("severity: reject", f"severity: {severity}"))
     (tmp_path / "in" / "orders.csv").write_text("order_id,name\n1,b\n")
     outcome = run_project(path, parse_config(path), full_refresh=True)
     assert (outcome.summary["run"]["status"], outcome.summary["run"]["exit_code"]) == ("aborted", 2)
