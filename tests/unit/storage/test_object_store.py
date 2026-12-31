@@ -297,3 +297,23 @@ def test_1942_no_answer_is_a_storage_error(refusing: _Refusing) -> None:
     assert _code(lambda: _azure(f"{refusing.url}/403").list("d/")) == "storage_error"
     refusing.server_close()
     assert _code(lambda: _azure(f"{refusing.url}/403").list("d/")) == "storage_error"
+
+
+@pytest.mark.parametrize(("status", "code"), [(400, "storage_error"), (403, "storage_access_denied")])
+def test_1944_a_failed_managed_identity_request_names_the_variable_for_az_login(
+    refusing: _Refusing, status: int, code: str
+) -> None:
+    refusing.status = status
+    # no credentials: obstore asks the machine for a managed identity
+    client = _azure(refusing.url, {"msi_endpoint": f"{refusing.url}/msi"})
+    with pytest.raises(FloeStorageError, match=r"^list objects under .* failed: no Azure credentials are set") as err:
+        client.list("d/")
+    assert err.value.code == code and "AZURE_USE_AZURE_CLI=true" in str(err.value)
+
+
+def test_1944_credentials_that_fail_do_not_name_the_variable_for_az_login(refusing: _Refusing) -> None:
+    refusing.status = 400
+    for client in (_azure(refusing.url), _azure_login(refusing)):
+        with pytest.raises(FloeStorageError) as err:
+            client.list("d/")
+        assert "AZURE_USE_AZURE_CLI" not in str(err.value)
