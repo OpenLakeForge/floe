@@ -349,6 +349,23 @@ def test_1920_a_full_refresh_of_an_append_that_accepts_no_row_restores_the_state
     assert {u: c["run_id"] for u, c in after["claims"].items()} == {u: "dead" for u in before["claims"]}
 
 
+def test_1948_a_full_refresh_of_an_append_that_aborts_half_way_lists_only_the_files_it_wrote(tmp_path: Path) -> None:
+    """The output then holds only those files, so the next run must load the others."""
+    setup(tmp_path, severity="abort")
+    config = tmp_path / "config.yml"
+    config.write_text(config.read_text().replace("    sink:", "    sink:\n      write_mode: append"))
+    for i, name in enumerate(("pb.csv", "pc.csv"), 3):  # after orders.csv in name order
+        (tmp_path / "in" / name).write_text(f"id\n{i}\n")
+    run(config, parse_config(config))
+    (tmp_path / "in/pb.csv").write_text("id\nx\n")
+    assert run(config, parse_config(config), full_refresh=True).summary["run"]["status"] == "aborted"
+    assert [Path(u).name for u in state(tmp_path)["files"]] == ["orders.csv"]
+    assert state(tmp_path)["claims"] == {}
+    (tmp_path / "in/pb.csv").write_text("id\n3\n")
+    assert run(config, parse_config(config)).summary["results"]["accepted_total"] == 2
+    assert sorted(pl.read_parquet(tmp_path / "out/accepted/*.parquet")["id"].to_list()) == [1, 2, 3, 4]
+
+
 @pytest.mark.parametrize(("mode", "moved"), [("archive", True), ("none", True), ("file", False)])
 def test_archive_follows_rust_archive_enabled(tmp_path: Path, mode: str, moved: bool) -> None:
     """Only `archive`, or `none` with `sink.archive`, moves the source (Rust `archive_enabled()`)."""
