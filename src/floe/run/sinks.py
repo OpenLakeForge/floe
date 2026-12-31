@@ -268,8 +268,8 @@ class DeltaSink(AcceptedSink):
         if table is None:
             return False
         try:
-            # count() skips files without stats. A zero-column scan checks row counts without reading values.
-            return table.count() > 0 or any(batch.num_rows for batch in table.scan(columns=[]))
+            # File counts can omit rows without stats or include rows masked by deletion vectors.
+            return any(batch.num_rows for batch in table.scan(columns=[]))
         except Exception as err:  # arro3 raises plain Exception when a scan cannot read a file
             raise FloeRunError(
                 f"entity.name={self.run.plan.entity.name} cannot inspect accepted Delta output: {without_token(err)}",
