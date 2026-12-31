@@ -294,7 +294,7 @@ def _keep_output(batch: _Batch, inc: Incremental, emit: Emitter) -> bool:
     name = batch.run.plan.entity.name
     why = f"entity.name={name} no row was accepted and the accepted output holds rows: it was not overwritten, and the inputs are left for a retry"
     for r in rejected:
-        r["mismatch"]["warning"] = why
+        r["mismatch"]["warning"] = "; ".join(filter(None, [r["mismatch"].get("warning"), why]))
         r["validation"]["warnings"] += 1
     emit("log", log_level="warn", code="run_aborted", message=why, entity=name, input=None)
     inc.kept = True

@@ -1136,6 +1136,19 @@ def test_1920_an_overwrite_that_rejects_every_row_keeps_the_previous_output(
     assert [(e["code"], e["message"]) for e in events if e["event"] == "log"] == [("run_aborted", why)]
 
 
+def test_1920_the_warning_of_a_kept_output_does_not_replace_the_one_of_the_mismatch(tmp_path: Path) -> None:
+    run(tmp_path, "reject", "id,name\n1,a\n")
+    config = tmp_path / "config.yml"
+    mismatch = "mismatch: {missing_columns: reject_file}"
+    text = CONFIG.format(severity="reject, rule_severity: {schema_mismatch: warn}", mismatch=mismatch)
+    config.write_text(text)
+    (tmp_path / "in" / "orders.csv").write_text("order_id,name\n1,a\n")
+    (file,) = run_entity(parse_config(config).entities[0], tmp_path, "0.3").report["files"]
+    first, second = file["mismatch"]["warning"].split("; entity.name=orders ")
+    assert "requested reject_file" in first and "it was not overwritten" in second
+    assert file["validation"]["warnings"] == 2
+
+
 @pytest.mark.parametrize("fmt", ["parquet", "delta"])
 def test_1920_an_overwrite_that_rejects_every_row_still_writes_over_an_output_without_rows(
     tmp_path: Path, fmt: str
