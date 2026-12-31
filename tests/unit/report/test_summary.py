@@ -104,6 +104,7 @@ def _report(name: str, file_status: str, warnings: int = 0) -> tuple[str, dict[s
     return name, {
         "entity": {"name": name},
         "policy": {"severity": "reject"},
+        "accepted_output": {"write_mode": "overwrite", "total_bytes_written": 0},
         "files": [{"status": file_status}],
         "results": results,
     }

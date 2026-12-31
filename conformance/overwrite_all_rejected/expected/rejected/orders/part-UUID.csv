@@ -1,0 +1,4 @@
+order_id,amount,__floe_row_index,__floe_errors,__floe_run_id,__floe_source_uri
+,1,0,"[{""rule"":""not_null"",""column"":""order_id"",""message"":""required value missing""}]",<run_id>,local://<ROOT>/in2/orders.csv
+,2,1,"[{""rule"":""not_null"",""column"":""order_id"",""message"":""required value missing""}]",<run_id>,local://<ROOT>/in2/orders.csv
+,3,2,"[{""rule"":""not_null"",""column"":""order_id"",""message"":""required value missing""}]",<run_id>,local://<ROOT>/in2/orders.csv

@@ -4,6 +4,7 @@ All notable changes to Floe are documented in this file.
 
 ## Unreleased
 
+- An `overwrite` that rejects every row no longer empties the accepted output (#1920). When no row is accepted, a row or file is rejected and the output already holds rows, Floe keeps the output, ends the entity `aborted` and exits `2`; it used to write zero rows and exit `0`. The usual cause is a renamed required column. The rejected rows are still written, and the input files are not archived or marked as ingested, so a retry reads them again. A `--full-refresh` of an `append` or `merge_scd1` entity does the same.
 - An `append` or `overwrite` into an unpartitioned Iceberg table writes files of up to `write.target-file-size-bytes` (512 MiB of rows in memory by default) instead of one small file per 1,000,000 rows (#1906). A large load uses more memory, because the rows of one file are held until it is uploaded; set a smaller value on the table to use less. A partitioned table is written as before.
 - An `append` with unique keys into a large Delta output starts faster, and its temporary copy of the existing keys is several times smaller (#1905).
 - JSON and NDJSON files are read faster (#1907). A record is checked for unpaired surrogates only when its text has a `\u` escape; every record used to be serialised again for it.

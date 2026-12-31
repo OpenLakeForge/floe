@@ -58,6 +58,7 @@ from floe.iceberg.merge import MergeResult
 from floe.iceberg.sink import partition_fields
 from floe.iceberg.write import INPUT_HASH, RUN_ID, find_committed, write_result
 from floe.read.csv import read_csv
+from floe.report.summary import entity_outcome
 from floe.run import entity as entity_module  # `floe.run` is the public function
 from floe.run import file as file_module
 from floe.run import incremental as incremental_module
@@ -270,6 +271,16 @@ def test_an_aborted_overwrite_that_accepted_no_rows_keeps_the_table(tmp_path: Pa
     run(tmp_path, "id,name\n1,a\n2,b\n", severity="abort")
     report = run(tmp_path, "id,name\nx,a\n", severity="abort")
     assert report["files"][0]["status"] == "aborted"
+    assert rows(catalog) == [(1, "a"), (2, "b")]
+
+
+def test_1920_an_overwrite_that_rejects_every_row_keeps_the_table(tmp_path: Path, catalog: LocalCatalog) -> None:
+    assert entity_outcome(run(tmp_path, "id,name\nx,a\n")) == ("rejected", 0)  # no table yet
+    assert entity_outcome(run(tmp_path, "id,name\nx,a\n")) == ("rejected", 0)  # a table without rows
+    run(tmp_path, "id,name\n1,a\n2,b\n")
+    report = run(tmp_path, "order_id,name\n3,c\n")
+    assert entity_outcome(report) == ("aborted", 2)
+    assert report["results"]["rejected_total"] == 1
     assert rows(catalog) == [(1, "a"), (2, "b")]
 
 
@@ -1273,6 +1284,26 @@ def test_a_merge_scd1_full_refresh_that_forces_out_every_row_fails_and_keeps_the
         run_project(path, parse_config(path), full_refresh=True)
     assert err.value.code == "run_invalid_input"
     assert rows(catalog) == [(1, "a")]
+
+
+def test_1920_a_merge_scd1_full_refresh_that_rejects_every_row_keeps_the_table_and_the_state(
+    tmp_path: Path, catalog: LocalCatalog, merges: Merges
+) -> None:
+    (tmp_path / "in").mkdir()
+    (tmp_path / "in" / "orders.csv").write_text("id,name\n1,a\n")
+    config(tmp_path, mode="merge_scd1")
+    path = tmp_path / "config.yml"
+    path.write_text(path.read_text().replace("    domain: Sales\n", "    domain: Sales\n    incremental_mode: file\n"))
+    run_project(path, parse_config(path))
+    (state,) = (tmp_path / "in/.floe").rglob("state.json")
+    before = json.loads(state.read_text())
+    assert len(before["files"]) == 1
+    (tmp_path / "in" / "orders.csv").write_text("order_id,name\n1,b\n")
+    outcome = run_project(path, parse_config(path), full_refresh=True)
+    assert (outcome.summary["run"]["status"], outcome.summary["run"]["exit_code"]) == ("aborted", 2)
+    assert rows(catalog) == [(1, "a")]
+    after = json.loads(state.read_text())
+    assert (after["files"], after["claims"]) == (before["files"], {})
 
 
 class CasCatalog(LocalCatalog):

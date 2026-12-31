@@ -139,6 +139,7 @@ Consequences you can observe:
 | Setting | Decided | Effect on outputs | Run result |
 |---|---|---|---|
 | `policy.severity: abort` (or a `rule_severity` of `abort`) | during the file's checks | The aborted file is copied whole to `sink.rejected`; its rows and every later file's rows are not accepted. **The files read before it are written** (earlier files commit). | entity `aborted`, exit `2`; the run continues with the next entity |
+| No row accepted under `overwrite`, at least one row or file rejected, and an accepted output that holds rows | after every file is read, before the accepted commit | The accepted output stays as it was. The rejected rows are written; nothing is archived. | entity `aborted`, exit `2` |
 | `policy.min_rows_per_file` | per file, during its checks | At `reject` the file is copied whole to `sink.rejected` and none of its rows is accepted; at `abort` it aborts as above; at `warn` the rows are kept. | per level |
 | `policy.max_rejection_rate` (`reject` only) | **after** the accepted commit and the archive, from the totals | Nothing is rolled back: the accepted and rejected rows are written, the inputs are archived (when `sink.archive` is set) and the state is promoted. | entity `aborted`, exit `2`, when `rejected_total / rows_total` is **above** the limit |
 | `policy.min_rows` | **after** the accepted commit, against `results.rows_total` (rejected rows included) | Nothing is rolled back, as above. Not checked when every file of the run was skipped. | `aborted` at `abort` (or `reject`), `success_with_warnings` at `warn` |
@@ -154,11 +155,13 @@ Side effects to plan for:
   After a **file** `abort`, `append` and the merge modes promote the files written before it and release the aborted
   file and those after it; `overwrite` releases every claim of the run ([Incremental](../concepts/incremental.md)).
 - A file `abort` before any row was accepted writes nothing to the accepted sink, so the existing output stays as it
-  was, even under `overwrite` (#1496).
+  was, even under `overwrite` (#1496). An `overwrite` that accepts no row because its rows or files were rejected keeps
+  an output that holds rows too, whatever the `policy`, and releases every claim of the run (#1920). A `--full-refresh`
+  counts as an `overwrite`; it also restores the claims it replaced.
 - A Delta or Iceberg `append` refuses `abort` at run time (`run_not_supported`): an aborted file would leave a smaller
   batch committed than the one the retry guard looks for, so a retry after a crash would append it again.
-- The decision is in the report: `policy.max_rejection_rate_exceeded`, `policy.min_rows_violated` and the file
-  statuses ([Run report](report.md)).
+- The decision is in the report: `policy.max_rejection_rate_exceeded`, `policy.min_rows_violated`, the file
+  statuses and, for an output kept by `overwrite`, the `mismatch.warning` of each rejected file ([Run report](report.md)).
 
 ## Airflow
 

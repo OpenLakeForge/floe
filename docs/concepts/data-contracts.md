@@ -126,7 +126,7 @@ are flagged. [Checks and severity](checks.md) gives the exact rules.
 | Severity | Rows that break a rule | Rows that pass | Run status |
 | --- | --- | --- | --- |
 | `warn` | Kept in the accepted output; errors reported | Accepted | `success_with_warnings`, exit `0` |
-| `reject` | Written to the rejected sink with their errors | Accepted | `rejected`, exit `0` |
+| `reject` | Written to the rejected sink with their errors | Accepted | `rejected`, exit `0`; `aborted`, exit `2`, if an `overwrite` accepts no row and the output holds rows, which then stay ([details](write-modes.md#an-overwrite-that-accepts-no-row)) |
 | `abort` | The whole file is rejected, and the entity stops reading | Rows of the files read before it are written; that file and later ones are not. If no row was accepted before it, nothing is written and the existing accepted output stays, even under `overwrite` | `aborted`, exit `2` |
 
 `policy.max_rejection_rate` (a fraction in `[0, 1]`, `reject` only) adds a ceiling: when the

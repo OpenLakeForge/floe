@@ -209,4 +209,5 @@ The Polaris and S3 tests are skipped by default. Start a local Polaris + S3 harn
 - The table is created on the first write even when no row is accepted.
 - An `append` of no rows commits nothing.
 - An `overwrite` of no rows removes every existing data file in one snapshot; on an empty table
-  it commits nothing.
+  it commits nothing. When rows or files were rejected and the table holds rows, nothing is committed and the entity ends
+  `aborted` ([Write modes](../concepts/write-modes.md#an-overwrite-that-accepts-no-row)).

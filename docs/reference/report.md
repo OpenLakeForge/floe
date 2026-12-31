@@ -165,7 +165,7 @@ Run status:
 - `success`: All files succeeded.
 - `success_with_warnings`: No rejected/aborted/failed files, but warnings were emitted.
 - `rejected`: At least one file was rejected and none failed/aborted.
-- `aborted`: At least one file aborted and none failed.
+- `aborted`: At least one file aborted and none failed, or an entity aborted without an aborted file (below).
 - `failed`: Any file failed.
 
 Exit codes:
@@ -181,7 +181,9 @@ lists every entity, and the run status and exit code stay `aborted` / `2`. A tec
 
 An entity whose rejection rate exceeds `policy.max_rejection_rate` ends `aborted` the same way, after its accepted rows are committed. When the threshold is set, the `policy` block of its `run.json` also carries `max_rejection_rate`, `rejection_rate` (`rejected_total / rows_total`, `0.0` with no rows) and `max_rejection_rate_exceeded`; without a threshold these keys are absent.
 
-`policy.min_rows` is checked the same way, after the commit, against `results.rows_total`. When it is set the `policy` block carries `min_rows` and `min_rows_violated`: `true` below the threshold, `false` at or above it, `null` when every file of the run is `skipped` (nothing to check). A violation at `abort` ends the entity `aborted` (exit `2`); at `warn` it ends `success_with_warnings`, and so does the run, while `results.warnings_total` is unchanged. Without `min_rows` these keys are absent.
+An `overwrite` that accepts no row, rejects at least one row or file and finds rows in the accepted output keeps that output, and the entity ends `aborted` ([Write modes](../concepts/write-modes.md#an-overwrite-that-accepts-no-row)). Its files stay `rejected`, the `mismatch.warning` of each rejected file says that the output was not overwritten (it counts as one warning), and in `accepted_output` `files_written` is `0` and `total_bytes_written` is `null`. A `log` event with `code: "run_aborted"` carries the same message.
+
+`policy.min_rows` is checked the same way as the rejection rate, after the commit, against `results.rows_total`. When it is set the `policy` block carries `min_rows` and `min_rows_violated`: `true` below the threshold, `false` at or above it, `null` when every file of the run is `skipped` (nothing to check). A violation at `abort` ends the entity `aborted` (exit `2`); at `warn` it ends `success_with_warnings`, and so does the run, while `results.warnings_total` is unchanged. Without `min_rows` these keys are absent.
 
 ### Run failure (`run.failure.json`)
 

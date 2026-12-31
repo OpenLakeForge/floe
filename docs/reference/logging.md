@@ -37,7 +37,7 @@ The final line on stdout is always the `run_finished` event.
 Cumulative wall-clock milliseconds per phase of one entity, summed over its files; the boundaries are in [report.md](report.md#timings_ms-entity-report). The phases overlap (reading, validating and the accepted write interleave chunk by chunk, and downloads run ahead), so `download_wait_ms` is only the time spent waiting, and the sum is not the entity's elapsed time. `null` means the phase did not run; `0` means it ran in under a millisecond. The Iceberg commit is part of `accepted_write_ms`.
 - `log`: structured warning/error line (`log_level`, `code`, `message`, optional `entity`, optional `input`, `ts_ms`)
   - `error_code` (optional): the typed `code` of the error behind the failure-report log; absent when the error has none. `code` stays `run_failure_report`.
-  - `code` is `null` or a stable snake_case tag. Today: `heartbeat_failed` (warn): renewing the incremental claims failed; the run continues and the next beat retries, but the claims expire after an hour without a successful renewal.
+  - `code` is `null` or a stable snake_case tag. Today: `heartbeat_failed` (warn): renewing the incremental claims failed; the run continues and the next beat retries, but the claims expire after an hour without a successful renewal. `run_aborted` (warn): an `overwrite` accepted no row and kept the existing output, so the entity ends `aborted`.
 
 ### `--log-format off` (default)
 

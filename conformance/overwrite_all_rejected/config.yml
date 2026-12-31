@@ -1,0 +1,26 @@
+version: "0.3"
+domains:
+  - name: spike
+entities:
+  - name: orders
+    domain: spike
+    source:
+      format: csv
+      path: "./in"
+      options: { header: true, separator: "," }
+    sink:
+      write_mode: overwrite
+      accepted:
+        format: parquet
+        path: "./out/accepted/orders"
+      rejected:
+        format: csv
+        path: "./out/rejected/orders"
+    policy:
+      severity: reject
+    schema:
+      columns:
+        - { name: order_id, type: int64, nullable: false }
+        - { name: amount, type: float64 }
+report:
+  path: "./report"

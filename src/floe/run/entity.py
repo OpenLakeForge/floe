@@ -192,7 +192,7 @@ class _Batch:
     # the snapshot's fingerprint names only the files it holds in full, never an aborted batch
     complete: list[InputFile] = field(default_factory=list[InputFile])
     failure: Exception | None = None  # the error raised while a file was read
-    aborted_empty: bool = False  # aborted before a row was accepted: nothing is written
+    aborted_empty: bool = False  # aborted with no accepted row: nothing is written
 
 
 def _accepted_frames(batch: _Batch, inc: Incremental, emit: Emitter) -> Generator[pl.DataFrame]:
@@ -285,6 +285,23 @@ def _accepted_frames(batch: _Batch, inc: Incremental, emit: Emitter) -> Generato
         raise
 
 
+def _keep_output(batch: _Batch, inc: Incremental, emit: Emitter) -> bool:
+    """Whether an overwrite with no accepted row leaves the output as it is: a row or file was rejected, and the output
+    holds rows. The inputs then stay unarchived and unclaimed for a retry; the report and a `log` event say why."""
+    rejected = [r for r in batch.files if r["status"] == "rejected"]
+    if not rejected or not batch.out.holds_rows():
+        return False
+    name = batch.run.plan.entity.name
+    why = f"entity.name={name} no row was accepted and the accepted output holds rows: it was not overwritten, and the inputs are left for a retry"
+    for r in rejected:
+        r["mismatch"]["warning"] = why
+        r["validation"]["warnings"] += 1
+    emit("log", log_level="warn", code="run_aborted", message=why, entity=name, input=None)
+    inc.kept = True
+    batch.run.progress.to_archive.clear()
+    return True
+
+
 def _commit(batch: _Batch, inc: Incremental, emit: Emitter) -> Written:
     """Write and commit the accepted rows of the files, read as the sink pulls them."""
     plan, progress, entity = batch.run.plan, batch.run.progress, batch.run.plan.entity
@@ -299,7 +316,10 @@ def _commit(batch: _Batch, inc: Incremental, emit: Emitter) -> Written:
             if frame.height:
                 break
         # an aborted run that accepted no rows leaves the existing output as it is
-        batch.aborted_empty = not (peeked and peeked[-1].height) and any(r["status"] == "aborted" for r in files)
+        empty_run = not (peeked and peeked[-1].height)
+        batch.aborted_empty = empty_run and any(r["status"] == "aborted" for r in files)
+        if empty_run and not batch.aborted_empty and entity.sink.write_mode == "overwrite":
+            batch.aborted_empty = _keep_output(batch, inc, emit)
         if pending and (peeked or entity.sink.write_mode == "overwrite") and not batch.aborted_empty:
             frames = chain(
                 _drain(peeked) if peeked else [output(plan, empty)],  # nothing is written when every input was skipped
