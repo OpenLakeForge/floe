@@ -8,8 +8,8 @@ contract and run `floe validate`. Then:
 
 | `sink.write_mode` | With `incremental_mode: file` | Result |
 | --- | --- | --- |
-| `append` with a unique or primary key | `floe state forget` the file, then `floe run` | Only the repaired rows are added. The file's other rows are rejected as duplicates (`unique`). |
-| `append` without a key | `floe run --full-refresh`, or a [repair file](#load-only-the-rejected-rows) | The output is rebuilt from every source file. `floe state forget` would add the accepted rows a second time. |
+| `append` with a unique or primary key that is never null and rejects duplicates | `floe state forget` the file, then `floe run` | Only the repaired rows are added. The file's other rows are rejected as duplicates (`unique`). |
+| `append` without such a key | `floe run --full-refresh`, or a [repair file](#load-only-the-rejected-rows) | The output is rebuilt from every source file. `floe state forget` would add the accepted rows a second time. |
 | `overwrite` | `floe state forget` **every** file of the last run, then `floe run` | The output holds only the files this run reads. |
 | `merge_scd1`, `merge_scd2` | `floe state forget` the file **and every newer file** in one command, then `floe run` | The repaired rows are merged, and newer values stay. |
 
@@ -42,9 +42,15 @@ With another `incremental_mode` there is no state to forget:
 
 ## Load only the rejected rows
 
-With `incremental_mode: file` or `archive`, copy the rejected rows from the original file to a new file in the source
-folder, and run. Floe treats it as any other new file, so running again does not add the rows twice. Take the rows from
-the original file, not from the rejected output, where personal data is masked. For CSV files on a local disk:
+For `append` and the merges, with `incremental_mode: file` or `archive`: copy the rejected rows from the original file to
+a new file that the entity's `source.path` and `glob` match, and run. Floe treats it as any other new file, so running
+again does not add the rows twice. Take the rows from the original file, not from the rejected output, where personal
+data is masked.
+
+- Not for `overwrite`: the output would hold only the repaired rows.
+- Not for a `source.path` that names one file: Floe never reads the new one.
+
+For CSV files with a header row, on a local disk (without a header row, this script picks the wrong rows):
 
 ```python
 import glob
@@ -55,7 +61,8 @@ SOURCE, REPAIR = "in/orders_001.csv", "in/orders_001_repair.csv"
 SEPARATOR = ";"  # source.options.separator
 RUN_ID, URI = "<run_id>", "<input_file>"  # from the run report
 
-parts = [pl.read_csv(p, infer_schema=False) for p in glob.glob("out/rejected/orders/part-*.csv")]
+COLUMNS = ["__floe_row_index", "__floe_run_id", "__floe_source_uri"]
+parts = [pl.read_csv(p, columns=COLUMNS, infer_schema=False) for p in glob.glob("out/rejected/orders/part-*.csv")]
 rejected = pl.concat(parts).filter(pl.col("__floe_run_id") == RUN_ID, pl.col("__floe_source_uri") == URI)
 index = rejected["__floe_row_index"].cast(pl.UInt32)
 rows = pl.read_csv(SOURCE, separator=SEPARATOR, infer_schema=False).with_row_index("__row")
@@ -67,4 +74,5 @@ rows.filter(pl.col("__row").is_in(index.implode())).drop("__row").write_csv(REPA
   `--full-refresh` would read its rows twice, once from each file.
 - With a merge, a repaired row replaces the current row of its key. Leave out the keys that a newer file has updated.
 
-If the rows have a natural key, declare it in `schema.unique_keys`: the next repair is then the first line of the table.
+If the rows have a natural key that is never null, declare it in `schema.unique_keys`: the next repair
+is then the first line of the table.

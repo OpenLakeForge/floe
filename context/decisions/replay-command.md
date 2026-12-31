@@ -16,9 +16,9 @@ possible. A repair file, written with a few lines of Polars, covers it. By the e
 needs more than 500 lines in about five PRs, and a new durable record of accepted rows for Parquet, Delta and Iceberg.
 No user has asked for it.
 
-**What would change it.** One real pipeline that has all three: an `append` output with no usable key, a full refresh that
-is too expensive or impossible (older source files are gone), and repairs often enough that a person should not do them. The
-first step would then be a command that only **writes the repair file** (the selection of #1927), not one that writes to
+**What would change it.** One real pipeline that has all three: an `append` output with no usable key (one that is never
+null), a full refresh that is too expensive or impossible (older source files are gone), and repairs often enough that a
+person should not do them. The first step would then be a command that only **writes the repair file** (the selection of #1927), not one that writes to
 the output. See [If this is reopened](#if-this-is-reopened).
 
 ## What was run
@@ -31,7 +31,7 @@ merges ran the real DuckDB `MERGE` on the in-process REST catalog of the unit te
 
 | Write mode | Forgotten | Accepted rows, before → after | Right? |
 |---|---|---|---|
-| `append`, unique key (Parquet, Delta) | a | 3 → 4 | Yes. Ids 1 and 3 are rejected again, as `unique`. |
+| `append`, unique key (Parquet, Delta) | a | 3 → 4 | Yes, if the key is never null and rejects duplicates. Ids 1 and 3 are rejected again, as `unique`. An accepted row with a null key was added twice. |
 | `append`, no key (Parquet, Delta) | a | 4 → 7 | **No.** Ids 1 and 3 are there twice. `--full-refresh` gives the right 5. |
 | `overwrite` (Parquet, Delta) | a | 2 → 3 | **No.** The older `a.csv` replaces the newer `b.csv`. |
 | `overwrite`, a and b loaded in one run | a, then a and b | 4 → 3 → 5 | Only when every file of the last run is forgotten. |
@@ -60,7 +60,8 @@ The rejected rows, copied from the original file by `__floe_row_index` into a ne
 `append` without a key (Parquet and Delta, `file` and `archive`) and for both merges, and touched no other row. It also
 worked for a PII entity, for two identical rejected rows, and for a second repair after another contract fix. Running
 again adds nothing, because the file has its own entry in the state. Left in the source, its rows are doubled by a later
-`--full-refresh`.
+`--full-refresh`. It does not suit `overwrite`, where the output then held only the repaired row, or a `source.path` or
+glob that does not match the new file, which is then never read.
 
 ## Where the issue was wrong or incomplete
 
