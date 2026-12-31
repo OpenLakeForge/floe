@@ -69,9 +69,10 @@ rows = pl.read_csv(SOURCE, separator=SEPARATOR, infer_schema=False).with_row_ind
 rows.filter(pl.col("__row").is_in(index.implode())).drop("__row").write_csv(REPAIR, separator=SEPARATOR)
 ```
 
-- If some rows are rejected again, start the next repair from the repair file, not from the first file.
-- After a successful run, delete the repair file from the source or the archive. It holds unmasked values, and a later
-  `--full-refresh` would read its rows twice, once from each file.
+- If some rows are rejected again, start the next repair from the repair file, not from the first file: their row numbers
+  are those of the repair file. The run still exits `0`, so check its rejected count.
+- Delete the repair file from the source or the archive once none of its rows is rejected, or once the next repair file
+  is written. It holds unmasked values, and a later `--full-refresh` would read its rows twice, once from each file.
 - With a merge, a repaired row replaces the current row of its key. Leave out the keys that a newer file has updated.
 
 If the rows have a natural key that is never null, declare it in `schema.unique_keys`: the next repair
