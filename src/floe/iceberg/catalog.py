@@ -276,7 +276,8 @@ def _duckdb_setup(definition: CatalogDefinition, storage: StorageDefinition | No
         )
         statements.append(f"CREATE SECRET (TYPE azure, {_sql_options(azure)})")
     if storage is not None and storage.type == "s3":
-        s3 = {"PROVIDER": "credential_chain"}
+        # without REFRESH, DuckDB keeps the first key of the chain for the whole connection
+        s3 = {"PROVIDER": "credential_chain", "REFRESH": "auto"}
         if storage.region is not None:
             s3["REGION"] = storage.region
         if storage.endpoint is not None:
