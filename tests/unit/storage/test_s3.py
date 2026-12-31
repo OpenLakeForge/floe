@@ -290,7 +290,8 @@ def test_1923_a_lost_race_and_a_missing_key_are_not_errors(refusing: _Refusing) 
         (aws.RefreshWithMFAUnsupportedError(), "storage_access_denied"),
         (aws.TokenRetrievalError(provider="p", error_msg="m"), "storage_access_denied"),
         (aws.UnauthorizedSSOTokenError(), "storage_access_denied"),
-        (aws.LoginRefreshRequired(), "storage_access_denied"),
+        # newer than the oldest boto3 Floe accepts
+        *([(aws.LoginRefreshRequired(), "storage_access_denied")] if hasattr(aws, "LoginRefreshRequired") else []),
         (aws.ReadTimeoutError(endpoint_url="http://x"), "storage_error"),
         (aws.EndpointConnectionError(endpoint_url="http://x"), "storage_error"),
     ],
@@ -302,7 +303,7 @@ def test_1923_the_code_of_a_botocore_error(refusing: _Refusing, error: Exception
     def fail(**_: object) -> None:
         raise error
 
-    client._client.meta.events.register("before-send.s3", fail)  # pyright: ignore[reportPrivateUsage, reportUnknownMemberType]
+    client._client.meta.events.register("before-send.s3", fail)  # pyright: ignore[reportPrivateUsage, reportUnknownMemberType]  # hooks are only on the wrapped client; stubs leave `register` untyped
     assert _failure(lambda: client.read("s3://b/k")).code == want
 
 
