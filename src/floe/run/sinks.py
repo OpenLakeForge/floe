@@ -261,16 +261,20 @@ class DeltaSink(AcceptedSink):
         return self.inc.skip_committed(partial(committed, self._table), pending, emit)
 
     def has_rows(self) -> bool:
-        from deltalake.exceptions import DeltaError
-
         from floe.delta.sink import existing_table
-        from floe.delta.write import named
+        from floe.delta.write import without_token
 
         table = existing_table(self.run.plan.entity, self.run.base, self.run.accepted)
+        if table is None:
+            return False
         try:
-            return table is not None and table.count() > 0
-        except (DeltaError, OSError) as err:
-            raise named(f"entity.name={self.run.plan.entity.name}", self.run.base, err) from err
+            # count() skips files without stats. A zero-column scan checks row counts without reading values.
+            return table.count() > 0 or any(batch.num_rows for batch in table.scan(columns=[]))
+        except Exception as err:  # arro3 raises plain Exception when a scan cannot read a file
+            raise FloeRunError(
+                f"entity.name={self.run.plan.entity.name} cannot inspect accepted Delta output: {without_token(err)}",
+                code="run_invalid_input",
+            ) from err
 
     def save_keys(self, directory: Path) -> None:
         if self._table is not None:
