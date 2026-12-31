@@ -97,6 +97,23 @@ def test_a_run_from_the_generated_manifest_matches_the_config_run(
     assert actual == expected
 
 
+def test_1920_a_manifest_run_keeps_the_output_when_an_overwrite_rejects_every_row(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    work = copy_case("mismatch_reject_file", tmp_path / "w")
+    monkeypatch.chdir(work)
+    assert floe(monkeypatch, "manifest", "generate", "-c", "config.yml", "-o", "m.json") == 0
+    orders = work / "in/orders.csv"
+    renamed = orders.read_text()  # without the column `gone`
+    orders.write_text("id,name,gone\n7,g,x\n")
+    assert floe(monkeypatch, "run", "--manifest", "m.json", "--run-id", "r1") == 0
+    orders.write_text(renamed)
+    assert floe(monkeypatch, "run", "--manifest", "m.json", "--run-id", "r2") == 2
+    (summary,) = work.glob("report/**/run_r2/run.summary.json")
+    assert json.loads(summary.read_text())["entities"][0]["status"] == "aborted"
+    assert pl.read_parquet(work / "out/accepted/orders")["id"].to_list() == [7]
+
+
 def test_1188_entity_metadata_and_formatter_survive_the_manifest(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

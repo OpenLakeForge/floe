@@ -100,6 +100,22 @@ def test_a_file_outside_the_pattern_fails_the_run_before_any_entity_starts(tmp_p
     assert "run_started" in events and "entity_started" not in events
 
 
+@pytest.mark.parametrize("mode", ["archive", "file"])
+def test_1920_a_partitioned_overwrite_that_keeps_the_output_leaves_its_files_for_a_retry(
+    tmp_path: Path, mode: str
+) -> None:
+    args = f"incremental_mode: {mode}", "archive: {path: ./arch}" if mode == "archive" else ""
+    put(tmp_path, "2026/10/24/a1b2/x.csv", "id\n1\n", 100)
+    go(tmp_path, *args)
+    put(tmp_path, "2026/10/25/c3d4/y.csv", "id\nx\n", 200)
+    put(tmp_path, "2026/10/26/e5f6/z.csv", "id\ny\n", 300)
+    assert go(tmp_path, *args).summary["run"]["status"] == "aborted"
+    assert pl.read_parquet(tmp_path / "out/accepted")["id"].to_list() == [1]
+    put(tmp_path, "2026/10/25/c3d4/y.csv", "id\n2\n", 400)
+    assert go(tmp_path, *args).summary["results"]["files_total"] - (mode == "file") == 2
+    assert pl.read_parquet(tmp_path / "out/accepted")["id"].to_list() == [2]
+
+
 def test_d29_archive_keeps_the_partition_path_so_a_full_refresh_rederives_the_date(tmp_path: Path) -> None:
     put(tmp_path, "2026/10/24/a1b2/x.csv", "id\n1\n", 100)
     archive = "archive: {path: ./arch}"

@@ -60,9 +60,12 @@ def run_outcome(file_statuses: Sequence[str], warnings: int = 0) -> tuple[str, i
 
 def entity_outcome(report: dict[str, Any]) -> tuple[str, int]:
     """`run_outcome` of one entity report; a rejection rate over `policy.max_rejection_rate` aborts it, as does a
-    `policy.min_rows` violation at abort (at warn it only warns)."""
+    `policy.min_rows` violation at abort (at warn it only warns), and an overwrite that kept the existing output."""
     statuses = [f["status"] for f in report["files"]]
-    policy = report["policy"]
+    policy, accepted = report["policy"], report["accepted_output"]
+    # an overwrite that read a file always writes, and so has byte metrics, unless it kept the output
+    if "rejected" in statuses and accepted["write_mode"] == "overwrite" and accepted["total_bytes_written"] is None:
+        statuses.append("aborted")
     if policy.get("max_rejection_rate_exceeded"):
         statuses.append("aborted")
     if policy.get("min_rows_violated"):

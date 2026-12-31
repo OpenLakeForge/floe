@@ -98,6 +98,10 @@ class AcceptedSink(Protocol):
         """Append: write the unique-key columns of the existing rows to `directory` as Parquet; no file when it holds none."""
         ...
 
+    def holds_rows(self) -> bool:
+        """Overwrite: whether the output it would replace holds a row."""
+        ...
+
     def write(self, frames: Iterator[pl.DataFrame], pending: list[InputFile], complete: list[InputFile]) -> Written:
         """Write and commit `frames` (at least one), the rows of `pending`; `complete`, the inputs read in full, fills up as they are pulled."""
         ...
@@ -167,28 +171,37 @@ class ParquetSink(AcceptedSink):
         ]
         return self.inc.settle(done, emit)
 
+    def _scan(self, uri: str) -> pl.LazyFrame:
+        """One existing part."""
+        client = self.run.accepted_client
+        # ponytail: GCS and ADLS download the whole part: the Polars reader would need their credentials passed on
+        if isinstance(client, (LocalClient, S3Client)):  # `glob=False`: a path may hold a `*` or a `[`
+            options = client.scan_options() if isinstance(client, S3Client) else None
+            return pl.scan_parquet(uri.removeprefix("local://"), storage_options=options, glob=False)
+        body = client.read(uri)
+        return pl.scan_parquet(io.BytesIO(body.body if body else b""))
+
+    def holds_rows(self) -> bool:
+        try:
+            return any(self._scan(uri).select(pl.len()).collect().item() for uri in self._parts)
+        except (pl.exceptions.PolarsError, OSError) as err:
+            raise FloeRunError(
+                f"entity.name={self.run.plan.entity.name} cannot count the rows of the accepted output at {self.run.base}: {err}",
+                code="run_invalid_input",
+            ) from err
+
     def save_keys(self, directory: Path) -> None:
         plan = self.run.plan
         # the sink holds output names
         columns = sorted({plan.out_map.get(n, n) for k in self.run.progress.tracker.keys for n in k})
-        client = self.run.accepted_client
-        options = client.scan_options() if isinstance(client, S3Client) else None
-        # ponytail: GCS and ADLS download the whole part: the Polars reader would need their credentials passed on
-        in_place = isinstance(client, (LocalClient, S3Client))
 
         def save(i: int, uri: str) -> None:
-            part = uri.removeprefix("local://")
             try:
-                if in_place:  # `glob=False`: a path may hold a `*` or a `[`
-                    keys = pl.scan_parquet(part, storage_options=options, glob=False)
-                else:
-                    body = client.read(uri)
-                    keys = pl.scan_parquet(io.BytesIO(body.body if body else b""))
                 # by_name: a column named like a pattern (`*`, `^...$`) is selected literally
-                keys.select(cs.by_name(columns)).sink_parquet(directory / f"{i}.parquet")
+                self._scan(uri).select(cs.by_name(columns)).sink_parquet(directory / f"{i}.parquet")
             except (pl.exceptions.PolarsError, OSError) as err:
                 raise FloeRunError(
-                    f"entity.name={plan.entity.name} cannot seed unique keys from {part}: {err}",
+                    f"entity.name={plan.entity.name} cannot seed unique keys from {uri.removeprefix('local://')}: {err}",
                     code="run_invalid_input",
                 ) from err
 
@@ -254,6 +267,11 @@ class DeltaSink(AcceptedSink):
 
             keys = self.run.progress.tracker.keys
             cache_table_keys(self._table, keys, self.run.plan.out_map, directory / "table.parquet")
+
+    def holds_rows(self) -> bool:
+        from floe.delta.sink import holds_rows
+
+        return holds_rows(self.run.plan.entity, self.run.base, self.run.accepted)
 
     def write(self, frames: Iterator[pl.DataFrame], pending: list[InputFile], complete: list[InputFile]) -> Written:
         from floe.delta.sink import write_delta
@@ -326,6 +344,11 @@ class IcebergSink(AcceptedSink):
             from floe.iceberg.unique import cache_table_keys
 
             cache_table_keys(plan.table, self.run.progress.tracker.keys, plan.out_map, directory / "table.parquet")
+
+    def holds_rows(self) -> bool:
+        from floe.iceberg.sink import holds_rows
+
+        return holds_rows(self._target)
 
     def write(self, frames: Iterator[pl.DataFrame], pending: list[InputFile], complete: list[InputFile]) -> Written:
         from floe.iceberg.sink import write_iceberg

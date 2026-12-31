@@ -1,0 +1,117 @@
+{
+  "spec_version": "0.3",
+  "entity": {
+    "name": "spike.orders"
+  },
+  "source": {
+    "format": "csv",
+    "path": "local://<ROOT>/in2",
+    "options": {
+      "encoding": "UTF8",
+      "header": true,
+      "null_values": [
+        ""
+      ],
+      "recursive": false,
+      "separator": ","
+    },
+    "cast_mode": "strict",
+    "read_plan": "raw_and_typed",
+    "resolved_inputs": {
+      "mode": "directory",
+      "file_count": 1,
+      "files": [
+        "local://<ROOT>/in2/orders.csv"
+      ]
+    }
+  },
+  "sink": {
+    "accepted": {
+      "format": "parquet",
+      "path": "local://<ROOT>/out/accepted/orders"
+    },
+    "rejected": {
+      "format": "csv",
+      "path": "local://<ROOT>/out/rejected/orders"
+    },
+    "archive": {
+      "enabled": false
+    }
+  },
+  "policy": {
+    "severity": "reject"
+  },
+  "accepted_output": {
+    "path": "local://<ROOT>/out/accepted/orders",
+    "table_root_uri": "local://<ROOT>/out/accepted/orders",
+    "write_mode": "overwrite",
+    "accepted_rows": 0,
+    "files_written": 0,
+    "parts_written": 0,
+    "total_bytes_written": null,
+    "avg_file_size_mb": null,
+    "small_files_count": null
+  },
+  "schema_evolution": {
+    "enabled": false,
+    "mode": "strict",
+    "applied": false,
+    "incompatible_changes_detected": false
+  },
+  "results": {
+    "files_total": 1,
+    "files_skipped": 0,
+    "rows_total": 3,
+    "accepted_total": 0,
+    "rejected_total": 3,
+    "warnings_total": 1,
+    "errors_total": 3
+  },
+  "files": [
+    {
+      "input_file": "local://<ROOT>/in2/orders.csv",
+      "status": "rejected",
+      "row_count": 3,
+      "accepted_count": 0,
+      "rejected_count": 3,
+      "mismatch": {
+        "declared_columns_count": 2,
+        "input_columns_count": 2,
+        "missing_columns": [
+          "order_id"
+        ],
+        "extra_columns": [
+          "id"
+        ],
+        "mismatch_action": "filled_nulls",
+        "warning": "entity.name=orders no row was accepted and the accepted output holds rows: it was not overwritten, and the inputs are left for a retry"
+      },
+      "output": {
+        "accepted_path": null,
+        "rejected_path": "<ROOT>/out/rejected/orders/part-<uuid>.csv",
+        "errors_path": null,
+        "archived_path": null
+      },
+      "validation": {
+        "errors": 3,
+        "warnings": 1,
+        "rules": [
+          {
+            "rule": "not_null",
+            "severity": "reject",
+            "violations": 3,
+            "columns": [
+              {
+                "column": "order_id",
+                "violations": 3
+              }
+            ]
+          }
+        ]
+      },
+      "input_size": 22,
+      "input_mtime": "<volatile>"
+    }
+  ],
+  "timings_ms": "<volatile>"
+}

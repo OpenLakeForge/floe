@@ -107,6 +107,15 @@ def existing_table(target: IcebergTarget) -> Table | None:
             return None
 
 
+def holds_rows(target: IcebergTarget) -> bool:
+    """From the manifests; only a data file with position deletes (after a merge) is read, one column of it."""
+    table = existing_table(target)
+    if table is None:
+        return False
+    with run_error("iceberg row count failed"):
+        return table.scan(selected_fields=(table.schema().fields[0].name,)).count() > 0
+
+
 def _refuse_nulls(entity: EntityConfig, names: list[str], df: pl.DataFrame) -> pl.DataFrame:
     for name, c in zip(names, entity.schema_.columns, strict=True):
         if c.nullable is False and df[name].null_count():

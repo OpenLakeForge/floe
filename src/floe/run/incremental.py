@@ -189,6 +189,7 @@ class Incremental:
         # the file reports, set once the sink step is done
         self.committed: list[dict[str, Any]] | None = None
         self.writing = False  # the accepted sink write started
+        self.kept = False  # an overwrite accepted no row and kept the existing output
         self.advance: Callable[[EntityState, list[str]], None] | None = None
         self.dated: Callable[[str], date | None] | None = None  # an input's partition date
         # the resolved source root and accepted target
@@ -381,10 +382,11 @@ class Incremental:
 
         An abort still writes the files before it, so it promotes those and releases the rest;
         under `overwrite` it releases them all, as the retry rebuilds the output from every file.
+        So does an overwrite that kept the existing output, a full refresh of any mode included.
         """
         # a file failed unread (`on_changed_file: fail`) holds no claim, so the others still promote
         status, _ = run_outcome([f["status"] for f in files if "skip_reason" not in f])
-        if status == "failed" or (status == "aborted" and self.entity.sink.write_mode == "overwrite"):
+        if status == "failed" or self.kept or (status == "aborted" and self.entity.sink.write_mode == "overwrite"):
             return self.release()
         if claimed := self._end():
             only = {f["input_file"] for f in files if f["status"] != "aborted"} if status == "aborted" else None

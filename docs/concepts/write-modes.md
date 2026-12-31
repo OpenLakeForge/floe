@@ -13,6 +13,19 @@ Supported values:
 Parquet and Delta accepted sinks support `overwrite` and `append` only (see the
 [Delta sink](../sinks/delta.md)). The DuckDB sink was dropped in 0.8 (D1).
 
+## An `overwrite` that accepts no row
+
+When a run accepts no row, rejects at least one row or file, and the accepted output already holds rows, Floe does
+not replace the output. This is what a renamed required column does: every row fails `not_null`. Then:
+
+- the accepted output stays as it was, and the entity ends `aborted` (exit `2`), or `failed` (exit `1`) if a file of the run failed;
+- the rejected rows are written, so you can see the cause;
+- the input files are not archived, and `incremental_mode: file` releases them, so a retry reads them again.
+
+A `--full-refresh` writes as an `overwrite`, so it does the same for an `append` or `merge_scd1` entity, and the incremental state stays
+as it was before the refresh. Retry with `--full-refresh` too: a normal run skips the files it ingested before. The output is still replaced by one without rows when nothing was rejected (a file with a header
+and no rows), or when it held no rows before.
+
 ## Standard Iceberg writes (`append`, `overwrite`)
 
 Each entity's accepted rows land in one Iceberg catalog commit.

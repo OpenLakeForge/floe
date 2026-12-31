@@ -105,10 +105,11 @@ Totals: files=1 rows=5 accepted=0 rejected=5
 Overall: rejected (exit_code=0)
 ```
 
-> **A real run here would empty the accepted customers and still exit `0`.** Every row is rejected, and `overwrite`
-> replaces the output with nothing. So run `contract diff` before `floe run` and stop when it fails. Or set
+> **With Floe 1.9.1, a real run here would empty the accepted customers and still exit `0`.** Every row is rejected, and
+> `overwrite` replaces the output with nothing. So run `contract diff` before `floe run` and stop when it fails. Or set
 > `not_null: abort` in the `rule_severity` of the `email` column: the run then exits `2` and the accepted output stays.
-> See [Checks and severity](../concepts/checks.md).
+> See [Checks and severity](../concepts/checks.md). Later versions do that
+> [without the setting](../concepts/write-modes.md#an-overwrite-that-accepts-no-row), but only when no row is accepted.
 
 Rename the column back to `EMAIL` and run `contract diff` again. It exits `0`:
 

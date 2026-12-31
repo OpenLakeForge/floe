@@ -15,10 +15,11 @@ from floe.errors import FloeConfigError, FloeRunError
 from floe.read import json as json_module
 from floe.read.csv import read_csv
 from floe.read.xml import read_xml
+from floe.report.summary import entity_outcome
 from floe.run import file as file_module
 from floe.run import sources as sources_module
 from floe.run.entity import run_entity
-from floe.run.events import NO_EVENTS
+from floe.run.events import NO_EVENTS, Emitter
 from floe.storage.local import LocalClient
 
 CONFIG = """\
@@ -1103,3 +1104,81 @@ def test_an_abort_after_a_file_with_no_rows_keeps_the_previous_output(
     result = run_entity(entity, tmp_path, "0.3")
     assert result.aborted and result.report["files"][-1]["status"] == "aborted"
     assert accepted(tmp_path).height == 2
+
+
+@pytest.mark.parametrize("fmt", ["parquet", "delta"])
+@pytest.mark.parametrize("mismatch", ["", "mismatch: {missing_columns: reject_file}"])
+def test_1920_an_overwrite_that_rejects_every_row_keeps_the_previous_output(
+    tmp_path: Path, fmt: str, mismatch: str
+) -> None:
+    """The producer renames a required column: yesterday's rows stay, and the run says why it aborted."""
+    (tmp_path / "in").mkdir()
+    config = tmp_path / "config.yml"
+    config.write_text(CONFIG.format(severity="reject", mismatch=mismatch).replace("format: parquet", f"format: {fmt}"))
+    entity = parse_config(config).entities[0]
+    (tmp_path / "in" / "orders.csv").write_text("id,name\n1,a\n2,b\n")
+    assert not run_entity(entity, tmp_path, "0.3").aborted
+
+    (tmp_path / "in" / "orders.csv").write_text("order_id,name\n1,a\n2,b\n3,c\n")
+    events: list[dict[str, Any]] = []
+    result = run_entity(entity, tmp_path, "0.3", emit=Emitter(events.append, "r2"))
+    kept = pl.read_parquet(tmp_path / "out/accepted") if fmt == "parquet" else pl.read_delta(tmp_path / "out/accepted")
+    assert sorted(kept["id"].to_list()) == [1, 2]
+    assert result.aborted and entity_outcome(result.report) == ("aborted", 2)
+    assert list((tmp_path / "out/rejected").glob("*.csv"))
+    (file,) = result.report["files"]
+    why = (
+        "entity.name=orders no row was accepted and the accepted output holds rows: "
+        "it was not overwritten, and the inputs are left for a retry"
+    )
+    assert (file["status"], file["mismatch"]["warning"]) == ("rejected", why)
+    assert result.report["accepted_output"]["files_written"] == 0
+    assert [(e["code"], e["message"]) for e in events if e["event"] == "log"] == [("run_aborted", why)]
+
+
+def test_1920_the_warning_of_a_kept_output_does_not_replace_the_one_of_the_mismatch(tmp_path: Path) -> None:
+    run(tmp_path, "reject", "id,name\n1,a\n")
+    config = tmp_path / "config.yml"
+    mismatch = "mismatch: {missing_columns: reject_file}"
+    text = CONFIG.format(severity="reject, rule_severity: {schema_mismatch: warn}", mismatch=mismatch)
+    config.write_text(text)
+    (tmp_path / "in" / "orders.csv").write_text("order_id,name\n1,a\n")
+    (file,) = run_entity(parse_config(config).entities[0], tmp_path, "0.3").report["files"]
+    first, second = file["mismatch"]["warning"].split("; entity.name=orders ")
+    assert "requested reject_file" in first and "it was not overwritten" in second
+    assert file["validation"]["warnings"] == 2
+
+
+@pytest.mark.parametrize("fmt", ["parquet", "delta"])
+def test_1920_an_overwrite_that_rejects_every_row_still_writes_over_an_output_without_rows(
+    tmp_path: Path, fmt: str
+) -> None:
+    config = CONFIG.format(severity="reject", mismatch="").replace("format: parquet", f"format: {fmt}")
+    (tmp_path / "in").mkdir()
+    (tmp_path / "in" / "orders.csv").write_text("id,name\nx,a\n")
+    (tmp_path / "config.yml").write_text(config)
+    entity = parse_config(tmp_path / "config.yml").entities[0]
+    for _ in range(2):  # no output, then an empty one
+        assert entity_outcome(run_entity(entity, tmp_path, "0.3").report) == ("rejected", 0)
+
+
+def test_1920_an_overwrite_with_no_rows_and_no_rejects_still_empties_the_output(tmp_path: Path) -> None:
+    run(tmp_path, "reject", "id,name\n1,a\n")
+    (tmp_path / "in" / "orders.csv").write_text("id,name\n")
+    entity = parse_config(tmp_path / "config.yml").entities[0]
+    assert entity_outcome(run_entity(entity, tmp_path, "0.3").report) == ("success", 0)
+    assert accepted(tmp_path).height == 0
+
+
+def test_1920_an_existing_part_that_cannot_be_read_fails_the_run_and_stays(tmp_path: Path) -> None:
+    run(tmp_path, "reject", "id,name\n1,a\n")
+    (part,) = (tmp_path / "out" / "accepted").iterdir()
+    part.write_bytes(b"not parquet")
+    (tmp_path / "in" / "orders.csv").write_text("id,name\nx,a\n")
+    entity = parse_config(tmp_path / "config.yml").entities[0]
+    with pytest.raises(
+        FloeRunError, match="^entity.name=orders cannot count the rows of the accepted output at "
+    ) as err:
+        run_entity(entity, tmp_path, "0.3")
+    assert err.value.code == "run_invalid_input"
+    assert part.read_bytes() == b"not parquet"

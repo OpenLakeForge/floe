@@ -256,6 +256,53 @@ def test_glob_with_a_parent_directory_component_resolves(tmp_path: Path) -> None
     assert go(entity, tmp_path, "r1").report["results"]["files_total"] == 1
 
 
+def test_1920_a_kept_output_releases_the_claims_so_a_retry_reads_the_files_again(tmp_path: Path) -> None:
+    entity = setup(tmp_path)
+    go(entity, tmp_path, "r1")
+    before = state(tmp_path)["files"]
+    (tmp_path / "in/next.csv").write_text("id\nx\n")
+    assert go(entity, tmp_path, "r2").aborted
+    assert (state(tmp_path)["files"], state(tmp_path)["claims"]) == (before, {})
+    (tmp_path / "in/next.csv").write_text("id\n3\n")
+    assert go(entity, tmp_path, "r3").report["results"]["accepted_total"] == 1
+    assert pl.read_parquet(tmp_path / "out/accepted")["id"].to_list() == [3]
+
+
+def test_1920_a_kept_output_leaves_the_inputs_unarchived(tmp_path: Path) -> None:
+    setup(tmp_path, mode="archive")
+    config = tmp_path / "config.yml"
+    config.write_text(config.read_text().replace("      rejected:", "      archive: {path: ./arch}\n      rejected:"))
+    entity = parse_config(config).entities[0]
+    go(entity, tmp_path, "r1")
+    archived = sorted((tmp_path / "arch").rglob("*.csv"))
+    (tmp_path / "in/orders.csv").write_text("id\nx\n")
+    result = go(entity, tmp_path, "r2")
+    assert result.aborted and result.report["files"][0]["output"]["archived_path"] is None
+    assert (tmp_path / "in/orders.csv").exists()
+    assert sorted((tmp_path / "arch").rglob("*.csv")) == archived
+
+
+def test_1920_a_full_refresh_of_an_append_that_accepts_no_row_restores_the_state(tmp_path: Path) -> None:
+    """The refresh writes as an overwrite: it keeps the table, the ingested files and a dead run's claim it replaced."""
+    setup(tmp_path)
+    config = tmp_path / "config.yml"
+    config.write_text(config.read_text().replace("    sink:", "    sink:\n      write_mode: append"))
+    run(config, parse_config(config))
+    path = tmp_path / "in/.floe/state/d/orders/state.json"
+    before = state(tmp_path)
+    dead = {"run_id": "dead", "acquired_at": "2026-01-01T00:00:00Z", "expires_at": "2026-01-01T01:00:00Z"}
+    before["claims"] = {f"local://{tmp_path / 'in/next.csv'}": dead}
+    path.write_text(json.dumps(before))
+    for name in ("orders.csv", "next.csv"):
+        (tmp_path / "in" / name).write_text("id\nx\n")
+    out = run(config, parse_config(config), full_refresh=True).summary
+    assert (out["run"]["status"], out["run"]["exit_code"]) == ("aborted", 2)
+    assert pl.read_parquet(tmp_path / "out/accepted")["id"].to_list() == [1, 2]
+    after = state(tmp_path)
+    assert after["files"] == before["files"]
+    assert {u: c["run_id"] for u, c in after["claims"].items()} == {u: "dead" for u in before["claims"]}
+
+
 @pytest.mark.parametrize(("mode", "moved"), [("archive", True), ("none", True), ("file", False)])
 def test_archive_follows_rust_archive_enabled(tmp_path: Path, mode: str, moved: bool) -> None:
     """Only `archive`, or `none` with `sink.archive`, moves the source (Rust `archive_enabled()`)."""

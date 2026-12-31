@@ -54,6 +54,12 @@ def existing_table(entity: EntityConfig, uri: str, storage: StorageDefinition | 
         raise named(f"entity.name={entity.name}", uri, err) from err
 
 
+def holds_rows(entity: EntityConfig, uri: str, storage: StorageDefinition | None) -> bool:
+    """From the log; a file without statistics (`num_records` None) counts as holding rows."""
+    table = existing_table(entity, uri, storage)
+    return table is not None and any(n != 0 for n in table.get_add_actions().column("num_records").to_pylist())
+
+
 def write_delta(
     entity: EntityConfig,
     uri: str,
