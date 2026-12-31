@@ -21,7 +21,7 @@ from floe.config.parse import parse_config
 from floe.config.storage import StorageDefinition
 from floe.config.types import EntityConfig
 from floe.delta.sink import existing_table, storage_options, write_delta
-from floe.errors import FloeRunError
+from floe.errors import FloeRunError, FloeStorageError
 from floe.run.entity import run_entity
 from floe.storage.resolve import clear_storage_clients
 
@@ -355,6 +355,15 @@ def test_a_profile_without_a_token_does_not_send_the_one_of_the_environment(
     assert existing_table(_entity(tmp_path), "s3://b/t", S3.model_copy(update={"endpoint": url})) is None
     assert {key for _, key, _ in asked} == {"KEY"}
     assert not any(token for _, _, token in asked)
+
+
+def test_a_profile_whose_keys_stay_expired_is_access_denied(tmp_path: Path, aws: Path) -> None:
+    out = {"Version": 1, "AccessKeyId": "KEY", "SecretAccessKey": "x", "SessionToken": "TOKEN"}
+    (tmp_path / "out.json").write_text(json.dumps(out | {"Expiration": "2020-01-01T00:00:00Z"}))
+    (aws / "config").write_text(f'[default]\ncredential_process = cat "{tmp_path / "out.json"}"\n')
+    with pytest.raises(FloeStorageError, match="s3 credentials failed: ") as e:
+        storage_options(S3.model_copy(update={"endpoint": "http://localhost:9000"}))
+    assert e.value.code == "storage_access_denied"
 
 
 def test_a_refused_session_token_is_not_in_the_error(

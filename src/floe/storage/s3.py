@@ -139,8 +139,8 @@ class S3Client:
             return {}
         try:
             keys = found.get_frozen_credentials()
-        except (ClientError, BotoCoreError) as e:
-            raise FloeStorageError(f"s3 credentials failed: {e}", code="storage_error") from e
+        except (ClientError, BotoCoreError, RuntimeError) as e:
+            raise _fail("s3 credentials failed", e) from e
         named = {
             "AWS_ACCESS_KEY_ID": keys.access_key,
             "AWS_SECRET_ACCESS_KEY": keys.secret_key,
