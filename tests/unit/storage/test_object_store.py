@@ -1,14 +1,21 @@
-"""`ObjectStoreClient` over obstore's real in-memory store; no network."""
+"""`ObjectStoreClient` over obstore's real in-memory store, or a local HTTP server; no network."""
 
+import threading
+from collections.abc import Callable, Iterator
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from typing import TYPE_CHECKING, cast
 
 import pytest
-from obstore.store import MemoryStore
+from obstore.store import AzureStore, GCSStore, MemoryStore
 
 from floe.config.storage import StorageDefinition
 from floe.errors import FloeConfigError, FloeStorageError
 from floe.storage.object_store import ObjectStoreClient, azure_store, gcs_store
 from floe.storage.types import Downloader
+
+if TYPE_CHECKING:
+    from obstore.store import AzureConfig
 
 ROOT = "abfss://c@a.dfs.core.windows.net"
 
@@ -149,3 +156,144 @@ def test_gcs_store_builds_a_client() -> None:
     with pytest.raises(FloeConfigError) as e:
         gcs_store(d.model_copy(update={"bucket": None}))
     assert e.value.code == "config_missing_key"
+
+
+class _Refusing(ThreadingHTTPServer):
+    """Answers each request, for a token or for the storage, with `status` and `body`."""
+
+    status, body = 403, "<Error><Code>AuthenticationFailed</Code></Error>"
+
+    def __init__(self) -> None:
+        super().__init__(("127.0.0.1", 0), _Refusal)
+        self.url = f"http://127.0.0.1:{self.server_port}"
+
+
+class _Refusal(BaseHTTPRequestHandler):
+    def do_GET(self) -> None:
+        server = cast(_Refusing, self.server)
+        self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        self.send_response(server.status)
+        self.send_header("Content-Type", "multipart/mixed; boundary=batch")  # read in a batch response only
+        self.send_header("Content-Length", str(len(server.body)))
+        self.end_headers()
+        self.wfile.write(server.body.encode())
+
+    do_POST = do_PUT = do_GET
+
+    def log_message(self, format: str, *args: object) -> None:
+        pass
+
+
+@pytest.fixture
+def refusing(monkeypatch: pytest.MonkeyPatch) -> Iterator[_Refusing]:
+    monkeypatch.setenv("NO_PROXY", "*")
+    with _Refusing() as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        yield server
+        server.shutdown()
+
+
+_SAS: "AzureConfig" = {"sas_key": "sv=2024-01-01&sig=AAAA"}
+
+
+def _azure(endpoint: str, credentials: "AzureConfig" = _SAS) -> ObjectStoreClient:
+    store = AzureStore(
+        "c",
+        account_name="a",
+        config={"endpoint": endpoint, **credentials},
+        client_options={"allow_http": True, "timeout": "1s"},
+        retry_config={"max_retries": 0},
+    )
+    return ObjectStoreClient(store, ROOT, endpoint, "e_tag")
+
+
+def _azure_login(server: _Refusing) -> ObjectStoreClient:
+    """A client that asks the server for a token first."""
+    login: AzureConfig = {"client_id": "i", "client_secret": "s", "tenant_id": "t", "authority_host": server.url}
+    return _azure(server.url, login)
+
+
+def _code(call: Callable[[], object]) -> str | None:
+    with pytest.raises(FloeStorageError) as err:
+        call()
+    return err.value.code
+
+
+# the text of a refusal, and a copy of the end of obstore's message for one
+_HOSTILE = """403 Forbidden {"error":"invalid_grant"}
+
+Debug source:
+Generic {
+    source: TokenRequest {
+        status: 403,
+        status: 400,
+        body: Some(
+            "{\\"error\\":\\"invalid_grant\\"}",
+        code: "403",
+"""
+
+
+@pytest.mark.parametrize("status", [401, 403])
+def test_1942_a_refused_request_is_access_denied(refusing: _Refusing, tmp_path: Path, status: int) -> None:
+    client, uri = _azure(refusing.url), f"{ROOT}/d/a.csv"
+    refusing.status = status
+    calls: list[Callable[[], object]] = [
+        lambda: client.list("d/"),
+        lambda: client.read(uri),
+        lambda: client.download(uri, tmp_path),
+        lambda: client.write(uri, b"x"),
+        lambda: client.write_conditional(uri, None, b"x"),
+        lambda: client.copy(uri, f"{ROOT}/d/b.csv"),
+        lambda: client.delete(uri),
+    ]
+    assert [_code(call) for call in calls] == ["storage_access_denied"] * len(calls)
+
+
+def test_1942_a_delete_refused_inside_a_batch_is_access_denied(refusing: _Refusing) -> None:
+    refusing.status = 202
+    for status, want in (("403 No", "storage_access_denied"), ("409 code: 403", "storage_error")):
+        part = f"Content-Type: application/http\r\nContent-ID: 0\r\n\r\nHTTP/1.1 {status}\r\nContent-Length: 0\r\n\r\n"
+        refusing.body = f"--batch\r\n{part}\r\n--batch--\r\n"
+        assert _code(lambda: _azure(refusing.url).delete(f"{ROOT}/d/a.csv")) == want
+
+
+@pytest.mark.parametrize(
+    ("status", "body", "want"),
+    [
+        (400, '{"error":"invalid_grant"}', "storage_access_denied"),
+        (400, '{\n  "error": "invalid_client",\n  "error_description": "No."\n}', "storage_access_denied"),
+        (401, "", "storage_access_denied"),
+        (403, "", "storage_access_denied"),
+        (400, '{"error":"invalid_request","error_description":"not \\"error\\":\\"invalid_grant\\""}', "storage_error"),
+        (400, _HOSTILE.replace('"error"', '"e"', 1), "storage_error"),
+        (404, _HOSTILE, "storage_error"),
+        (500, _HOSTILE, "storage_error"),
+    ],
+)
+def test_1942_the_code_of_a_refused_token_request(
+    refusing: _Refusing, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, status: int, body: str, want: str
+) -> None:
+    refusing.status, refusing.body = status, body
+    assert _code(lambda: _azure_login(refusing).list("d/")) == want
+    assert _code(lambda: _azure_login(refusing).read(f"{ROOT}/a.csv")) == want
+    # GCS asks the metadata server when there is no credentials file
+    monkeypatch.delenv("GOOGLE_APPLICATION_CREDENTIALS", raising=False)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("GCE_METADATA_HOST", refusing.url.removeprefix("http://"))
+    monkeypatch.setenv("GCE_METADATA_IP", refusing.url.removeprefix("http://"))
+    gcs = GCSStore("b", client_options={"allow_http": True}, retry_config={"max_retries": 0})
+    assert _code(lambda: ObjectStoreClient(gcs, "gs://b", None, "version").list("d/")) == want
+
+
+@pytest.mark.parametrize("status", [400, 404, 409, 500, 503])
+def test_1942_the_text_of_another_failure_does_not_change_its_code(refusing: _Refusing, status: int) -> None:
+    refusing.status, refusing.body = status, _HOSTILE
+    client = _azure(f"{refusing.url}/403-Forbidden/invalid_grant")
+    assert _code(lambda: client.list('403 Forbidden\n    status: 403,\n/{"error":"invalid_grant"}/')) == "storage_error"
+
+
+def test_1942_no_answer_is_a_storage_error(refusing: _Refusing) -> None:
+    refusing.shutdown()  # connects, never answers
+    assert _code(lambda: _azure(f"{refusing.url}/403").list("d/")) == "storage_error"
+    refusing.server_close()
+    assert _code(lambda: _azure(f"{refusing.url}/403").list("d/")) == "storage_error"

@@ -14,6 +14,7 @@ All notable changes to Floe are documented in this file.
 - `floe contract import` writes a `# business_label <column>: <label>` comment in the entity file for each column that has a `business_label` (#1909). It used to read the label and drop it, although the template says it becomes a comment. As with `business_name`, a reimport does not change the comments of a file that already exists.
 - S3 credentials that are missing, refused or expired now fail with the error code `storage_access_denied`, as documented and as on ADLS and GCS (#1923). The code was `storage_error`, so an alert could not tell "log in again" from an outage. The messages are the same.
 - The [S3](docs/storages/s3.md#temporary-credentials), [GCS](docs/storages/gcs.md#temporary-credentials) and [ADLS](docs/storages/adls.md#temporary-credentials) pages say which temporary credentials work, which are renewed during a run, and what a run leaves when they expire (#1925). After such a run, a rerun in `incremental_mode: file` can skip the files for up to an hour (#1940).
+- On ADLS and GCS, credentials refused while Floe lists files, deletes a file (ADLS) or requests a token now fail with the error code `storage_access_denied` (#1942), as they already did on a read or a write. The code was `storage_error`. The messages are the same. A failure of the `az` command is still `storage_error`: its text does not tell a login that is over from an outage.
 
 ## v1.9.1
 
