@@ -13,7 +13,7 @@ All notable changes to Floe are documented in this file.
 - Floe requires PyArrow 26.0.1 or later (#1911). Earlier versions bundle a Brotli decoder that a crafted compressed file can exploit (CVE-2026-111497).
 - `floe contract import` writes a `# business_label <column>: <label>` comment in the entity file for each column that has a `business_label` (#1909). It used to read the label and drop it, although the template says it becomes a comment. As with `business_name`, a reimport does not change the comments of a file that already exists.
 - S3 credentials that are missing, refused or expired now fail with the error code `storage_access_denied`, as documented and as on ADLS and GCS (#1923). The code was `storage_error`, so an alert could not tell "log in again" from an outage. The messages are the same.
-- The [S3](docs/storages/s3.md#temporary-credentials), [GCS](docs/storages/gcs.md#temporary-credentials) and [ADLS](docs/storages/adls.md#temporary-credentials) pages say which temporary credentials work, which are renewed during a run, and what a run leaves when they expire (#1925). After such a run, a rerun in `incremental_mode: file` can skip the files for up to an hour.
+- The [S3](docs/storages/s3.md#temporary-credentials), [GCS](docs/storages/gcs.md#temporary-credentials) and [ADLS](docs/storages/adls.md#temporary-credentials) pages say which temporary credentials work, which are renewed during a run, and what a run leaves when they expire (#1925). After such a run, a rerun in `incremental_mode: file` can skip the files for up to an hour (#1940).
 
 ## v1.9.1
 

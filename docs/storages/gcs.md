@@ -25,10 +25,10 @@ state, archives sources by copy then delete, and removes superseded files.
 | Credentials | Works | Renewed |
 |---|---|---|
 | `gcloud auth application-default login` | yes | yes, for as long as Google accepts the login |
-| Credentials file of type `impersonated_service_account` or `external_account` (workload identity federation) | **no**: `Unable to decode service account file` | |
+| Credentials file of type `impersonated_service_account` or `external_account` (workload identity federation) | **no**: `Unable to decode service account file` (#1943) | |
 
 When the login is over or revoked, the run fails with `storage_error` and `invalid_grant` in the message, not with
-`storage_access_denied`. Log in again and rerun. What a run leaves behind, and when a rerun reads the files again, is
+`storage_access_denied` (#1942). Log in again and rerun. What a run leaves behind, and when a rerun reads the files again, is
 described for [S3](s3.md#when-credentials-expire-during-a-run); this was not run on GCS.
 
 How this was tested: Floe's client and PyIceberg's file IO, with credentials files made for the test, against a local
