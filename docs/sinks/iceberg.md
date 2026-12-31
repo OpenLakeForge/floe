@@ -69,6 +69,8 @@ and compaction fail the run (see [GCS](../storages/gcs.md)).
 Floe passes the S3 storage's `endpoint`, `region` and `path_style_access` to PyIceberg and
 DuckDB. Credentials come from the standard AWS credential chain (environment variables, web
 identity / IRSA, container credentials, instance metadata); the catalog does not vend them.
+An SSO profile does not work for merges and compaction, and an assumed role profile does not work at all:
+[Temporary credentials](../storages/s3.md#temporary-credentials) shows a profile that does.
 A merge or compaction that outlives its credentials asks the chain for new ones and continues. Keys
 set in environment variables cannot be renewed: when they expire, the run fails with S3's
 `ExpiredToken` error.
@@ -125,6 +127,9 @@ in YAML. They are resolved from the OS environment at run time, including during
 `floe run --manifest`, so runner environments can inject REST catalog secrets
 without baking raw credentials into config or the manifest. The resolved credential
 is held as a secret and is never written to reports or logs.
+
+With `client_credentials`, a run gets a new access token when the catalog refuses an expired one, in merges too. A
+static `token:<value>` cannot be renewed: when it expires the run fails, and needs a new token to rerun.
 
 ## Partition spec config
 
