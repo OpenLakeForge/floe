@@ -19,6 +19,7 @@ New to Floe? Read the [Introduction](get-started/introduction.md), run the
 | Understand what a contract says and enforces | [Data contracts](concepts/data-contracts.md) |
 | Know what happens, in order, during `floe run` | [How Floe works](concepts/how-it-works.md) |
 | Know exactly when a row is rejected | [Checks and severity](concepts/checks.md) |
+| Load rejected rows again after fixing a contract | [Repair rejected rows](guides/repair-rejected-rows.md) |
 | Choose between overwrite, append and SCD merges | [Write modes](concepts/write-modes.md) |
 | Ingest only the files that are new | [Incremental ingestion](concepts/incremental.md) |
 | Organise many entities across files and domains | [Projects](guides/projects.md) |
