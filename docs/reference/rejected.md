@@ -1,7 +1,8 @@
 # Rejected row envelope
 
 The columns Floe adds to every rejected row, per rejected format. This envelope is a versioned contract (version 1.0):
-consumers, and a future `floe replay` (#264), may rely on what is listed here.
+consumers may rely on what is listed here. To load rejected rows again after fixing a contract, see
+[Repair rejected rows](../guides/repair-rejected-rows.md).
 
 Rows rejected by a row check go to `sink.rejected` (see [Config](config.md#sink-required)) with this envelope. A whole-file
 reject (`reject_file`, `abort`) copies the raw file instead and has no envelope.

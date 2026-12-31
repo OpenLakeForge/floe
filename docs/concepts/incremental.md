@@ -205,8 +205,11 @@ before the listing window, where `--full-refresh` is the tool.
 Floe does not delete the rows the old version wrote:
 
 - `append`: the old rows stay, so the file is duplicated, or its rows are rejected by the unique key, unless you removed them first.
-- `merge_scd1` / `merge_scd2`: the re-sent rows become current, even over values that newer files wrote since. To replay in order, forget the corrected file and the newer ones in one command.
+- `merge_scd1` / `merge_scd2`: the re-sent rows become current, even over values that newer files wrote since. To replay in order, forget the corrected file and the newer ones in one command. The batch merges in file name order, so this needs names that sort by age.
 - `overwrite`: the output is the batch the run lists.
+
+To load a file again because the contract changed, not the file, see
+[Repair rejected rows](../guides/repair-rejected-rows.md).
 
 ## Retries Of An Append
 
