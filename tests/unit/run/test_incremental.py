@@ -152,6 +152,52 @@ def test_an_abort_promotes_the_files_written_before_it(tmp_path: Path, mode: str
     assert sorted(accepted["id"].to_list()) == [1, 2, 3]
 
 
+def archiving(tmp_path: Path, mode: str) -> Path:
+    setup(tmp_path, mode="archive", severity="abort")
+    (tmp_path / "in/orders.csv").unlink()
+    config = tmp_path / "config.yml"
+    text = config.read_text().replace("    sink:", f"    sink:\n      write_mode: {mode}")
+    config.write_text(text.replace("      rejected:", "      archive: {path: ./arch}\n      rejected:"))
+    return config
+
+
+def names(directory: Path) -> list[str]:
+    return sorted(p.name.split("__")[0].removesuffix(".csv") for p in directory.rglob("*.csv"))
+
+
+@pytest.mark.parametrize(("mode", "moved"), [("append", ["a"]), ("overwrite", [])])
+def test_1933_an_abort_leaves_in_the_source_what_the_retry_must_read(
+    tmp_path: Path, mode: str, moved: list[str]
+) -> None:
+    """`append` holds a's rows, so a is archived; the retry of an `overwrite` rebuilds the output, so it needs a too."""
+    entity = parse_config(archiving(tmp_path, mode)).entities[0]
+    for name, text in (("a", "id\n1\n"), ("b", "id\nx\n"), ("c", "id\n3\n")):
+        (tmp_path / f"in/{name}.csv").write_text(text)
+    first = go(entity, tmp_path, "r1")
+    assert first.aborted
+    assert (names(tmp_path / "arch"), names(tmp_path / "in")) == (moved, [n for n in "abc" if n not in moved])
+    assert [f["output"]["archived_path"] is not None for f in first.report["files"]] == [bool(moved), False]
+    (tmp_path / "in/b.csv").write_text("id\n2\n")
+    assert not go(entity, tmp_path, "r2").aborted
+    assert sorted(pl.read_parquet(tmp_path / "out/accepted/*.parquet")["id"].to_list()) == [1, 2, 3]
+    assert (names(tmp_path / "arch"), names(tmp_path / "in")) == (["a", "b", "c"], [])
+
+
+@pytest.mark.parametrize("retry_refresh", [False, True])
+def test_1933_an_aborted_full_refresh_archives_the_files_it_wrote(tmp_path: Path, retry_refresh: bool) -> None:
+    """It writes an `append` as an overwrite, but a refresh reads the archive too: either retry holds every row once."""
+    config = archiving(tmp_path, "append")
+    (tmp_path / "in/a.csv").write_text("id\n1\n")
+    run(config, parse_config(config))
+    (tmp_path / "in/b.csv").write_text("id\n2\n")
+    (tmp_path / "in/c.csv").write_text("id\nx\n")
+    assert run(config, parse_config(config), full_refresh=True).summary["run"]["status"] == "aborted"
+    assert (names(tmp_path / "arch"), names(tmp_path / "in")) == (["a", "b"], ["c"])
+    (tmp_path / "in/c.csv").write_text("id\n3\n")
+    run(config, parse_config(config), full_refresh=retry_refresh)
+    assert sorted(pl.read_parquet(tmp_path / "out/accepted/*.parquet")["id"].to_list()) == [1, 2, 3]
+
+
 def test_on_changed_file_fail_fails_the_changed_file_and_promotes_the_others(tmp_path: Path) -> None:
     """#1367: the changed file is `failed` unread, so the entity fails; the new file's rows are written, so it is promoted."""
     setup(tmp_path, state="incremental: {on_changed_file: fail}")

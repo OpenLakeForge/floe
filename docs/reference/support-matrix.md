@@ -155,6 +155,9 @@ Side effects to plan for:
   (see [reprocess a changed file](https://github.com/OpenLakeForge/floe/blob/main/context/decisions/reprocess-changed-file.md)).
   After a **file** `abort`, `append` and the merge modes promote the files written before it and release the aborted
   file and those after it; `overwrite` releases every claim of the run ([Incremental](../concepts/incremental.md)).
+  `sink.archive` follows the same rule: the aborted file and those after it stay in the source, and under `overwrite`
+  every file does. A `--full-refresh` archives the files written before the abort in every mode, because a retry of it
+  reads the archive too.
 - A file `abort` before any row was accepted writes nothing to the accepted sink, so the existing output stays as it
   was, even under `overwrite` (#1496). An `overwrite` that accepts no row because its rows or files were rejected keeps
   an output that holds rows too, whatever the `policy`, and releases every claim of the run (#1920). A `--full-refresh`

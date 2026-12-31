@@ -378,6 +378,11 @@ def _finish(
             r["reprocessed"] = {"size": old.size, "mtime": old.mtime, "processed_at": old.processed_at}
     by_uri = {r["input_file"]: r for r in files}
     order = {f.source_uri: i for i, f in enumerate(inputs.files)}
+    if aborted := {r["input_file"] for r in files if r["status"] == "aborted"}:
+        # what a retry must read stays: the aborted file, and under `overwrite` every file, as the retry rebuilds the
+        # output from them; a retried full refresh reads the archive too
+        rebuilt = entity.sink.write_mode == "overwrite" and not inc.full_refresh
+        progress.to_archive = [f for f in progress.to_archive if not rebuilt and f.source_uri not in aborted]
     _write_mtime_index(plan, progress.to_archive)
     # oldest first, so a partial archive leaves the newest batch pending, never only an older one
     to_archive = (
