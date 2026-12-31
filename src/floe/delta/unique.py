@@ -10,6 +10,7 @@ import polars as pl
 from deltalake import DeltaTable
 from deltalake.exceptions import DeltaError
 
+from floe.delta.write import without_token
 from floe.errors import FloeRunError
 
 
@@ -32,5 +33,5 @@ def cache_table_keys(
     try:
         pl.scan_arrow_c_stream(table.scan(columns=sorted(names))).sink_parquet(path)
     except (DeltaError, OSError, pl.exceptions.PolarsError) as err:
-        raise FloeRunError(f"delta unique seed scan failed: {err}", code="run_catalog_error") from err
+        raise FloeRunError(f"delta unique seed scan failed: {without_token(err)}", code="run_catalog_error") from err
     return True
