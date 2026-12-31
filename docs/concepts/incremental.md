@@ -252,7 +252,9 @@ conflict error.
 
 Claims expire after one hour. A background heartbeat renews active claims during
 long-running processes so normal long runs keep ownership. If a process crashes,
-its claims eventually expire and another run can pick those files up.
+its claims eventually expire and another run can pick those files up. The same goes for a run that
+can no longer write its state because its
+[credentials expired](../storages/s3.md#when-credentials-expire-during-a-run).
 
 ## Permissions
 

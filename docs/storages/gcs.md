@@ -18,6 +18,22 @@ for example:
 The identity needs read, write and delete on the bucket's objects: Floe writes the incremental
 state, archives sources by copy then delete, and removes superseded files.
 
+## Temporary credentials
+
+"Renewed" means that a run that outlives the credentials gets new ones and continues.
+
+| Credentials | Works | Renewed |
+|---|---|---|
+| `gcloud auth application-default login` | yes | yes, for as long as Google accepts the login |
+| Credentials file of type `impersonated_service_account` or `external_account` (workload identity federation) | **no**: `Unable to decode service account file` | |
+
+When the login is over or revoked, the run fails with `storage_error` and `invalid_grant` in the message, not with
+`storage_access_denied`. Log in again and rerun. What a run leaves behind, and when a rerun reads the files again, is
+described for [S3](s3.md#when-credentials-expire-during-a-run); this was not run on GCS.
+
+How this was tested: Floe's client and PyIceberg's file IO, with credentials files made for the test, against a local
+server that stands in for Google and expires its tokens after a few seconds. Not tested: Google Cloud, a real login, the metadata server.
+
 ## Config example
 
 ```yaml
