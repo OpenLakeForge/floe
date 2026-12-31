@@ -10,6 +10,7 @@ All notable changes to Floe are documented in this file.
 - The `merge` extra now installs DuckDB 2.0.1 instead of 1.5.6 (#1558). A merge into a `day()`-partitioned Iceberg table that ran out of memory now finishes: 10 million rows into 100 million take 22 to 25 s. The position delete files of a merge now name their data file as the Iceberg spec asks, so Polars can compact a merged table. A merge into a `bucket(16)` table of that size takes 24 to 25 s instead of 72 to 107 s: it is one `MERGE`, not one per bucket (#1904).
 - Floe requires PyArrow 26.0.1 or later (#1911). Earlier versions bundle a Brotli decoder that a crafted compressed file can exploit (CVE-2026-111497).
 - `floe contract import` writes a `# business_label <column>: <label>` comment in the entity file for each column that has a `business_label` (#1909). It used to read the label and drop it, although the template says it becomes a comment. As with `business_name`, a reimport does not change the comments of a file that already exists.
+- S3 credentials that are missing, refused or expired now fail with the error code `storage_access_denied`, as documented and as on ADLS and GCS (#1923). The code was `storage_error`, so an alert could not tell "log in again" from an outage. The messages are the same.
 
 ## v1.9.1
 
