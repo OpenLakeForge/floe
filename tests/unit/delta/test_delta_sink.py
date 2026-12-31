@@ -301,7 +301,7 @@ def test_a_profile_signs_the_reads_and_writes_at_a_custom_endpoint(
     if source == "process":
         out = {"Version": 1, "AccessKeyId": "KEY", "SecretAccessKey": "x", "SessionToken": "TOKEN"}
         (tmp_path / "out.json").write_text(json.dumps(out))
-        keys = f"credential_process = cat {tmp_path / 'out.json'}\n"
+        keys = f'credential_process = cat "{tmp_path / "out.json"}"\n'
     elif source == "web-identity":
         (tmp_path / "jwt").write_text("header.payload")
         keys = f"region = eu-west-1\nrole_arn = arn:aws:iam::1:role/r\nweb_identity_token_file = {tmp_path / 'jwt'}\n"
@@ -343,6 +343,18 @@ def test_a_source_delta_rs_reads_itself_is_left_to_it(
         monkeypatch.setenv(name, value)
     options = storage_options(S3.model_copy(update={"endpoint": endpoint}))
     assert options.keys() <= {"AWS_REGION", "AWS_ENDPOINT_URL", "AWS_ALLOW_HTTP"}
+
+
+def test_a_profile_without_a_token_does_not_send_the_one_of_the_environment(
+    tmp_path: Path, aws: Path, s3_server: tuple[str, list[Any]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """delta-rs fills an option it is not given from the environment; boto3 ignores a token without an access key."""
+    (aws / "credentials").write_text("[default]\naws_access_key_id = KEY\naws_secret_access_key = x\n")
+    monkeypatch.setenv("AWS_SESSION_TOKEN", "OTHER")
+    url, asked = s3_server
+    assert existing_table(_entity(tmp_path), "s3://b/t", S3.model_copy(update={"endpoint": url})) is None
+    assert {key for _, key, _ in asked} == {"KEY"}
+    assert not any(token for _, _, token in asked)
 
 
 def test_a_refused_session_token_is_not_in_the_error(

@@ -114,9 +114,10 @@ class S3Client:
         named = {
             "AWS_ACCESS_KEY_ID": keys.access_key,
             "AWS_SECRET_ACCESS_KEY": keys.secret_key,
-            "AWS_SESSION_TOKEN": keys.token,
+            "AWS_SESSION_TOKEN": keys.token or "",
         }
-        return {k: v for k, v in named.items() if v}
+        # delta-rs takes a key it is not given from the environment, so a token there is replaced with an empty one
+        return {k: v for k, v in named.items() if v or k in os.environ}
 
     def resolve_uri(self, path: str) -> str:
         key = path.lstrip("/")
