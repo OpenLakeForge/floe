@@ -23,8 +23,33 @@ else:
 
 _CONFLICT = ("PreconditionFailed", "ConditionalRequestConflict", "412", "409")
 _NOT_FOUND = ("NoSuchKey", "NotFound", "404")
+# the token codes come with a 400: from S3, or from STS while botocore renews the credentials
+_DENIED = (
+    "401",
+    "403",
+    "InvalidAccessKeyId",
+    "SignatureDoesNotMatch",
+    "ExpiredToken",
+    "ExpiredTokenException",
+    "InvalidIdentityToken",
+    "InvalidToken",
+    "TokenRefreshRequired",
+)
+# botocore has no usable credentials; by name, as `LoginError` is newer than the oldest boto3 Floe accepts
+_NO_CREDENTIALS = {
+    "NoCredentialsError",
+    "PartialCredentialsError",
+    "CredentialRetrievalError",
+    "RefreshWithMFAUnsupportedError",
+    "TokenRetrievalError",
+    "SSOError",
+    "LoginError",
+    "RuntimeError",  # raised as is when the renewed credentials are expired too
+}
 # the metadata key archive copies carried before the source-mtime sidecar; still read, so older archives keep their partition order
 _SOURCE_MTIME = "floe-source-mtime"
+# botocore's names for environment keys, container and instance metadata
+_NO_PROFILE = ("env", "container-role", "iam-role")
 
 
 def resolve_path_style_access(configured: bool | None) -> bool:
@@ -41,6 +66,13 @@ def _code(err: ClientError) -> str:
 def _is(err: ClientError, codes: tuple[str, ...]) -> bool:
     status = str(err.response.get("ResponseMetadata", {}).get("HTTPStatusCode", ""))
     return _code(err) in codes or status in codes
+
+
+def _fail(what: str, e: Exception) -> FloeStorageError:
+    msg = f"{what}: {e}"
+    if _is(e, _DENIED) if isinstance(e, ClientError) else any(c.__name__ in _NO_CREDENTIALS for c in type(e).__mro__):
+        return FloeStorageError(msg, code="storage_access_denied")
+    return FloeStorageError(msg, code="storage_error")
 
 
 def _no_expect_on_conditional_put(request: "AWSPreparedRequest", **_: object) -> None:
@@ -73,7 +105,8 @@ class S3Client:
         except ImportError as e:
             raise missing("s3", "an s3 storage") from e
         self.bucket = bucket
-        self._client = boto3.session.Session().client(  # pyright: ignore[reportUnknownMemberType]  # stubs cover s3 only
+        self._session = boto3.session.Session()
+        self._client = self._session.client(  # pyright: ignore[reportUnknownMemberType]  # stubs cover s3 only
             "s3",
             region_name=region,
             endpoint_url=endpoint,
@@ -94,6 +127,27 @@ class S3Client:
         `AWS_ALLOW_HTTP` it ignores a profile. It allows an `http://` endpoint without it.
         """
         return {"AWS_ENDPOINT_URL": self.endpoint, "AWS_REGION": self._client.meta.region_name}
+
+    def profile_keys(self) -> dict[str, str]:
+        """The `AWS_*` keys this client signs with if they come from the AWS files (a profile's keys, process, SSO or role), else empty."""
+        found = self._session.get_credentials()
+        if found is None or found.method in _NO_PROFILE:
+            return {}
+        # a web identity can also be in a profile
+        in_env = {"AWS_WEB_IDENTITY_TOKEN_FILE", "AWS_ROLE_ARN"} <= os.environ.keys()
+        if found.method == "assume-role-with-web-identity" and in_env:
+            return {}
+        try:
+            keys = found.get_frozen_credentials()
+        except (ClientError, BotoCoreError, RuntimeError) as e:
+            raise _fail("s3 credentials failed", e) from e
+        named = {
+            "AWS_ACCESS_KEY_ID": keys.access_key,
+            "AWS_SECRET_ACCESS_KEY": keys.secret_key,
+            "AWS_SESSION_TOKEN": keys.token,
+        }
+        # delta-rs takes a key it is not given from the environment, so a token there is replaced with an empty one
+        return {k: v or "" for k, v in named.items() if v or k in os.environ}
 
     def resolve_uri(self, path: str) -> str:
         key = path.lstrip("/")
@@ -119,11 +173,8 @@ class S3Client:
                 for o in page.get("Contents", [])
                 if "Key" in o
             ]
-        except (ClientError, BotoCoreError) as e:
-            raise FloeStorageError(
-                f"s3 list objects failed for bucket {self.bucket}: {e}",
-                code="storage_error",
-            ) from e
+        except (ClientError, BotoCoreError, RuntimeError) as e:
+            raise _fail(f"s3 list objects failed for bucket {self.bucket}", e) from e
 
     def download(self, uri: str, temp_dir: Path) -> Path:
         bucket, key = parse_s3_uri(uri)
@@ -133,23 +184,23 @@ class S3Client:
             dest.parent.mkdir(parents=True, exist_ok=True)
             with dest.open("wb") as f:
                 shutil.copyfileobj(body, f)
-        except (ClientError, BotoCoreError, OSError) as e:
-            raise FloeStorageError(f"s3 get object failed: {e}", code="storage_error") from e
+        except (ClientError, BotoCoreError, RuntimeError, OSError) as e:
+            raise _fail("s3 get object failed", e) from e
         return dest
 
     def write(self, uri: str, body: bytes) -> None:
         bucket, key = parse_s3_uri(uri)
         try:
             self._client.put_object(Bucket=bucket, Key=key, Body=body)
-        except (ClientError, BotoCoreError) as e:
-            raise FloeStorageError(f"s3 put object failed: {e}", code="storage_error") from e
+        except (ClientError, BotoCoreError, RuntimeError) as e:
+            raise _fail("s3 put object failed", e) from e
 
     def copy(self, src_uri: str, dst_uri: str) -> None:
         (sb, sk), (db, dk) = parse_s3_uri(src_uri), parse_s3_uri(dst_uri)
         try:
             self._client.copy_object(Bucket=db, Key=dk, CopySource={"Bucket": sb, "Key": sk})
-        except (ClientError, BotoCoreError) as e:
-            raise FloeStorageError(f"s3 copy object failed: {e}", code="storage_error") from e
+        except (ClientError, BotoCoreError, RuntimeError) as e:
+            raise _fail("s3 copy object failed", e) from e
 
     def source_mtime(self, uri: str) -> str | None:
         """The source mtime in the metadata of an archive copy made before the sidecar; None otherwise."""
@@ -158,15 +209,15 @@ class S3Client:
             meta = self._client.head_object(Bucket=bucket, Key=key).get("Metadata", {})
             # a Go server (MinIO, SeaweedFS) may send the header canonicalised: `X-Amz-Meta-Floe-Source-Mtime`
             return next((v for k, v in meta.items() if k.lower() == _SOURCE_MTIME), None)
-        except (ClientError, BotoCoreError) as e:
-            raise FloeStorageError(f"s3 head object failed for {uri}: {e}", code="storage_error") from e
+        except (ClientError, BotoCoreError, RuntimeError) as e:
+            raise _fail(f"s3 head object failed for {uri}", e) from e
 
     def delete(self, uri: str) -> None:
         bucket, key = parse_s3_uri(uri)
         try:
             self._client.delete_object(Bucket=bucket, Key=key)
-        except (ClientError, BotoCoreError) as e:
-            raise FloeStorageError(f"s3 delete object failed: {e}", code="storage_error") from e
+        except (ClientError, BotoCoreError, RuntimeError) as e:
+            raise _fail("s3 delete object failed", e) from e
 
     def read(self, uri: str) -> StoredObject | None:
         bucket, key = parse_s3_uri(uri)
@@ -176,9 +227,9 @@ class S3Client:
         except ClientError as e:
             if _is(e, _NOT_FOUND):
                 return None
-            raise FloeStorageError(f"s3 get object failed: {e}", code="storage_error") from e
-        except BotoCoreError as e:
-            raise FloeStorageError(f"s3 get object failed: {e}", code="storage_error") from e
+            raise _fail("s3 get object failed", e) from e
+        except (BotoCoreError, RuntimeError) as e:
+            raise _fail("s3 get object failed", e) from e
 
     def write_conditional(self, uri: str, expected_version: str | None, body: bytes) -> str | None:
         bucket, key = parse_s3_uri(uri)
@@ -191,6 +242,6 @@ class S3Client:
         except ClientError as e:
             if _is(e, _CONFLICT):
                 return None
-            raise FloeStorageError(f"s3 put object failed: {e}", code="storage_error") from e
-        except BotoCoreError as e:
-            raise FloeStorageError(f"s3 put object failed: {e}", code="storage_error") from e
+            raise _fail("s3 put object failed", e) from e
+        except (BotoCoreError, RuntimeError) as e:
+            raise _fail("s3 put object failed", e) from e
