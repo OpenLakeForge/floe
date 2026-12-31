@@ -1,4 +1,5 @@
-"""A rejected Iceberg sink against a real Polaris: raw string values, one commit, no duplicate on a rerun.
+"""Rejected rows against a real Polaris: raw string values, one commit, no duplicate on a rerun; an overwrite that
+rejects every row keeps the accepted table.
 
 Skipped unless `FLOE_POLARIS_URI` and `FLOE_S3_ENDPOINT` are set (harness: see `test_iceberg_catalog.py`).
 """
@@ -79,5 +80,37 @@ def test_rejected_rows_land_as_strings_and_a_rerun_adds_none(tmp_path: Path, mon
         for table in ("orders", "orders_rejected"):
             if catalog.table_exists((tag, table)):
                 catalog.drop_table((tag, table))
+        if catalog.namespace_exists((tag,)):
+            catalog.drop_namespace((tag,))
+
+
+def test_1920_an_overwrite_that_rejects_every_row_keeps_the_table(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "spike")
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "spike-s3-secret")
+    tag = f"kept{uuid.uuid4().hex[:8]}"
+    (tmp_path / "in").mkdir()
+    source = tmp_path / "in" / "a.csv"
+    source.write_text("id,amount\n1,1.50\n2,2.50\n")
+    path = tmp_path / "config.yml"
+    path.write_text(CONFIG.format(s3=S3, uri=URI, tag=tag).replace("write_mode: append", "write_mode: overwrite"))
+    root = parse_config(path, {})
+    catalog = open_catalog(root.catalogs.definitions[0], None)  # pyright: ignore[reportOptionalMemberAccess] -- the config declares a catalog
+    try:
+        assert run(path, root).summary["run"]["exit_code"] == 0
+        before = catalog.load_table((tag, "orders")).current_snapshot()
+        source.write_text("id,amount\n3,abc\n")
+        summary = run(path, root).summary
+        assert (summary["run"]["status"], summary["run"]["exit_code"]) == ("aborted", 2)
+        table = catalog.load_table((tag, "orders"))
+        assert table.current_snapshot() == before
+        assert sorted(table.scan().to_arrow()["id"].to_pylist()) == [1, 2]
+        (row,) = catalog.load_table((tag, "orders_rejected")).scan().to_arrow().to_pylist()
+        assert row["amount"] == "abc"
+    finally:
+        for name in ("orders", "orders_rejected"):
+            if catalog.table_exists((tag, name)):
+                catalog.drop_table((tag, name))
         if catalog.namespace_exists((tag,)):
             catalog.drop_namespace((tag,))
