@@ -15,7 +15,7 @@ import polars.selectors as cs
 from floe.checks.cast import cast_column
 from floe.config.storage import CatalogsConfig, StorageDefinition, StoragesConfig
 from floe.config.types import EntityConfig, max_level
-from floe.errors import FloeRunError
+from floe.errors import FloeRunError, FloeStorageError
 from floe.extras import require
 from floe.run.events import Emitter
 from floe.run.file import Plan, Progress, output
@@ -209,8 +209,28 @@ class ParquetSink(AcceptedSink):
             # the first failure, in part order, cancels the reads that have not started
             list(pool.map(save, count(), self._parts))
 
+    def _refuse_drift(self) -> None:
+        """A column of another type would leave parts that cannot be read together."""
+        plan = self.run.plan
+        try:
+            if not self._parts:
+                return
+            # ponytail: one part stands for all, and GCS and ADLS download it whole; compare each if mixed folders must be caught
+            part = self._parts[0]
+            have = self._scan(part).collect_schema()
+        except (FloeStorageError, pl.exceptions.PolarsError, OSError):
+            return  # a writer that may not list or read the output, or a part that a crash truncated, still appends
+        for name, kind in output(plan, empty_rows(plan)).schema.items():
+            if name in have and have[name] != kind:
+                raise FloeRunError(
+                    f"entity.name={plan.entity.name} parquet schema evolution failed: column {name} is {have[name]} in {part.removeprefix('local://')}, {kind} in the batch; run with --full-refresh to rebuild the output from the inputs",
+                    code="run_schema_evolution",
+                )
+
     def write(self, frames: Iterator[pl.DataFrame], pending: list[InputFile], complete: list[InputFile]) -> Written:
         sink = self.run.plan.entity.sink
+        if sink.write_mode == "append":
+            self._refuse_drift()
         markers = None
         if self.file_end is not None:
             claimed = zip(pending, self.inc.acquired_at(pending), strict=True)
