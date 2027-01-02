@@ -488,6 +488,43 @@ def test_1922_duckdb_renews_an_expired_s3_key(expiring_s3: ExpiringS3, tmp_path:
     assert expiring_s3.requests[-2:] == [("PUT", "KEY2"), ("PUT", "KEY3")]
 
 
+ROLE = "[profile src]\naws_access_key_id = K\naws_secret_access_key = s\n[profile p]\nrole_arn = arn:aws:iam::1:role/r\nsource_profile = src\n"
+SSO = "[profile p]\nsso_session = s\nsso_account_id = 1\nsso_role_name = r\n[sso-session s]\nsso_start_url = https://x\nsso_region = us-east-1\n"
+
+
+@pytest.mark.parametrize(
+    ("config", "kind", "pyarrow_reads_it"), [(ROLE, "assumes a role", False), (SSO, "signs in with SSO", True)]
+)
+def test_1941_a_profile_that_a_library_skips_stops_the_run(
+    expiring_s3: ExpiringS3,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    config: str,
+    kind: str,
+    pyarrow_reads_it: bool,
+) -> None:
+    monkeypatch.setenv("AWS_RESPONSE_CHECKSUM_VALIDATION", "when_required")  # recorded, so teardown restores it
+    (tmp_path / "config").write_text(config)
+    message = (
+        "iceberg on s3 storage lake: AWS profile p {}, which {} does not support; set AWS_PROFILE to a profile with "
+        "`credential_process = aws configure export-credentials --profile p`"
+    )
+    with pytest.raises(FloeRunError) as e:
+        open_on(expiring_s3)
+    assert str(e.value) == message.format(kind, "DuckDB (merges and compaction)")
+    assert e.value.code == "run_not_supported"
+    if pyarrow_reads_it:
+        fileio_props(monkeypatch, "s3")
+    else:
+        with pytest.raises(FloeRunError) as e:
+            fileio_props(monkeypatch, "s3")
+        assert str(e.value) == message.format(kind, "PyArrow")
+    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "KEY")  # environment keys win over the profile
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "s")
+    fileio_props(monkeypatch, "s3")
+    open_on(expiring_s3).close()
+
+
 def test_1922_an_expired_static_key_fails_without_the_secret(
     expiring_s3: ExpiringS3, monkeypatch: pytest.MonkeyPatch
 ) -> None:

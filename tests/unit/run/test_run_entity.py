@@ -296,6 +296,26 @@ def test_append_fails_when_a_sink_part_lacks_a_unique_key_column(tmp_path: Path)
         run_entity(entity, tmp_path, "0.3")
 
 
+def test_1937_an_append_refuses_a_column_type_that_the_output_does_not_have(tmp_path: Path) -> None:
+    text = CONFIG.format(severity="reject", mismatch="").replace("    sink:\n", "    sink:\n      write_mode: append\n")
+    config = tmp_path / "config.yml"
+    (tmp_path / "in").mkdir()
+    (tmp_path / "in" / "orders.csv").write_text("id,name\n1,a\n")
+    config.write_text(text)
+    for _ in range(2):  # the same types still append
+        run_entity(parse_config(config).entities[0], tmp_path, "0.3")
+    (tmp_path / "in" / "orders.csv").write_text("id,name\n9.5,b\n")
+    assert text.count("type: int64") == 1
+    config.write_text(text.replace("type: int64", "type: 'decimal(10,2)'"))
+    entity = parse_config(config).entities[0]
+    with pytest.raises(
+        FloeRunError, match=r"column id is Int64 in .*part-.*\.parquet, Decimal\(.*\) in the batch"
+    ) as e:
+        run_entity(entity, tmp_path, "0.3")
+    assert e.value.code == "run_schema_evolution"
+    assert pl.read_parquet(tmp_path / "out/accepted/*.parquet")["id"].to_list() == [1, 1]
+
+
 def test_an_unreadable_file_leaves_no_unique_keys_behind(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(file_module, "read_xml", partial(read_xml, chunk_rows=1))
     config = CONFIG.format(severity="reject", mismatch="")
