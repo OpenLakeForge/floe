@@ -219,3 +219,11 @@ def test_1047_a_config_that_only_the_image_has_is_left_to_it() -> None:
     assert pod["containers"][0]["args"] == ["run", "-c", "/work/only-in-the-image.yml"]
     assert secret is None
     assert "volumes" not in pod
+
+
+def test_1047_the_config_is_read_with_floes_yaml_rules(paths) -> None:
+    config = Path(paths[0])
+    config.write_text(config.read_text() + "\nenv: {file: on}\n")  # a string to Floe, a boolean to PyYAML
+    (config.parent / "on").write_text("PREFIX: daily\n")
+    pod, _ = _submitted(str(config))
+    assert [m["mountPath"] for m in pod["containers"][0]["volumeMounts"]] == [str(config), str(config.parent / "on")]

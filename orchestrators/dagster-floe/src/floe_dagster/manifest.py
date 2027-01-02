@@ -94,16 +94,16 @@ def manifest_from_config(
 def config_files(config_path: str, profile_path: str | None) -> list[Path]:
     """Every file that `floe run -c <config_path>` reads, the config first; [] without the Floe Python core."""
     try:
-        import yaml  # a dependency of the core
-
         from floe import build_manifest
+        from floe.config.yaml import load_single_doc
     except ImportError:
         return []
     config = Path(config_path).resolve()  # floe resolves includes beside the target of a symlinked config
     listed = build_manifest(str(config), profile_path).get("config_files") or []  # absent for a config of one file
     files = [config, *(Path(os.path.normpath(config.parent / f["path"])) for f in listed)]
-    env_file = ((yaml.safe_load(config.read_text(encoding="utf-8")) or {}).get("env") or {}).get("file")
-    if env_file:  # the manifest does not list it
+    root: Any = load_single_doc(config)
+    env_file = (root.get("env") or {}).get("file")
+    if env_file is not None:  # the manifest does not list it
         files.append(Path(os.path.normpath(config.parent / env_file)))
     return list(dict.fromkeys(files))
 
