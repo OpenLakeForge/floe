@@ -441,3 +441,26 @@ def forget(
         if _persist(client, uri, loaded) is not None:
             return removed
     raise _conflicted(entity)
+
+
+def release_run(client: StorageClient, uri: str, entity: str, run_id: str) -> list[str]:
+    """Expire the live claims of a run that died, as the TTL would; the URIs it held.
+
+    Expired, not dropped: the next run needs them to tell whether the dead run had committed (`skip_committed`).
+    """
+    for loaded in _attempts(client, uri, entity):
+        state, now = loaded.state, datetime.now(UTC)
+        live = {u: c for u, c in state.claims.items() if _is_live(c, now)}
+        held = [u for u, c in live.items() if c.run_id == run_id]
+        if not held:
+            runs = ", ".join(sorted({c.run_id for c in live.values()})) or "none"
+            raise FloeConfigError(
+                f"entity.name={entity} cannot release run {run_id}: it holds no live claim (runs that do: {runs})",
+                code="config_invalid_value",
+            )
+        for u in held:
+            live[u].expires_at = live[u].acquired_at
+        state.updated_at = _now()
+        if _persist(client, uri, loaded) is not None:
+            return held
+    raise _conflicted(entity)

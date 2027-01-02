@@ -37,7 +37,7 @@ from floe.run import incremental as incremental_module
 from floe.run import run as run_project
 from floe.run import sinks as sinks_module
 from floe.run.incremental import Incremental
-from floe.state import forget
+from floe.state import forget, release_run
 from floe.storage.local import LocalClient
 
 run_module = sys.modules["floe.run"]  # `floe.run` is the public function
@@ -306,6 +306,22 @@ def test_a_retry_inside_the_claim_ttl_runs_nothing(
     assert [f.get("skip_reason") for f in report["files"] if f["input_file"].endswith("new.csv")] == ["active_claim"]
     assert p.accepted(lake) == sorted([*held, 1, 2])
     assert p.state()["claims"] == before["claims"]  # the dead run's claims still stand
+
+
+@pytest.mark.parametrize("point", ["first_write", "before_promote"])
+def test_1940_a_retry_right_after_state_release_loads_the_files_once(
+    tmp_path: Path, lake: LocalCatalog, monkeypatch: pytest.MonkeyPatch, point: str
+) -> None:
+    p, _ = crashed(tmp_path, lake, monkeypatch, "iceberg", "append", point)
+    (state_file,) = (tmp_path / "in").rglob("state.json")
+    (uri,) = p.state()["claims"]
+    assert release_run(LocalClient(), f"local://{state_file}", p.state()["entity"], "dead") == [uri]
+    report = p.run("retry")
+    (file,) = [f for f in report["files"] if f["input_file"].endswith("new.csv")]
+    # the expired claim is the evidence that the dead run had committed
+    assert file.get("skip_reason") == (None if point == "first_write" else "already_committed")
+    assert p.accepted(lake) == [1, 2, 100]
+    assert (len(p.state()["files"]), p.state()["claims"]) == (2, {})
 
 
 def fail_after_the_write(monkeypatch: pytest.MonkeyPatch) -> None:

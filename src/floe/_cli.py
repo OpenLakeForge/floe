@@ -46,7 +46,7 @@ from floe.run import domain_entities, select_entities
 from floe.run.incremental import state_uri
 from floe.run.local import localize
 from floe.run.sources import resolve_source
-from floe.state import EntityState, dump_state, forget, read_state, reset
+from floe.state import EntityState, dump_state, forget, read_state, release_run, reset
 from floe.storage.partitioning import partition_date, source_root, window
 from floe.storage.paths import REMOTE_URIS, normalize_local_path
 from floe.storage.resolve import write_object
@@ -377,7 +377,7 @@ def _forget(
 
 
 def _state(args: argparse.Namespace) -> int:
-    if args.state_command in ("reset", "forget") and not args.yes:
+    if args.state_command != "inspect" and not args.yes:
         raise FloeConfigError(
             f"state {args.state_command} is destructive, rerun with --yes to confirm",
             code="config_invalid_value",
@@ -388,6 +388,12 @@ def _state(args: argparse.Namespace) -> int:
     uri, client = state_uri(entity, normalize_local_path(path.parent), root.storages)
     if args.state_command == "forget":
         return _forget(args, entity, root, path, uri, client)
+    if args.state_command == "release":
+        released = release_run(client, uri, entity.name, args.run)
+        print(f"Entity: {entity.name}\nState path: {uri}")
+        for u in released:
+            print(f"Released: {u}")
+        return 0
     if args.state_command == "reset":
         removed = reset(client, uri, entity.name)
         print(f"Entity: {entity.name}\nState path: {uri}")
@@ -511,7 +517,7 @@ def _parser() -> argparse.ArgumentParser:  # noqa: PLR0915 -- a flat list of fla
     diff.add_argument("--input", required=True)
     diff.add_argument("--format", choices=("text", "json"), default="text")
     state = commands.add_parser("state").add_subparsers(dest="state_command", required=True)
-    for name in ("inspect", "reset", "forget"):
+    for name in ("inspect", "reset", "forget", "release"):
         command = state.add_parser(name)
         command.add_argument("-c", "--config", required=True)
         command.add_argument("--entity", required=True)
@@ -520,6 +526,8 @@ def _parser() -> argparse.ArgumentParser:  # noqa: PLR0915 -- a flat list of fla
             command.add_argument("--yes", action="store_true")
         if name == "forget":
             command.add_argument("--file", action="append", required=True)
+        if name == "release":
+            command.add_argument("--run", required=True)
     maintain = commands.add_parser("maintain")
     maintain.add_argument("-c", "--config", required=True)
     maintain.add_argument("-p", "--profile")

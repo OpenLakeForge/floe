@@ -23,6 +23,7 @@ All notable changes to Floe are documented in this file.
 - When no Azure credentials are set and the machine has no managed identity, the error of an ADLS storage now says to set `AZURE_USE_AZURE_CLI=true` to use `az login` (#1944).
 - Iceberg on S3 now stops with an error that names the AWS profile when it cannot use it (#1941): an assumed role profile, or an SSO profile for a merge or compaction. It used to send unsigned requests, or to use the role of the machine without a warning. The error says which profile to use instead.
 - The new guide [Repair rejected rows](docs/guides/repair-rejected-rows.md) says how to load rejected rows again after fixing a contract, for each write mode (#1926).
+- The new command `floe state release --entity <name> --run <run_id> --yes` frees the files of a run that died (#1940), so the next run loads them at once. A rerun used to skip them for up to one hour and exit `0`. The record of the files already loaded stays, and the next run still checks whether the dead run had committed.
 
 ## v1.9.1
 

@@ -220,3 +220,25 @@ def test_state_forget_refuses_an_unknown_file(
     code, _, err = floe(monkeypatch, capsys, *args, "sales.csv")
     assert code == 1 and "not in the incremental state" in err
     assert "local:///tmp/incoming/sales.csv" in state.read_text()
+
+
+def test_1940_state_release_expires_only_the_claims_of_the_named_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    config, state = write_config(tmp_path)
+    state.parent.mkdir(parents=True)
+    at, until = "2026-04-22T09:00:00Z", "2999-01-01T00:00:00Z"
+    claims = {u: {"run_id": r, "acquired_at": at, "expires_at": until} for u, r in (("a", "dead"), ("b", "alive"))}
+    state.write_text(json.dumps({**json.loads(STATE), "claims": claims}))
+    before = json.loads(state.read_text())
+    base = ("release", "-c", str(config), "--entity", "sales", "--run")
+    code, _, err = floe(monkeypatch, capsys, *base, "dead")
+    assert code == 1 and "rerun with --yes to confirm" in err
+    code, _, err = floe(monkeypatch, capsys, *base, "ded", "--yes")
+    assert code == 1 and "cannot release run ded: it holds no live claim (runs that do: alive, dead)" in err
+    assert json.loads(state.read_text()) == before
+    code, out, _ = floe(monkeypatch, capsys, *base, "dead", "--yes")
+    assert code == 0 and [line for line in out.splitlines() if line.startswith("Released")] == ["Released: a"]
+    after = json.loads(state.read_text())
+    assert after["files"] == before["files"]
+    assert {u: c["expires_at"] for u, c in after["claims"].items()} == {"a": at, "b": until}

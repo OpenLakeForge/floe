@@ -259,6 +259,19 @@ its claims eventually expire and another run can pick those files up. The same g
 can no longer write its state because its
 [credentials expired](../storages/s3.md#when-credentials-expire-during-a-run).
 
+### Release A Dead Run
+
+Until a dead run's claims expire, a rerun skips its files as `active_claim` and exits `0`. To load them at once:
+
+```bash
+floe state inspect -c config.yml --entity orders      # `claims` names the run_id
+floe state release -c config.yml --entity orders --run <run_id> --yes
+```
+
+This has the effect of waiting for the hour to pass: the claims stay in the state, expired, so the next run can still check
+whether the dead run had committed ([Retries Of An Append](#retries-of-an-append)). Make sure that the run is really dead.
+If it is still running, two runs can load the same files, and an `append` can then write their rows twice.
+
 ## Permissions
 
 Remote incremental state needs permission to:
