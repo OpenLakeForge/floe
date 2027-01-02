@@ -56,7 +56,7 @@ class ColumnRow:
     source_column: str | None
     target_column: str
     target_type: str
-    business_label: str | None
+    business_name: str | None
     primary_key: bool
     unique: bool
     unique_group: str | None
@@ -134,7 +134,7 @@ def _column(row: dict[str, Cell], errors: list[str]) -> ColumnRow:
         row["source_column"].value,
         _required(row["target_column"], errors),
         _required(row["target_type"], errors),
-        row["business_label"].value,
+        row["business_name"].value,
         _flag(row["primary_key"], errors),
         _flag(row["unique"], errors),
         row["unique_group"].value,
