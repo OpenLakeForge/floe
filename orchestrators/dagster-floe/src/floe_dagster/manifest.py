@@ -78,7 +78,7 @@ def manifest_from_config(
 ) -> dict[str, Any]:
     """The manifest `floe manifest generate` writes, built in memory; runs take `-c/-p`, not `--manifest`.
 
-    The config (and profile) path must exist where the run happens: the run image for `kubernetes_job`.
+    The config (and profile) path must exist where the run happens; a `kubernetes_job` gets a manifest of them instead.
     """
     try:
         from floe import build_manifest

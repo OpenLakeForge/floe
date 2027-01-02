@@ -6,7 +6,7 @@ import hashlib
 import json
 import shutil
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 from dagster import SourceAsset, materialize
@@ -17,6 +17,8 @@ if not hasattr(floe, "build_manifest"):
 
 from floe_dagster.assets import load_floe_assets
 from floe_dagster.definitions import build_definitions, build_job_run_config_from_manifest
+from floe_dagster.kubernetes_runner import run_kubernetes_job
+from floe_dagster.manifest_model import ManifestRunnerDefinition
 from floe_dagster.runner import InProcessRunner, LocalRunner, RunResult
 
 EXAMPLE = Path(__file__).parents[1] / "example" / "config.yml"
@@ -155,3 +157,36 @@ def test_manifest_name_needs_config_path(paths) -> None:
     _, _, manifest = paths
     with pytest.raises(ValueError, match="manifest_name= needs config_path="):
         load_floe_assets(manifest_path=manifest, manifest_name="sales", runner=LocalRunner())
+
+
+def _submitted(config: str, *tail: str) -> tuple[dict, MagicMock]:
+    """The pod spec of the Job that runs `-c <config>`, and the core API it was submitted with."""
+    jobs_api, core_api = MagicMock(), MagicMock()
+    jobs_api.read_namespaced_job.return_value = {
+        "status": {"succeeded": 1, "conditions": [{"type": "Complete", "status": "True"}]}
+    }
+    core_api.list_namespaced_pod.return_value = MagicMock(items=[])
+    runner = ManifestRunnerDefinition.from_dict({"type": "kubernetes_job", "image": "floe", "namespace": "data"})
+    args = ["floe", "run", "-c", config, *tail]
+    run_kubernetes_job(args, entity="orders", runner=runner, jobs_api=jobs_api, core_api=core_api)
+    return jobs_api.create_namespaced_job.call_args.kwargs["body"]["spec"]["template"]["spec"], core_api
+
+
+def test_1047_a_job_gets_the_config_and_profile_as_one_manifest(paths) -> None:
+    config, profile, manifest = paths
+    pod, core_api = _submitted(config, "-p", profile, "--entities", "orders")
+    config_map = core_api.create_namespaced_config_map.call_args.kwargs["body"]
+    assert json.loads(config_map["data"]["manifest.json"]) == json.loads(Path(manifest).read_text())
+    assert config_map["metadata"]["ownerReferences"][0]["kind"] == "Job"
+    [container], [volume] = pod["containers"], pod["volumes"]
+    [mount] = container["volumeMounts"]
+    assert volume == {"name": mount["name"], "configMap": {"name": config_map["metadata"]["name"]}}
+    assert container["args"] == ["run", "--manifest", f"{mount['mountPath']}/manifest.json", "--entities", "orders"]
+    core_api.create_namespaced_secret.assert_not_called()  # the manifest has the profile in it
+
+
+def test_1047_a_config_that_only_the_image_has_is_left_to_it() -> None:
+    pod, core_api = _submitted("/work/only-in-the-image.yml")
+    assert pod["containers"][0]["args"] == ["run", "-c", "/work/only-in-the-image.yml"]
+    assert "volumes" not in pod
+    core_api.create_namespaced_config_map.assert_not_called()
