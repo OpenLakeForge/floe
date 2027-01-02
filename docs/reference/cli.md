@@ -110,6 +110,12 @@ malformed argument), reported before anything runs.
   - Requires `--yes`. The state is written conditionally, as for `reset`.
   - See [docs/incremental.md](../concepts/incremental.md#re-ingest-a-changed-file).
 
+- `floe state release -c <config> --entity <name> --run <run_id> --yes [-p <profile>]`
+  - Expire the claims of a run that died, so the next run takes its files at once instead of after up to one hour. The processed files, the watermark and the claims of other runs are untouched.
+  - `--run` is the `run_id` that `floe state inspect` prints in `claims`. Refused, with nothing written, when that run holds no live claim; the error lists the runs that do.
+  - Requires `--yes`: Floe cannot tell a dead run from a live one. The state is written conditionally, as for `reset`.
+  - See [docs/incremental.md](../concepts/incremental.md#release-a-dead-run).
+
 - `floe maintain -c <config> [-p <profile>] [--entities <name[,name...]>] [--older-than-days <n>] [--retain-last <n>] [--orphan-delay-days <n>] [--dry-run] [--compact --experimental]`
   - Expire old snapshots of each selected entity's Iceberg accepted table, then remove its orphan files; entities with other sinks are skipped.
   - A snapshot is expired only if it is older than `--older-than-days` (default 7) **and** outside the newest `--retain-last` (default 10). Branch and tag heads are never expired.

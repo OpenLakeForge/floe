@@ -191,6 +191,7 @@ FROZEN_CLI: dict[str, frozenset[str]] = {
     "state inspect": frozenset({"-c", "--config", "--entity", "-p", "--profile"}),
     "state reset": frozenset({"-c", "--config", "--entity", "-p", "--profile", "--yes"}),
     "state forget": frozenset({"-c", "--config", "--entity", "-p", "--profile", "--yes", "--file"}),
+    "state release": frozenset({"-c", "--config", "--entity", "-p", "--profile", "--yes", "--run"}),
     "maintain": frozenset(
         {
             "-c",

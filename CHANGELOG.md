@@ -21,6 +21,7 @@ All notable changes to Floe are documented in this file.
 - On ADLS and GCS, credentials refused while Floe lists files, deletes a file (ADLS) or requests a token now fail with the error code `storage_access_denied` (#1942), as they already did on a read or a write. The code was `storage_error`. The messages are the same. A failure of the `az` command is still `storage_error`: its text does not tell a login that is over from an outage.
 - When no Azure credentials are set and the machine has no managed identity, the error of an ADLS storage now says to set `AZURE_USE_AZURE_CLI=true` to use `az login` (#1944).
 - The new guide [Repair rejected rows](docs/guides/repair-rejected-rows.md) says how to load rejected rows again after fixing a contract, for each write mode (#1926).
+- The new command `floe state release --entity <name> --run <run_id> --yes` frees the files of a run that died (#1940), so the next run loads them at once. A rerun used to skip them for up to one hour and exit `0`. The record of the files already loaded stays, and the next run still checks whether the dead run had committed.
 
 ## v1.9.1
 
