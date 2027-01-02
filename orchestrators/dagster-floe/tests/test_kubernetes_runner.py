@@ -679,7 +679,7 @@ def _profile_container(tmp_path: Path, args_tail: list[str], profile_text: str =
 
 _PROFILE_FROM_SECRET = {
     "name": "FLOE_PROFILE_CONTENT",
-    "valueFrom": {"secretKeyRef": {"name": "floe-orders-abc-config", "key": "profile.yml"}},
+    "valueFrom": {"secretKeyRef": {"name": "floe-orders-abc-profile", "key": "profile.yml"}},
 }
 
 
@@ -727,7 +727,7 @@ def test_a_profile_secret_is_created_owned_by_the_job(tmp_path: Path) -> None:
             "apiVersion": "v1",
             "kind": "Secret",
             "metadata": {
-                "name": f"{name}-config",
+                "name": f"{name}-profile",
                 "namespace": "data",
                 "labels": {"app": "floe-runner"},
                 "ownerReferences": [{"apiVersion": "batch/v1", "kind": "Job", "name": name, "uid": "job-uid-1"}],

@@ -74,21 +74,21 @@ image 0.10.2 or newer (its `entity_finished` carries `report_uri`); an older ima
 A streamed output does not carry the run-level metadata (`summary_uri`, `status`, `exit_code`, `backend_*`), and a
 failed or aborted entity is reported at run end as before.
 
-With the `kubernetes_job` runner, a run that has a profile (config mode, `profile_path=`) reads the profile in the
+With the `kubernetes_job` runner, a config-mode run (`config_path=`) compiles the config and profile in the Dagster run
+pod into one manifest, as `floe manifest generate` does, and the Job runs `floe run --manifest` on it. The run image
+holds neither file, so a changed config needs no new image. The manifest goes in a ConfigMap `<job name>-manifest` that
+the Job owns, so Kubernetes deletes it with the Job. The Dagster service account needs `create` on `configmaps` in the
+Job's namespace for these runs, and the Job image needs at least the Floe minor version of the Dagster image. Secrets
+stay `${VAR}` references, which the Job expands. Local paths resolve as they do in the run pod; local data files are
+not copied. A ConfigMap holds at most 1 MiB, about 350 entities of 30 columns; the run of a bigger project fails.
+
+With the `kubernetes_job` runner, a run of a manifest whose arguments name a profile (`-p`) reads the profile in the
 run pod and hands its text to the Job as the `FLOE_PROFILE_CONTENT` env var, with `-p env:FLOE_PROFILE_CONTENT`
-in place of the pod-local path. The text goes in a Secret `<job name>-config` (key `profile.yml`) that the Job
+in place of the pod-local path. The text goes in a Secret `<job name>-profile` (key `profile.yml`) that the Job
 owns, so Kubernetes deletes it with the Job; the Job spec only references it, so `get jobs` does not show the
 profile's values. The Dagster service account needs `create` on `secrets` in the Job's namespace for these runs.
 `${VAR}` references stay unexpanded: the Job expands them. The Job image needs Floe 0.8.3 or newer for these runs.
 A profile that is already a URI such as `s3://...` is passed as is.
-
-A run with a config (config mode, `config_path=`) gets the config the same way: the run pod reads the config, every
-file it includes and its `env.file`, and puts them in the same Secret. The Job mounts each one read-only at the path
-it has in the run pod, so includes and relative paths work as they do there, and the run image needs none of them: a
-changed config needs no new image. The Secret holds at most 1 MiB, so the Job of a bigger project fails to start.
-This needs the Floe core in the run pod (`pip install "dagster-floe[floe]"`) and the same `create` on `secrets`. A
-config path that is not a file in the run pod is passed as is and must exist in the run image. Data files at relative
-paths are not copied.
 
 ## Development install (from this repo)
 
@@ -128,9 +128,8 @@ defs = build_definitions(config_path="/app/floe.yml", profile_path="/app/prod.ym
 - **Config**: for an image that ships its config and the `floe` Python core. There's no separate
   `manifest generate` and upload step. The manifest is built in memory with `floe.build_manifest`, the same
   code path as `floe manifest generate`. Runs take `floe run -c <config> [-p <profile>] --entities ...` in
-  place of `--manifest <uri>`, both in process and as a local subprocess or `kubernetes_job` pod. The config
-  and profile paths must therefore exist where the run happens; a `kubernetes_job` pod gets both files, and the
-  config's includes, from the Dagster run pod (see above).
+  place of `--manifest <uri>`, both in process and as a local subprocess. A `kubernetes_job` pod gets a manifest that
+  the run pod compiles from them (see above), so its image needs neither file.
 
 In config mode, pass `manifest_name="sales"` (to `load_floe_assets`, `build_definitions` or
 `build_job_run_config_from_manifest`) to keep the op name of a `job_scope: domain` asset stable. Without it the name

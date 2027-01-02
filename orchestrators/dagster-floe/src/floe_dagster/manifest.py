@@ -78,7 +78,7 @@ def manifest_from_config(
 ) -> dict[str, Any]:
     """The manifest `floe manifest generate` writes, built in memory; runs take `-c/-p`, not `--manifest`.
 
-    The config (and profile) path must exist where the run happens; a `kubernetes_job` gets the files from here.
+    The config (and profile) path must exist where the run happens; a `kubernetes_job` gets a manifest of them instead.
     """
     try:
         from floe import build_manifest
@@ -89,23 +89,6 @@ def manifest_from_config(
     at = args.index("--manifest")
     args[at : at + 2] = ["-c", config_path, *(["-p", profile_path] if profile_path else [])]
     return payload
-
-
-def config_files(config_path: str, profile_path: str | None) -> list[Path]:
-    """Every file that `floe run -c <config_path>` reads, the config first; [] without the Floe Python core."""
-    try:
-        from floe import build_manifest
-        from floe.config.yaml import load_single_doc
-    except ImportError:
-        return []
-    config = Path(config_path).resolve()  # floe resolves includes beside the target of a symlinked config
-    listed = build_manifest(str(config), profile_path).get("config_files") or []  # absent for a config of one file
-    files = [config, *(Path(os.path.normpath(config.parent / f["path"])) for f in listed)]
-    root: Any = load_single_doc(config)
-    env_file = (root.get("env") or {}).get("file")
-    if env_file is not None:  # the manifest does not list it
-        files.append(Path(os.path.normpath(config.parent / env_file)))
-    return list(dict.fromkeys(files))
 
 
 def load_manifest_source(
