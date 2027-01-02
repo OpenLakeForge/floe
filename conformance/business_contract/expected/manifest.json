@@ -6,7 +6,7 @@
   "manifest_revision": "<volatile>",
   "runtime_env": "cli",
   "config_uri": "local://<ROOT>/work/config.yml",
-  "config_checksum": "sha256:a72d35f1b2ebed6be105c9faeb6c2ae63399b13970abcfb8e58116d40911bb21",
+  "config_checksum": "sha256:df9ed4e64f22a3d6271c51e3bc505b3df7a683b0d1e4db1bfec3090c123447a7",
   "config_files": [
     {
       "path": "config.yml",
@@ -18,15 +18,15 @@
     },
     {
       "path": "domains/sales/customers.yml",
-      "sha256": "de14443efa70537487e0cb6f0c9fcf8a9536875afe07755df352372da43122da"
+      "sha256": "39d35fdb2f545f81a3a629ecfd79e84a5a5ec075caf76fb7e63bb885f1301642"
     },
     {
       "path": "domains/sales/order_lines.yml",
-      "sha256": "07b0d2c7c31ae257ae250eec7b91762e5f067a37347d39b1606d64ec10436ae6"
+      "sha256": "c8872fd406329742bf2e293bf1d41a67523c55294a5679e2695d513354cbb9bd"
     },
     {
       "path": "domains/sales/orders.yml",
-      "sha256": "a6715b6488bf615feeb5a6787cbaa10f0c34388f220fb34e3cefb134626ef6f6"
+      "sha256": "31cacfa85a915b55492337596b0efd347604b2575f595cee4c76a7b77618df00"
     }
   ],
   "report_base_uri": "local://<ROOT>/work/report",

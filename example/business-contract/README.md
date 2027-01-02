@@ -65,7 +65,7 @@ backreferences). Blank severity inherits.
 | `allowed_values` | `allowed_values` column check (rule `not_allowed`), split on `|` |
 | `pattern` | `pattern` column check (rule `pattern_mismatch`) |
 | `value_severity` | severity of the enabled value checks of that column: `out_of_range`, `not_allowed`, `pattern_mismatch`, `length` |
-| `business_label` | Business metadata only (comment) |
+| `business_name` | Business metadata only (comment) |
 | `fk_target_table`, `fk_target_column` | **Business metadata only (comment).** Floe does not check foreign keys |
 
 ### Severity precedence
