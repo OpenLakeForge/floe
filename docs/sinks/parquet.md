@@ -21,8 +21,9 @@ Semantics:
   - `overwrite`: write the new parts as `part-00000.parquet`, `part-00001.parquet`, ... and remove the old `part-*.parquet` files once every new part was written
   - `append`: add new `part-<uuid>.parquet` files alongside existing ones. If the contract gives a column another type than
     an existing part has, the run fails with `run_schema_evolution` and writes no part, because the parts could not be read
-    together; `--full-refresh` rebuilds the output from the inputs with the new type. Floe reads the schema of one part for this, and does
-    not compare added or removed columns.
+    together; `--full-refresh` rebuilds the output from the inputs with the new type. Floe reads the schema of one part
+    for this (on GCS and ADLS it downloads that part). It does not compare added or removed columns, and skips the check
+    if it cannot list or read the output.
   - `merge_scd1` / `merge_scd2`: not supported for Parquet; use the [Iceberg](iceberg.md) sink.
 
 ## File splitting

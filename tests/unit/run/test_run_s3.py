@@ -318,19 +318,43 @@ def test_overwrite_at_the_bucket_root_clears_the_old_parts(s3: MemS3) -> None:
     assert parts(s3, "s3://b/") == ["s3://b/part-00000.parquet"]
 
 
-def test_append_without_unique_keys_never_reads_the_history(
+def test_append_without_unique_keys_reads_one_part_of_the_history(
+    tmp_path: Path, s3: MemS3, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """One part, for the column types (#1937)."""
+    s3.write("s3://b/in/a.csv", b"id\n1\n")
+    config = SINKS.replace("    sink:\n", "    sink:\n      write_mode: append\n")
+    go(tmp_path, config)
+    go(tmp_path, config)
+    seen, real = list[str](), s3.read
+
+    def read(uri: str) -> Any:
+        seen.append(uri)
+        return real(uri)
+
+    monkeypatch.setattr(s3, "read", read)
+    go(tmp_path, config)
+    assert len([u for u in seen if u.startswith("s3://b/out/accepted/")]) == 1
+    assert len(parts(s3, "s3://b/out/accepted/")) == 3
+
+
+def test_1937_an_append_that_may_not_list_the_output_still_writes(
     tmp_path: Path, s3: MemS3, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     s3.write("s3://b/in/a.csv", b"id\n1\n")
     config = SINKS.replace("    sink:\n", "    sink:\n      write_mode: append\n")
     go(tmp_path, config)
+    real = s3.list
 
-    def no_read(uri: str) -> None:
-        raise AssertionError(f"read {uri}")
+    def denied(prefix: str, *args: str) -> Any:
+        if prefix.startswith("out/"):
+            raise FloeStorageError("AccessDenied")
+        return real(prefix, *args)
 
-    monkeypatch.setattr(s3, "read", no_read)
+    monkeypatch.setattr(s3, "list", denied)
     go(tmp_path, config)
-    assert len(parts(s3, "s3://b/out/accepted/")) == 2
+    monkeypatch.undo()
+    assert len([u for u in s3.objects if "/out/accepted/part-" in u]) == 2
 
 
 def test_full_refresh_reads_an_archive_nested_in_the_source_once(tmp_path: Path, s3: MemS3) -> None:
