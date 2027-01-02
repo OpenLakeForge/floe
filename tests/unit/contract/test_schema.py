@@ -105,7 +105,7 @@ def test_fk_does_not_emit_key() -> None:
     out, _ = compile_(
         [
             col(3, "cust", fk_target_table="orders", fk_target_column="cust"),
-            col(4, "x", business_label="Label", not_null="X", min="1"),
+            col(4, "x", business_name="Label", not_null="X", min="1"),
         ],
         grain="one row per order",
     )

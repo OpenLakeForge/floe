@@ -97,8 +97,8 @@ def render_entity(entity: Mapping[str, Any], table: TableRow, columns: Sequence[
         if value and value.strip():
             header.append(f"# {label}: {_line(value)}")
     for c in columns:
-        if c.target_table == table.target_table and c.business_label and c.business_label.strip():
-            header.append(f"# business_label {_line(c.target_column)}: {_line(c.business_label)}")
+        if c.target_table == table.target_table and c.business_name and c.business_name.strip():
+            header.append(f"# business_name {_line(c.target_column)}: {_line(c.business_name)}")
     for c in columns:
         if c.target_table == table.target_table and c.fk_target_table:
             target = f"{c.fk_target_table}.{c.fk_target_column or ''}".rstrip(".")
