@@ -189,6 +189,29 @@ def _mask_secrets(text: str) -> str:
     return text
 
 
+def _refuse_profile(storage: StorageDefinition, library: str, *unread: str) -> None:
+    """Stop if the credentials come from a profile of a kind in `unread` (botocore's names), which `library` skips: it
+    would sign as the machine's own role, or not at all. Environment keys win over a profile, so they pass."""
+    try:
+        import botocore.session
+    except ImportError:  # no s3 extra
+        return
+    session = botocore.session.get_session()
+    with run_error(f"aws credentials for storage {storage.name} failed"):
+        # any other profile is read by every library, and without one botocore may ask the instance metadata service
+        if not session.get_scoped_config().keys() & {"role_arn", "sso_session", "sso_start_url"}:
+            return
+        found = session.get_credentials()
+    if found is not None and found.method in unread:
+        name = session.profile or "default"
+        kind = "signs in with SSO" if found.method == "sso" else "assumes a role"
+        raise FloeRunError(
+            f"iceberg on s3 storage {storage.name}: AWS profile {name} {kind}, which {library} does not support; set AWS_PROFILE to "
+            f"a profile with `credential_process = aws configure export-credentials --profile {name}`",
+            code="run_not_supported",
+        )
+
+
 def _open_catalog(definition: CatalogDefinition, storage: StorageDefinition | None) -> Catalog:
     """Credentials for S3 and Glue come from the environment; the catalog never vends them."""
     props = {
@@ -218,6 +241,7 @@ def _open_catalog(definition: CatalogDefinition, storage: StorageDefinition | No
         if storage.endpoint is not None:  # fake-gcs-server; otherwise ADC
             props["gcs.service.host"] = storage.endpoint
     elif storage is not None:
+        _refuse_profile(storage, "PyArrow", "assume-role")
         # PyArrow's AWS SDK asks for response checksums, which OVHcloud refuses; S3Client turns them off the same way
         os.environ.setdefault("AWS_RESPONSE_CHECKSUM_VALIDATION", "when_required")
         if storage.endpoint is not None:
@@ -276,6 +300,7 @@ def _duckdb_setup(definition: CatalogDefinition, storage: StorageDefinition | No
         )
         statements.append(f"CREATE SECRET (TYPE azure, {_sql_options(azure)})")
     if storage is not None and storage.type == "s3":
+        _refuse_profile(storage, "DuckDB (merges and compaction)", "assume-role", "sso")
         # without REFRESH, DuckDB keeps the first key of the chain for the whole connection
         s3 = {"PROVIDER": "credential_chain", "REFRESH": "auto"}
         if storage.region is not None:
