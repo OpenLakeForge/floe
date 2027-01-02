@@ -6,7 +6,7 @@ import hashlib
 import json
 import shutil
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 from dagster import SourceAsset, materialize
@@ -17,6 +17,8 @@ if not hasattr(floe, "build_manifest"):
 
 from floe_dagster.assets import load_floe_assets
 from floe_dagster.definitions import build_definitions, build_job_run_config_from_manifest
+from floe_dagster.kubernetes_runner import run_kubernetes_job
+from floe_dagster.manifest_model import ManifestRunnerDefinition
 from floe_dagster.runner import InProcessRunner, LocalRunner, RunResult
 
 EXAMPLE = Path(__file__).parents[1] / "example" / "config.yml"
@@ -155,3 +157,65 @@ def test_manifest_name_needs_config_path(paths) -> None:
     _, _, manifest = paths
     with pytest.raises(ValueError, match="manifest_name= needs config_path="):
         load_floe_assets(manifest_path=manifest, manifest_name="sales", runner=LocalRunner())
+
+
+def _submitted(config: str, *tail: str) -> tuple[dict, dict | None]:
+    """The pod spec of the Job that runs `-c <config>`, and its Secret."""
+    jobs_api, core_api = MagicMock(), MagicMock()
+    jobs_api.read_namespaced_job.return_value = {
+        "status": {"succeeded": 1, "conditions": [{"type": "Complete", "status": "True"}]}
+    }
+    core_api.list_namespaced_pod.return_value = MagicMock(items=[])
+    runner = ManifestRunnerDefinition.from_dict({"type": "kubernetes_job", "image": "floe", "namespace": "data"})
+    args = ["floe", "run", "-c", config, *tail]
+    run_kubernetes_job(args, entity="orders", runner=runner, jobs_api=jobs_api, core_api=core_api)
+    pod = jobs_api.create_namespaced_job.call_args.kwargs["body"]["spec"]["template"]["spec"]
+    secret = core_api.create_namespaced_secret.call_args
+    return pod, secret and secret.kwargs["body"]
+
+
+def test_1047_a_job_gets_every_file_of_the_config_at_its_own_path(tmp_path: Path) -> None:
+    project, shared = tmp_path / "project", tmp_path / "shared"
+    texts = {
+        project / "floe.yml": 'version: "1.0"\nenv: {file: ../shared/vars.yml}\n'
+        'include: {domains: ["domains/*/_domain.yml"]}\n',
+        shared / "vars.yml": "PREFIX: daily\n",
+        project / "domains/sales/_domain.yml": "name: sales\n",
+        project / "domains/sales/orders.yml": """\
+name: orders
+source: {format: csv, path: "./in/{{PREFIX}}/orders.csv"}
+sink: {accepted: {format: parquet, path: ./out/orders}}
+policy: {severity: warn}
+schema: {columns: [{name: id, type: string}]}
+""",
+    }
+    for path, text in texts.items():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+    link = tmp_path / "current.yml"  # Floe reads a symlinked config beside its target
+    link.symlink_to(project / "floe.yml")
+    pod, secret = _submitted(str(link), "--entities", "orders")
+    [container] = pod["containers"]
+    assert container["args"] == ["run", "-c", str(project / "floe.yml"), "--entities", "orders"]
+    assert secret is not None
+    assert {m["mountPath"]: secret["stringData"][m["subPath"]] for m in container["volumeMounts"]} == {
+        str(path): text for path, text in texts.items()
+    }
+    [volume] = pod["volumes"]
+    assert volume["secret"] == {"secretName": secret["metadata"]["name"]}
+    assert {m["name"] for m in container["volumeMounts"]} == {volume["name"]}
+
+
+def test_1047_the_profile_and_the_config_share_one_secret(paths) -> None:
+    config, profile, _ = paths
+    pod, secret = _submitted(config, "-p", profile)
+    assert pod["containers"][0]["args"] == ["run", "-c", config, "-p", "env:FLOE_PROFILE_CONTENT"]
+    assert secret is not None
+    assert secret["stringData"] == {"profile.yml": PROFILE, "config-0.yml": Path(config).read_text()}
+
+
+def test_1047_a_config_that_only_the_image_has_is_left_to_it() -> None:
+    pod, secret = _submitted("/work/only-in-the-image.yml")
+    assert pod["containers"][0]["args"] == ["run", "-c", "/work/only-in-the-image.yml"]
+    assert secret is None
+    assert "volumes" not in pod

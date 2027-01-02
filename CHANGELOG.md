@@ -24,6 +24,7 @@ All notable changes to Floe are documented in this file.
 - Iceberg on S3 now stops with an error that names the AWS profile when it cannot use it (#1941): an assumed role profile, or an SSO profile for a merge or compaction. It used to send unsigned requests, or to use the role of the machine without a warning. The error says which profile to use instead.
 - The new guide [Repair rejected rows](docs/guides/repair-rejected-rows.md) says how to load rejected rows again after fixing a contract, for each write mode (#1926).
 - The new command `floe state release --entity <name> --run <run_id> --yes` frees the files of a run that died (#1940), so the next run loads them at once. A rerun used to skip them for up to one hour and exit `0`. The record of the files already loaded stays, and the next run still checks whether the dead run had committed.
+- **dagster-floe:** in config mode (`config_path=`), a `kubernetes_job` run gets the config, the files it includes and its `env.file` from the Dagster run pod, so the run image no longer has to hold them (#1047). They are mounted from a Secret that the Job owns, which also holds the profile; it is now named `<job name>-config` instead of `<job name>-profile`. The Dagster service account now needs `create` on `secrets` for config-mode runs without a profile too.
 
 ## v1.9.1
 

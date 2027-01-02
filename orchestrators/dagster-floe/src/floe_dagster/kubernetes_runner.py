@@ -1,11 +1,12 @@
 from __future__ import annotations
 
+import itertools
 import json
 import logging
 import re
 import time
 import uuid
-from collections.abc import Generator
+from collections.abc import Generator, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -25,6 +26,7 @@ from .k8s_status import (
     read_field,
     resolve_failure_reason,
 )
+from .manifest import config_files
 from .manifest_model import ManifestRunnerDefinition
 from .runner import RunResult, drain
 
@@ -32,6 +34,7 @@ _log = logging.getLogger(__name__)
 
 _PROFILE_ENV = "FLOE_PROFILE_CONTENT"
 _PROFILE_KEY = "profile.yml"
+_CONFIG_VOLUME = "floe-config"
 _DEFAULT_POLL_INTERVAL_S = 10
 _DEFAULT_TIMEOUT_S = 3600
 _RUN_ID_LABEL = "dagster/run-id"
@@ -82,8 +85,9 @@ def follow_kubernetes_job(
         raise ValueError("kubernetes_job runner requires a non-empty 'namespace' field")
 
     job_name = _make_job_name(entity)
-    # read once: the Secret gets this text, so a profile removed after the Job is submitted cannot fail it
-    job_args, profile_text = _inline_profile(cmd_args[1:])
+    # read once: the Secret gets these texts, so a file removed after the Job is submitted cannot fail it
+    job_args, config_texts = _mounted_config(cmd_args[1:])
+    job_args, profile_text = _inline_profile(job_args)
     job_spec = build_k8s_job_spec(
         job_name,
         cmd_args[:1] + job_args,
@@ -91,6 +95,7 @@ def follow_kubernetes_job(
         dagster_run_id=dagster_run_id,
         dagster_job_name=dagster_job_name,
         profile_text=profile_text,
+        config_paths=list(config_texts),
     )
 
     poll_interval = runner.poll_interval_seconds or _DEFAULT_POLL_INTERVAL_S
@@ -110,7 +115,7 @@ def follow_kubernetes_job(
     followed: set[str] = set()  # pods whose log ended cleanly; a retry's replacement pod is followed in turn
 
     try:
-        if profile_text is not None:
+        if profile_text is not None or config_texts:
             # owned by the Job, so Kubernetes deletes it with the Job; the pod waits for it if it starts first
             owner = {
                 "apiVersion": "batch/v1",
@@ -122,12 +127,16 @@ def follow_kubernetes_job(
                 "apiVersion": "v1",
                 "kind": "Secret",
                 "metadata": {
-                    "name": f"{job_name}-profile",
+                    "name": f"{job_name}-config",
                     "namespace": namespace,
                     "labels": {"app": "floe-runner"},
                     "ownerReferences": [owner],
                 },
-                "stringData": {_PROFILE_KEY: profile_text},
+                # ponytail: one Secret holds 1 MiB; a bigger project is refused by the API. Split it if that bites.
+                "stringData": {
+                    **({_PROFILE_KEY: profile_text} if profile_text is not None else {}),
+                    **{_config_key(i): text for i, text in enumerate(config_texts.values())},
+                },
             }
             core_api.create_namespaced_secret(namespace=namespace, body=secret)
         while True:
@@ -240,6 +249,7 @@ def build_k8s_job_spec(
     dagster_run_id: str | None = None,
     dagster_job_name: str | None = None,
     profile_text: str | None = None,
+    config_paths: Sequence[str] = (),
 ) -> dict[str, Any]:
     if profile_text is None:  # else the caller already inlined the profile and holds its text
         args, profile_text = _inline_profile(cmd_args[1:])
@@ -254,11 +264,36 @@ def build_k8s_job_spec(
 
     # anyone who can `get jobs` reads the spec: the profile text, literal values included, stays in the Job's Secret
     if profile_text is not None:
-        secret_ref = {"name": f"{job_name}-profile", "key": _PROFILE_KEY}
+        secret_ref = {"name": f"{job_name}-config", "key": _PROFILE_KEY}
         env.append({"name": _PROFILE_ENV, "valueFrom": {"secretKeyRef": secret_ref}})
 
     run_label = {_RUN_ID_LABEL: dagster_run_id} if dagster_run_id and _LABEL_VALUE.fullmatch(dagster_run_id) else {}
-    return job_manifest(job_name, cmd_args, runner, labels=run_label, env=env)
+    job = job_manifest(job_name, cmd_args, runner, labels=run_label, env=env)
+    if config_paths:
+        pod = job["spec"]["template"]["spec"]
+        pod["volumes"] = [{"name": _CONFIG_VOLUME, "secret": {"secretName": f"{job_name}-config"}}]
+        # one mount per file, at its own path: includes and relative paths resolve as they do here, and the image's
+        # other files in those folders stay visible
+        pod["containers"][0]["volumeMounts"] = [
+            {"name": _CONFIG_VOLUME, "mountPath": path, "subPath": _config_key(i), "readOnly": True}
+            for i, path in enumerate(config_paths)
+        ]
+    return job
+
+
+def _config_key(index: int) -> str:
+    return f"config-{index}.yml"
+
+
+def _mounted_config(args: list[str]) -> tuple[list[str], dict[str, str]]:
+    """`-c` by its real path, and the text of every file of the config by path; no text for a config not on this disk."""
+    for i, arg in enumerate(args[:-1]):
+        if arg in ("-c", "--config") and Path(args[i + 1]).is_file():
+            profile = next((v for a, v in itertools.pairwise(args) if a in ("-p", "--profile")), None)
+            if files := config_files(args[i + 1], profile):
+                texts = {str(f): f.read_text(encoding="utf-8") for f in files}
+                return [*args[:i], "-c", str(files[0]), *args[i + 2 :]], texts
+    return args, {}
 
 
 def _inline_profile(args: list[str]) -> tuple[list[str], str | None]:
