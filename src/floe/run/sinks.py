@@ -209,8 +209,26 @@ class ParquetSink(AcceptedSink):
             # the first failure, in part order, cancels the reads that have not started
             list(pool.map(save, count(), self._parts))
 
+    def _refuse_drift(self) -> None:
+        """A column of another type would leave parts that cannot be read together."""
+        # ponytail: one part stands for all; compare each if a folder written by something else must be caught
+        for uri in self._parts[:1]:
+            try:
+                have = self._scan(uri).collect_schema()
+            except (pl.exceptions.PolarsError, OSError):
+                return  # a part that a crash left truncated does not stop the run that replaces it
+            plan = self.run.plan
+            for name, kind in output(plan, empty_rows(plan)).schema.items():
+                if name in have and have[name] != kind:
+                    raise FloeRunError(
+                        f"entity.name={plan.entity.name} parquet schema evolution failed: column {name} is {have[name]} in {uri.removeprefix('local://')}, {kind} in the batch; run with --full-refresh to rebuild the output from the inputs",
+                        code="run_schema_evolution",
+                    )
+
     def write(self, frames: Iterator[pl.DataFrame], pending: list[InputFile], complete: list[InputFile]) -> Written:
         sink = self.run.plan.entity.sink
+        if sink.write_mode == "append":
+            self._refuse_drift()
         markers = None
         if self.file_end is not None:
             claimed = zip(pending, self.inc.acquired_at(pending), strict=True)
